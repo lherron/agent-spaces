@@ -32,6 +32,10 @@ export function jobPid(job: Supervisor): number | undefined {
       : undefined
 }
 
+export function jobStatus(job: Supervisor) {
+  return { ...job, enabled: job.kind === 'systemd' ? systemd.enabled(job) : null }
+}
+
 export function jobPidFields(job: Supervisor, pid = jobPid(job)) {
   return {
     supervisorPid: pid ?? null,

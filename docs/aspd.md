@@ -110,23 +110,27 @@ activation bootouts and waits for the old process before selecting and
 bootstrapping the new release; restart uses `kickstart -k` and verifies a new
 PID and serving identity. A stopped job stays unloaded until started again.
 
-On Linux, the lifecycle writes the user unit and runs
-`systemctl --user daemon-reload` before starting it. Both supervisors run a
+On Linux, the lifecycle writes and enables each user unit for `default.target`
+and reloads the user manager before starting it. Removing a unit disables it
+before deleting its file. Both supervisors run a
 generated script that sets a literal release, socket and environment using
 `env -i` and `exec`, so the supervisor's PID is the daemon PID. systemd uses
 `Restart=always` to recover from a crash. `just aspd-stop` calls
-`systemctl --user stop`, which holds the unit down. Activation stops the old
+`systemctl --user stop`, which holds the unit down for the current user manager
+session and preserves boot enablement. Activation stops the old
 process, selects the new release, regenerates the unit, and verifies the
 serving release after start. Linux activation copies the fixed executables
 without signing and records `stableExecutables.signingIdentity: null`.
 The Linux lifecycle requires a running systemd user manager on x86_64.
-Boot enablement and user lingering are operator-managed.
+User lingering is operator-managed.
 
 `just aspd-status <absolute-ns>` is read-only. Check
 `serving.release.releaseId`, `serving.release.sourceCommit` and
 `runningEqualsSelected` to verify what is serving. `supervisor.kind` identifies
 the supervisor and `supervisorPid` gives the launchd PID or systemd `MainPID`.
-A systemd descriptor includes `supervisor.unit`. In direct and fronted mode the
+A systemd descriptor includes `supervisor.unit`. `supervisor.enabled` is true
+when `systemctl --user is-enabled` returns `enabled`, false for other systemd
+states, and null on macOS. In direct and fronted mode the
 top-level supervisor fields report Bun aspd, and fronted status also reports
 the raspd job under `frontDoor`. In sole mode `supervisorPid` reports raspd.
 Linux sole status also reports raspd's unit and running record at the top level.

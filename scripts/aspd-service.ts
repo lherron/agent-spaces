@@ -71,6 +71,7 @@ import { pruneReleases } from './aspd-service/release-retention.ts'
 import {
   jobName,
   jobPid,
+  jobStatus,
   removeJob,
   supervisorJob,
   supervisorKind,
@@ -276,7 +277,7 @@ async function status(p: NamespacePaths, config: ServiceConfig): Promise<Record<
     role,
     socketPath: config.socketPath,
     frontDoor: await frontDoorStatus(p, config),
-    supervisor: supervisor ?? null,
+    supervisor: supervisor === undefined ? null : jobStatus(supervisor),
     supervisorPid: soleJob?.kind === 'launchd' ? (jobPid(soleJob) ?? null) : pid,
     ...(supervisor?.kind !== 'systemd' ? { launchdPid: pid } : {}),
     installedReleases: installed,

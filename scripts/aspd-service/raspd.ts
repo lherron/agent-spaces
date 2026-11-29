@@ -29,7 +29,15 @@ import {
   writeJsonAtomic,
 } from './namespace.ts'
 import { supportsFixedExecutableReleaseRoot, supportsRaspdSole } from './release-compatibility.ts'
-import { jobLoaded, jobPid, jobPidFields, startJob, stopJob, supervisorJob } from './supervisor.ts'
+import {
+  jobLoaded,
+  jobPid,
+  jobPidFields,
+  jobStatus,
+  startJob,
+  stopJob,
+  supervisorJob,
+} from './supervisor.ts'
 
 /** The raspd process recorded for this namespace, if it is still raspd from that release. */
 export function runningRaspd(p: NamespacePaths): RunningRecord | undefined {
@@ -187,7 +195,7 @@ export async function frontDoorStatus(
   const pid = supervisor === undefined ? null : (jobPid(supervisor) ?? null)
   const supervisorFields =
     supervisor?.kind === 'systemd'
-      ? { raspdSupervisor: supervisor, raspdSupervisorPid: pid }
+      ? { raspdSupervisor: jobStatus(supervisor), raspdSupervisorPid: pid }
       : { raspdLaunchdPid: pid }
   if (role === 'sole') {
     return {

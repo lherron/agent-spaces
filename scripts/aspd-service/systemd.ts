@@ -1,6 +1,6 @@
 /** Per-user systemd units for the aspd lifecycle. */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { RETIRE_TIMEOUT_MS } from './daemon-process.ts'
 import { type SystemdSupervisor, fail } from './namespace.ts'
@@ -14,13 +14,11 @@ export function systemdUnit(name: string, launchScript: string): SystemdSupervis
   return { kind: 'systemd', unit, unitPath: join(home, '.config/systemd/user', unit), launchScript }
 }
 
-function systemctl(args: string[], allowMissing = false): string {
+function systemctl(args: string[], acceptedStates: readonly string[] = []): string {
   const result = spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })
-  if (
-    result.status === 0 ||
-    (allowMissing && result.status === 1 && result.stdout.trim() === 'not-found')
-  ) {
-    return result.stdout.trim()
+  const output = result.stdout.trim()
+  if (result.status === 0 || (result.status !== null && acceptedStates.includes(output))) {
+    return output
   }
   fail(
     `systemctl --user ${args.join(' ')} failed: ${result.error?.message ?? (result.stderr || result.stdout).trim()}`
@@ -28,12 +26,23 @@ function systemctl(args: string[], allowMissing = false): string {
 }
 
 export function loaded(job: SystemdSupervisor): boolean {
-  return systemctl(['show', '--property=LoadState', '--value', job.unit], true) !== 'not-found'
+  return (
+    systemctl(['show', '--property=LoadState', '--value', job.unit], ['not-found']) !== 'not-found'
+  )
 }
 
 export function pid(job: SystemdSupervisor): number | undefined {
   const mainPid = Number(systemctl(['show', '--property=MainPID', '--value', job.unit]))
   return mainPid > 0 ? mainPid : undefined
+}
+
+/** Whether the unit is persistently enabled for the user manager's default target. */
+export function enabled(job: SystemdSupervisor): boolean {
+  const state = systemctl(
+    ['is-enabled', job.unit],
+    ['disabled', 'masked', 'masked-runtime', 'linked', 'linked-runtime', 'bad', 'not-found']
+  )
+  return state === 'enabled'
 }
 
 export function writeUnit(job: SystemdSupervisor): void {
@@ -56,6 +65,7 @@ WantedBy=default.target
 `
   )
   renameSync(temporary, job.unitPath)
+  systemctl(['enable', '--no-reload', job.unit])
   systemctl(['daemon-reload'])
 }
 
@@ -75,6 +85,7 @@ export function restartJob(job: SystemdSupervisor): void {
 }
 
 export function removeJob(job: SystemdSupervisor): void {
+  if (existsSync(job.unitPath)) systemctl(['disable', '--no-reload', job.unit])
   rmSync(job.unitPath, { force: true })
   systemctl(['daemon-reload'])
 }
