@@ -118,7 +118,13 @@ pub(super) fn catalog(context: &J) -> Result<J, Fwd> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| std::path::Path::new(&jspath::join(&[root, n, "agent-profile.toml"])).exists())
         .collect();
+    #[cfg(target_os = "macos")]
     names.sort_by(|a, b| locale_compare(a, b));
+    #[cfg(target_os = "linux")]
+    if names.len() > 1 {
+        let collator = catalog_collator()?;
+        names.sort_by(|a, b| collator.compare(a, b));
+    }
     let mut agents = vec![];
     for name in names {
         let dir = jspath::join(&[root, &name]);
@@ -266,17 +272,23 @@ fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// Bun's en-US localeCompare on Linux, using ICU4X's compiled collation data.
 #[cfg(target_os = "linux")]
-fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+fn catalog_collator() -> Result<&'static icu_collator::CollatorBorrowed<'static>, Fwd> {
     use icu_collator::{CollatorBorrowed, CollatorPreferences};
     use std::sync::OnceLock;
 
-    static COLLATOR: OnceLock<CollatorBorrowed<'static>> = OnceLock::new();
+    static COLLATOR: OnceLock<Result<CollatorBorrowed<'static>, String>> = OnceLock::new();
     COLLATOR
         .get_or_init(|| {
-            let locale = "en-US".parse().expect("valid en-US locale");
-            let prefs =
-                CollatorPreferences::from_locale_strict(&locale).expect("en-US preferences");
-            CollatorBorrowed::try_new(prefs, Default::default()).expect("compiled en-US collation")
+            let locale = "en-US"
+                .parse()
+                .map_err(|error| format!("en-US locale: {error}"))?;
+            let prefs = CollatorPreferences::from_locale_strict(&locale)
+                .map_err(|_| "unsupported en-US collation preferences".to_owned())?;
+            CollatorBorrowed::try_new(prefs, Default::default())
+                .map_err(|error| format!("compiled en-US collation: {error}"))
         })
-        .compare(a, b)
+        .as_ref()
+        .map_err(|detail| {
+            crate::compile::fwd_at(crate::reason!("catalog_collation_init"), detail.clone())
+        })
 }
