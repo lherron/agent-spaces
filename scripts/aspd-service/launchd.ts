@@ -7,139 +7,21 @@
  * and launchd's SIGTERM is the existing graceful retire.
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { RETIRE_TIMEOUT_MS } from './daemon-process.ts'
-import {
-  type ActiveSelection,
-  type LaunchdSupervisor,
-  type NamespacePaths,
-  type ServiceConfig,
-  fail,
-} from './namespace.ts'
-import { supportsFixedExecutableReleaseRoot } from './release-compatibility.ts'
+import { RETIRE_TIMEOUT_MS, awaitPidExit } from './daemon-process.ts'
+import { type LaunchdSupervisor, fail } from './namespace.ts'
+
+export {
+  prepareActivatedExecutables,
+  renderLaunchScript as renderLaunchdScript,
+} from './daemon-launch.ts'
 
 const BOOTSTRAP_ATTEMPTS = 4
 const BOOTSTRAP_RETRY_MS = 2_000
-const STABLE_EXECUTABLES = ['aspd', 'raspd'] as const
-type StableExecutable = (typeof STABLE_EXECUTABLES)[number]
-
-const shellQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
 
 const xmlEscape = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-
-/** The stable, real executable path that launchd presents to macOS TCC. */
-export function fixedExecutablePath(
-  p: Pick<NamespacePaths, 'bin'>,
-  program: StableExecutable
-): string {
-  return join(p.bin, program)
-}
-
-/**
- * Copy native daemon payloads out of an immutable release before activation.
- * The release stays byte-for-byte immutable; the signed destination is
- * atomically replaced, so rolling back to an older selection is the same flow.
- */
-export function prepareActivatedExecutables(
-  p: Pick<NamespacePaths, 'bin'>,
-  active: Pick<ActiveSelection, 'releasePath'>,
-  config: Pick<ServiceConfig, 'codeSigningIdentity'> & { capabilities?: readonly string[] } = {}
-):
-  | {
-      signingIdentity: string
-      executables: Record<StableExecutable, string>
-    }
-  | undefined {
-  if (!supportsFixedExecutableReleaseRoot(config)) return undefined
-  const configured = config.codeSigningIdentity ?? process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY
-  const signingIdentity = configured?.trim() || '-'
-  mkdirSync(p.bin, { recursive: true, mode: 0o700 })
-  const executables = {} as Record<StableExecutable, string>
-  for (const program of STABLE_EXECUTABLES) {
-    const source = join(active.releasePath, 'libexec', program)
-    const destination = fixedExecutablePath(p, program)
-    const temporary = `${destination}.tmp-${process.pid}`
-    try {
-      copyFileSync(source, temporary)
-      chmodSync(temporary, 0o755)
-      const signed = spawnSync(
-        'codesign',
-        ['-f', '-s', signingIdentity, '-i', `com.praesidium.${program}`, temporary],
-        { encoding: 'utf8' }
-      )
-      if (signed.status !== 0) {
-        fail(`codesign ${program} failed: ${`${signed.stdout ?? ''}${signed.stderr ?? ''}`.trim()}`)
-      }
-      renameSync(temporary, destination)
-      executables[program] = destination
-    } catch (error) {
-      rmSync(temporary, { force: true })
-      throw error
-    }
-  }
-  return { signingIdentity, executables }
-}
-
-/**
- * The launchd job's program. Everything is literal: the selected release, the
- * socket and the complete environment (`env -i`), so nothing ambient from
- * launchd reaches the daemon. `exec` keeps the job pid as the daemon pid.
- */
-export function renderLaunchdScript(input: {
-  ns: string
-  socketPath: string
-  releaseId: string
-  releasePath: string
-  /** Fixed, signed executable path rather than a release-relative launcher. */
-  executablePath: string
-  /** Legacy releases retain their launchers, which derive their own root. */
-  explicitReleaseRoot?: boolean | undefined
-  env: Record<string, string>
-  logPath: string
-  /** aspd's own request log (`aspd serve --log`). */
-  requestLogPath: string
-  /** The release executable to run; `raspd` for the front door (default `aspd`). */
-  program?: 'aspd' | 'raspd' | undefined
-  /** Arguments after `--socket <path>`, before `--log` (raspd's `--upstream`). */
-  extraArgs?: string[] | undefined
-}): string {
-  const program = input.program ?? 'aspd'
-  const record = join(input.ns, 'run', `${program}.json`)
-  // printf fills the pid and start time; every literal sits inside one quoted format.
-  const format = `${JSON.stringify({
-    pid: 0,
-    releaseId: input.releaseId,
-    releasePath: input.releasePath,
-    startedAt: '',
-    logPath: input.logPath,
-    requestLogPath: input.requestLogPath,
-    executablePath: input.executablePath,
-  })
-    .replaceAll('%', '%%')
-    .replace('"pid":0', '"pid":%s')
-    .replace('"startedAt":""', '"startedAt":"%s"')}\\n`
-  const env = Object.keys(input.env)
-    .sort()
-    .map((key) => shellQuote(`${key}=${input.env[key]}`))
-    .join(' ')
-  return [
-    '#!/bin/sh',
-    '# Generated by agent-spaces scripts/aspd-service.ts on activation; do not edit.',
-    'set -eu',
-    `cd ${shellQuote(input.ns)}`,
-    // Append mode (O_APPEND) for the supervisor's file, however launchd opened
-    // it, so the collective copytruncate rotation (logging standard L4) never
-    // leaves an offset gap. aspd does not rotate either of its logs.
-    `exec >>${shellQuote(input.logPath)} 2>&1`,
-    'started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)',
-    `printf ${shellQuote(format)} "$$" "$started_at" >${shellQuote(`${record}.tmp`)}`,
-    `mv ${shellQuote(`${record}.tmp`)} ${shellQuote(record)}`,
-    `exec /usr/bin/env -i ${env} ${shellQuote(input.executablePath)} serve --socket ${shellQuote(input.socketPath)}${(input.extraArgs ?? []).map((arg) => ` ${shellQuote(arg)}`).join('')}${input.explicitReleaseRoot === false ? '' : ` --release-root ${shellQuote(input.releasePath)}`} --log ${shellQuote(input.requestLogPath)}`,
-    '',
-  ].join('\n')
-}
 
 export function renderLaunchdPlist(input: {
   label: string
@@ -189,13 +71,6 @@ export function launchAgentJob(label: string, launchScript: string): LaunchdSupe
     plistPath: join(home, 'Library', 'LaunchAgents', `${label}.plist`),
     launchScript,
   }
-}
-
-/** Write the job's launch script (atomic, owner-only executable). */
-export function writeLaunchScript(job: LaunchdSupervisor, script: string): void {
-  const tmp = `${job.launchScript}.tmp-${process.pid}`
-  writeFileSync(tmp, script, { mode: 0o700 })
-  renameSync(tmp, job.launchScript)
 }
 
 /**
@@ -289,4 +164,29 @@ export function bootoutIfLoaded(label: string): void {
   if (!launchdLoaded(label)) return
   const booted = launchctl(['bootout', launchdTarget(label)])
   if (booted.status !== 0) fail(`launchctl bootout failed: ${booted.output.trim()}`)
+}
+
+export async function startJob(
+  job: LaunchdSupervisor,
+  logPath: string,
+  replace: boolean
+): Promise<void> {
+  if (replace) bootoutIfLoaded(job.label)
+  if (replace || !launchdLoaded(job.label)) {
+    // Every load re-adopts the plist, including plists from older releases.
+    writeLaunchdPlist(job, logPath)
+    await bootstrapJob(job)
+  } else if (launchdPid(job.label) === undefined) {
+    kickstart(job.label, false)
+  }
+}
+
+export async function stopJob(job: LaunchdSupervisor, pid: number | undefined): Promise<void> {
+  bootoutIfLoaded(job.label)
+  await awaitPidExit(pid)
+}
+
+export async function restartJob(job: LaunchdSupervisor, pid: number | undefined): Promise<void> {
+  kickstart(job.label, true)
+  await awaitPidExit(pid)
 }

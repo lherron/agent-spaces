@@ -18,6 +18,15 @@ export type LaunchdSupervisor = {
   launchScript: string
 }
 
+export type SystemdSupervisor = {
+  kind: 'systemd'
+  unit: string
+  unitPath: string
+  launchScript: string
+}
+
+export type Supervisor = LaunchdSupervisor | SystemdSupervisor
+
 export type ServiceConfig = {
   schemaVersion: typeof CONFIG_SCHEMA
   socketPath: string
@@ -31,12 +40,12 @@ export type ServiceConfig = {
   logDir?: string
   /** Optional node-local signing identity for the stable launchd executables. */
   codeSigningIdentity?: string
-  /** Present once `supervise` has handed the service lifetime to launchd. */
-  supervisor?: LaunchdSupervisor | undefined
+  /** Present once `supervise` has handed the service lifetime to a user supervisor. */
+  supervisor?: Supervisor | undefined
   /**
    * Present while raspd serves `socketPath` (fronted or sole). Fronted, Bun
    * listens on `bunSocketPath`; sole, no Bun runs and that socket does not
-   * exist. Under launchd supervision raspd is its own job.
+   * exist. Under supervision raspd is its own job.
    */
   frontDoor?: FrontDoor | undefined
 }
@@ -44,7 +53,7 @@ export type ServiceConfig = {
 export type FrontDoor = {
   /** Bun's socket while fronted, and where front-door-enable puts it back from sole. */
   bunSocketPath: string
-  /** raspd's launchd label when the namespace is supervised. */
+  /** raspd's launchd label or systemd unit name. */
   label: string
   /** Sole (T-13018): raspd runs without `--upstream` and no Bun aspd belongs to the namespace. */
   sole?: true | undefined
@@ -96,6 +105,8 @@ export function namespacePaths(nsInput: string) {
     logs: join(ns, 'logs'),
     launchScript: join(ns, 'service', 'launchd-run.sh'),
     raspdLaunchScript: join(ns, 'service', 'raspd-launchd-run.sh'),
+    systemdScript: join(ns, 'service', 'systemd-run.sh'),
+    raspdSystemdScript: join(ns, 'service', 'raspd-systemd-run.sh'),
   }
 }
 

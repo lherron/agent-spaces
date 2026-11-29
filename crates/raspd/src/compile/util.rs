@@ -177,10 +177,32 @@ pub fn hash(value: &J, omit_ephemeral: bool) -> String {
     sha256_hex(canonicalize(value, omit_ephemeral).as_bytes())
 }
 
+#[cfg(target_os = "macos")]
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut buf = [0u8; N];
     // SAFETY: arc4random_buf fills exactly `N` bytes of a valid buffer.
     unsafe { libc::arc4random_buf(buf.as_mut_ptr().cast(), N) };
+    buf
+}
+
+#[cfg(target_os = "linux")]
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut buf = [0u8; N];
+    let mut filled = 0;
+    while filled < N {
+        let remaining = &mut buf[filled..];
+        // SAFETY: remaining points to a writable buffer of exactly this length.
+        let count = unsafe { libc::getrandom(remaining.as_mut_ptr().cast(), remaining.len(), 0) };
+        if count < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            panic!("getrandom: {error}");
+        }
+        assert!(count > 0, "getrandom returned zero bytes");
+        filled += count as usize;
+    }
     buf
 }
 
@@ -222,7 +244,7 @@ pub fn now_ms() -> f64 {
 /// The environment this process was exec'd with, which is what Bun's
 /// `process.env` holds. raspd's live environment can differ: CoreFoundation
 /// (linked for the local time zone) sets `__CF_USER_TEXT_ENCODING` in-process
-/// at load. Read from `KERN_PROCARGS2`; the live environment if that fails.
+/// at load. Read the OS exec environment when available, with a live fallback.
 pub fn exec_environment() -> &'static std::collections::BTreeMap<String, String> {
     use std::collections::BTreeMap;
     use std::sync::OnceLock;
@@ -241,6 +263,7 @@ pub fn exec_environment() -> &'static std::collections::BTreeMap<String, String>
     })
 }
 
+#[cfg(target_os = "macos")]
 fn procargs_env() -> Option<std::collections::BTreeMap<String, String>> {
     let mut mib = [
         libc::CTL_KERN,
@@ -299,6 +322,20 @@ fn procargs_env() -> Option<std::collections::BTreeMap<String, String>> {
         let text = String::from_utf8_lossy(entry);
         if let Some((k, v)) = text.split_once('=') {
             env.entry(k.to_owned()).or_insert_with(|| v.to_owned());
+        }
+    }
+    Some(env)
+}
+
+#[cfg(target_os = "linux")]
+fn procargs_env() -> Option<std::collections::BTreeMap<String, String>> {
+    let bytes = std::fs::read("/proc/self/environ").ok()?;
+    let mut env = std::collections::BTreeMap::new();
+    for entry in bytes.split(|&byte| byte == 0) {
+        let text = String::from_utf8_lossy(entry);
+        if let Some((key, value)) = text.split_once('=') {
+            env.entry(key.to_owned())
+                .or_insert_with(|| value.to_owned());
         }
     }
     Some(env)

@@ -345,8 +345,9 @@ aspd-status ns:
 # <ns>/run/aspd.sock and Bun aspd on <ns>/run/aspd-bun.sock, with one ASP_HOME.
 # The role lives in <ns>/service/config.json; every aspd-* verb then acts on
 # both. Clients are unchanged: HRC_ASPD_SOCKET still names aspd.sock, and HRC
-# reconnects per call, so no HRC restart. Under launchd supervision raspd is its
-# own job (default label com.praesidium.raspd). Go-live on a real node is
+# reconnects per call, so no HRC restart. raspd has its own supervised job
+# (com.praesidium.raspd on launchd, praesidium-raspd.service on systemd).
+# Go-live on a real node is
 # coordinated (plan R4); these recipes take an explicit namespace.
 
 # Put an aspd namespace behind the raspd front door (from direct, or back from sole).

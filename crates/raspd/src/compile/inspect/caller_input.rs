@@ -203,6 +203,7 @@ pub(super) fn catalog(context: &J) -> Result<J, Fwd> {
 }
 
 /// Bun's en-US localeCompare on the supported macOS host, through the system ICU collation.
+#[cfg(target_os = "macos")]
 fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     use std::ffi::c_void;
     #[repr(C)]
@@ -261,4 +262,21 @@ fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
         }
         result.cmp(&0)
     }
+}
+
+/// Bun's en-US localeCompare on Linux, using ICU4X's compiled collation data.
+#[cfg(target_os = "linux")]
+fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+    use icu_collator::{CollatorBorrowed, CollatorPreferences};
+    use std::sync::OnceLock;
+
+    static COLLATOR: OnceLock<CollatorBorrowed<'static>> = OnceLock::new();
+    COLLATOR
+        .get_or_init(|| {
+            let locale = "en-US".parse().expect("valid en-US locale");
+            let prefs =
+                CollatorPreferences::from_locale_strict(&locale).expect("en-US preferences");
+            CollatorBorrowed::try_new(prefs, Default::default()).expect("compiled en-US collation")
+        })
+        .compare(a, b)
 }

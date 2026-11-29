@@ -12,9 +12,8 @@
  * Workers are never touched: they are not children of this lifecycle.
  *
  * Supervision: by default `start` spawns a detached daemon. `supervise` hands
- * the service lifetime to a per-user launchd job instead (aspd-service/launchd.ts);
- * the same verbs then act through launchd, which owns the one `aspd` process
- * (no second supervisor).
+ * the service lifetime to launchd or systemd instead. The same lifecycle
+ * verbs then drive the namespace's configured supervisor.
  *
  * Front door (T-11835, docs/aspd.md): a fronted
  * namespace runs raspd from the selected release on the public socket and Bun
@@ -41,13 +40,8 @@ import {
   stopBun,
   superviseBun,
 } from './aspd-service/bun-aspd.ts'
+import { prepareActivatedExecutables } from './aspd-service/daemon-launch.ts'
 import { readback } from './aspd-service/daemon-process.ts'
-import {
-  assertLaunchdLabel,
-  launchAgentJob,
-  launchdPid,
-  prepareActivatedExecutables,
-} from './aspd-service/launchd.ts'
 import {
   ACTIVE_SCHEMA,
   type ActiveSelection,
@@ -68,13 +62,22 @@ import {
   assertSoleRelease,
   frontDoorStatus,
   raspdJob,
+  runningRaspd,
   startRaspd,
   stopRaspd,
 } from './aspd-service/raspd.ts'
 import { supportsFixedExecutableReleaseRoot } from './aspd-service/release-compatibility.ts'
 import { pruneReleases } from './aspd-service/release-retention.ts'
+import {
+  jobName,
+  jobPid,
+  removeJob,
+  supervisorJob,
+  supervisorKind,
+} from './aspd-service/supervisor.ts'
+import { writeUnit } from './aspd-service/systemd.ts'
 
-const RASPD_DEFAULT_LABEL = 'com.praesidium.raspd'
+const RASPD_DEFAULT_NAME = { launchd: 'com.praesidium.raspd', systemd: 'praesidium-raspd.service' }
 const BUN_FRONTED_SOCKET = 'aspd-bun.sock'
 
 /** Start Bun aspd and, when fronted, raspd in front of it; sole starts raspd alone. */
@@ -95,37 +98,66 @@ async function stop(p: NamespacePaths, config: ServiceConfig): Promise<Record<st
   return { raspd, bun: await stopBun(p, config) }
 }
 
-/** A supervised direct namespace restarts through launchd; anything else stops and starts. */
+/** A supervised direct namespace restarts through its supervisor. */
 async function restart(p: NamespacePaths, config: ServiceConfig): Promise<Record<string, unknown>> {
-  if (serviceRole(config) === 'direct' && config.supervisor !== undefined) {
+  const role = serviceRole(config)
+  if (role === 'direct' && config.supervisor !== undefined) {
     return restartSupervisedBun(p, config, selectedRelease(p))
   }
-  return { stop: await stop(p, config), start: await start(p, config) }
+  const jobs =
+    config.supervisor?.kind === 'systemd'
+      ? role === 'sole'
+        ? [raspdJob(p, config)]
+        : [config.supervisor, raspdJob(p, config)]
+      : []
+  const previousPids = jobs.map(jobPid)
+  const stopped = await stop(p, config)
+  const started = await start(p, config)
+  for (const [index, job] of jobs.entries()) {
+    const pid = jobPid(job)
+    if (pid === undefined || pid === previousPids[index]) {
+      fail(`systemd did not start a new process for ${jobName(job)}`)
+    }
+  }
+  return { stop: stopped, start: started }
 }
 
-/**
- * Hand the service lifetime to a per-user launchd job. Requires a selection.
- * An unsupervised daemon is retired first so there is never a second owner.
- */
-async function supervise(nsInput: string, label: string): Promise<Record<string, unknown>> {
+/** Hand the service lifetime to the platform's user supervisor. */
+async function supervise(nsInput: string, name: string): Promise<Record<string, unknown>> {
   const p = namespacePaths(nsInput)
   const config = requireConfig(p)
-  const active = selectedRelease(p)
-  assertLaunchdLabel(label)
-  const supervisor = launchAgentJob(label, p.launchScript)
   const previous = config.supervisor
-  if (previous !== undefined && previous.label !== label) {
-    fail(`namespace is already supervised by ${previous.label}`)
+  const kind = previous?.kind ?? supervisorKind()
+  const supervisor = supervisorJob(
+    kind,
+    name,
+    kind === 'launchd' ? p.launchScript : p.systemdScript
+  )
+  if (previous !== undefined && jobName(previous) !== jobName(supervisor)) {
+    fail(`namespace is already supervised by ${jobName(previous)}`)
   }
+  const supervised: ServiceConfig = { ...config, supervisor }
+  if (
+    kind === 'systemd' &&
+    config.frontDoor !== undefined &&
+    jobName(raspdJob(p, supervised)) === jobName(supervisor)
+  ) {
+    fail('Bun aspd and raspd require distinct systemd units')
+  }
+  // Register the inactive unit first. Activation supplies its release launch script.
+  if (supervisor.kind === 'systemd' && !existsSync(p.active)) {
+    writeUnit(supervisor)
+    writeJsonAtomic(p.config, supervised)
+    return { supervised: supervisor }
+  }
+  const active = selectedRelease(p)
   const retired =
     previous === undefined
       ? await stop(p, config)
       : { stopped: false, reason: 'already supervised' }
-  const supervised: ServiceConfig = { ...config, supervisor }
   const role = serviceRole(supervised)
   if (role === 'sole') {
-    // No Bun job in a sole namespace: record the supervisor (its label is
-    // where front-door-enable puts Bun's job back) and start raspd's job.
+    // The Bun job is only restored if front-door-enable brings Bun back.
     writeJsonAtomic(p.config, supervised)
     return {
       supervised: supervisor,
@@ -186,11 +218,10 @@ async function activate(nsInput: string, releaseId: string): Promise<Record<stri
   // A fronted namespace retires raspd first and starts it last, on the newly
   // selected release, so it never fronts a Bun from another release.
   const raspdRetired = fronted ? await stopRaspd(p, config) : undefined
-  // Retire, select, start. Under supervision `bootout` unloads the job, so
-  // KeepAlive cannot respawn anything while the selection changes; `bootstrap`
-  // then starts only the newly selected release. A sole namespace has no Bun.
+  // The supervisor holds the old daemon down while the selection changes.
+  // Start regenerates the job for the new selection. Sole has no Bun job.
   const retired = role === 'sole' ? undefined : await stopBun(p, config)
-  // Prepare and sign fixed paths while both daemons are down, before either
+  // Prepare fixed executables while both daemons are down, before either
   // launch script can pair a new release root with a stale executable.
   // The immutable release remains untouched for digest verification.
   const stableExecutables = prepareActivatedExecutables(
@@ -232,17 +263,22 @@ async function status(p: NamespacePaths, config: ServiceConfig): Promise<Record<
         .sort()
     : []
   const selected = readJson<ActiveSelection>(p.active) ?? null
-  const running = runningBun(p) ?? null
+  const role = serviceRole(config)
+  const soleJob =
+    role === 'sole' && config.supervisor !== undefined ? raspdJob(p, config) : undefined
+  const supervisor = soleJob?.kind === 'systemd' ? soleJob : config.supervisor
+  const running = (soleJob?.kind === 'systemd' ? runningRaspd(p) : runningBun(p)) ?? null
+  const pid = supervisor === undefined ? null : (jobPid(supervisor) ?? null)
   const serving = await readback(config.socketPath)
   const servingReleaseId = 'unavailable' in serving ? null : (serving.release?.releaseId ?? null)
   return {
     namespace: p.ns,
-    role: serviceRole(config),
+    role,
     socketPath: config.socketPath,
     frontDoor: await frontDoorStatus(p, config),
-    supervisor: config.supervisor ?? null,
-    launchdPid:
-      config.supervisor !== undefined ? (launchdPid(config.supervisor.label) ?? null) : null,
+    supervisor: supervisor ?? null,
+    supervisorPid: soleJob?.kind === 'launchd' ? (jobPid(soleJob) ?? null) : pid,
+    ...(supervisor?.kind !== 'systemd' ? { launchdPid: pid } : {}),
     installedReleases: installed,
     selectedRelease: selected,
     runningProcess: running,
@@ -270,8 +306,21 @@ async function frontDoorEnable(
   if (inspectRelease(active.releasePath).executableResolution.raspd === undefined) {
     fail(`selected release ${active.releaseId} does not contain raspd; install one that does`)
   }
-  const label = labelInput ?? RASPD_DEFAULT_LABEL
-  assertLaunchdLabel(label)
+  const kind = config.supervisor?.kind ?? supervisorKind()
+  const label = jobName(
+    supervisorJob(
+      kind,
+      labelInput ?? RASPD_DEFAULT_NAME[kind],
+      kind === 'launchd' ? p.raspdLaunchScript : p.raspdSystemdScript
+    )
+  )
+  if (
+    kind === 'systemd' &&
+    config.supervisor !== undefined &&
+    label === jobName(config.supervisor)
+  ) {
+    fail('Bun aspd and raspd require distinct systemd units')
+  }
   const beganAt = new Date().toISOString()
   const retired = await stopBun(p, config)
   const fronted: ServiceConfig = {
@@ -285,7 +334,7 @@ async function frontDoorEnable(
 
 /**
  * Sole to fronted: start Bun aspd from the active release on its socket (its
- * launchd job back when supervised) while sole raspd still serves, then
+ * supervisor job back when supervised) while sole raspd still serves, then
  * restart raspd with `--upstream`.
  */
 async function soleToFronted(
@@ -294,8 +343,14 @@ async function soleToFronted(
   labelInput: string | undefined
 ): Promise<Record<string, unknown>> {
   const front = config.frontDoor as NonNullable<ServiceConfig['frontDoor']>
-  if (labelInput !== undefined && labelInput !== front.label) {
-    fail(`namespace is sole with raspd label ${front.label}; front-door-enable keeps it`)
+  if (labelInput !== undefined) {
+    const name =
+      config.supervisor?.kind === 'systemd'
+        ? jobName(supervisorJob('systemd', labelInput, p.raspdSystemdScript))
+        : labelInput
+    if (name !== front.label) {
+      fail(`namespace is sole with raspd label ${front.label}; front-door-enable keeps it`)
+    }
   }
   const active = selectedRelease(p)
   const beganAt = new Date().toISOString()
@@ -314,7 +369,7 @@ async function soleToFronted(
 
 /**
  * Fronted to sole (T-13018 section 4): retire Bun aspd (socket, and under
- * supervision its job and plist) and restart raspd without `--upstream`.
+ * supervision its job definition) and restart raspd without `--upstream`.
  * Refuses, before stopping anything, a release whose raspd predates sole.
  */
 async function soleEnable(nsInput: string): Promise<Record<string, unknown>> {
@@ -335,14 +390,15 @@ async function soleEnable(nsInput: string): Promise<Record<string, unknown>> {
   const raspdRetired = await stopRaspd(p, config)
   const bunRetired = await stopBun(p, config)
   rmSync(front.bunSocketPath, { force: true })
-  if (config.supervisor !== undefined) rmSync(config.supervisor.plistPath, { force: true })
+  if (config.supervisor !== undefined) removeJob(config.supervisor)
   const sole: ServiceConfig = { ...config, frontDoor: { ...front, sole: true } }
   writeJsonAtomic(p.config, sole)
   const started = await startRaspd(p, sole, active)
   const status = await frontDoorStatus(p, sole)
   if (runningBun(p) !== undefined) fail('a Bun aspd process still belongs to the namespace')
   if (status['bunSocketExists'] === true) fail(`${front.bunSocketPath} still exists`)
-  if (status['bunJobLoaded'] === true) fail('the Bun aspd launchd job is still loaded')
+  if (status['bunJobLoaded'] === true)
+    fail(`the Bun aspd ${config.supervisor?.kind} job is still loaded`)
   return {
     mode: 'sole',
     beganAt,
@@ -364,7 +420,7 @@ async function frontDoorDisable(nsInput: string): Promise<Record<string, unknown
   const beganAt = new Date().toISOString()
   const raspd = await stopRaspd(p, config)
   if (config.supervisor !== undefined) {
-    rmSync(raspdJob(p, config).plistPath, { force: true })
+    removeJob(raspdJob(p, config))
   }
   const bun = await stopBun(p, config)
   const { frontDoor: _removed, ...direct } = config
@@ -406,7 +462,7 @@ export async function main(args: string[]): Promise<void> {
       result = await configured(ns, restart)
       break
     case 'supervise':
-      if (arg === undefined) fail('supervise requires a launchd label')
+      if (arg === undefined) fail('supervise requires a launchd label or systemd service unit')
       result = await supervise(ns, arg)
       break
     case 'log-dir':

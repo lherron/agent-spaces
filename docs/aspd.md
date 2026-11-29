@@ -51,8 +51,7 @@ defined by the [compiler catalog](../compiler/agent-spaces/src/harness-selection
 ## Current service operations
 
 `aspd` requires an explicit namespace for each status or lifecycle operation.
-Use the Justfile service recipes before reaching for `pgrep`, `launchctl`, or
-broad filesystem searches.
+Use the Justfile service recipes for routine lifecycle operations and readback.
 
 ```bash
 just aspd-status <absolute-namespace>
@@ -73,22 +72,34 @@ connection that compiles has a 120-second deadline, a read-only one 60 seconds.
 It does not retry a compile or fall back to a bundled compiler. The launchd
 bootstrap retries below concern service loading, not RPC or invocation replay.
 
-A namespace starts unsupervised. To hand a selected namespace to a per-user
-launchd job, the service script exposes
-`bun scripts/aspd-service.ts supervise <absolute-ns> <label>` (there is no
-`just aspd-supervise` recipe). This retires an unsupervised daemon before loading
-the job, writes `~/Library/LaunchAgents/<label>.plist` and
-`<ns>/service/launchd-run.sh`, and persists `config.supervisor`. Shared service
+A namespace starts unsupervised. The service script can hand it to the
+platform's per-user supervisor.
+
+```bash
+# macOS, after the first activation
+bun scripts/aspd-service.ts supervise <absolute-ns> <launchd-label>
+
+# Linux, before or after the first activation
+bun scripts/aspd-service.ts supervise <absolute-ns> <unit-name.service>
+```
+
+Both forms record `config.supervisor` and retire a detached daemon before
+handing off an active namespace. On macOS, the launchd job uses
+`~/Library/LaunchAgents/<label>.plist` and `<ns>/service/launchd-run.sh`.
+On Linux, the systemd user unit uses `~/.config/systemd/user/<unit-name>.service`
+and `<ns>/service/systemd-run.sh`. A bare unit name also works. For an
+unselected Linux namespace, the unit stays inactive until the first activation
+writes its release-specific launch script and starts it.
+Use distinct unit names for each namespace and for Bun and raspd. Shared service
 mutation remains Mable primary's responsibility.
 
 Logs go to `config.logDir`, default `<ns>/logs`.
-`bun scripts/aspd-service.ts log-dir <absolute-ns> <absolute-dir>` records it and
-changes nothing else: the running daemon keeps its open files. The next
-activation applies it, because every load of a supervised job regenerates and
-re-adopts the plist and launch script from the config. `just install` on main
-records `~/praesidium/var/logs/agent-spaces` (logging.md L1) for the system
-namespace before it activates. A `restart` alone re-execs the launch script onto
-the new paths but leaves launchd's `StandardOutPath` on the loaded plist.
+`bun scripts/aspd-service.ts log-dir <absolute-ns> <absolute-dir>` records the new
+directory. The running daemon keeps its open files until the next start,
+restart or activation. A loaded launchd job keeps its plist's
+`StandardOutPath` until it is loaded again. `just install` on main records
+`~/praesidium/var/logs/agent-spaces` (logging.md L1) for the system namespace
+before it activates.
 
 When available on PATH, `praesidium-adopt` adopts the plist; adoption failure
 aborts the operation. Every unloaded-job start re-adopts before bootstrap.
@@ -99,12 +110,29 @@ activation bootouts and waits for the old process before selecting and
 bootstrapping the new release; restart uses `kickstart -k` and verifies a new
 PID and serving identity. A stopped job stays unloaded until started again.
 
-`just aspd-status <absolute-ns>` is read-only. Check `runningProcess`,
-`serving.release` and `runningEqualsSelected`; installed releases and a selected
-release alone do not establish that a daemon is serving. With supervision,
-status also reports `supervisor` and `launchdPid`. The running record names
-`logPath` (supervisor output) and `requestLogPath` (request log). An unsupervised
-start instead captures stderr in
+On Linux, the lifecycle writes the user unit and runs
+`systemctl --user daemon-reload` before starting it. Both supervisors run a
+generated script that sets a literal release, socket and environment using
+`env -i` and `exec`, so the supervisor's PID is the daemon PID. systemd uses
+`Restart=always` to recover from a crash. `just aspd-stop` calls
+`systemctl --user stop`, which holds the unit down. Activation stops the old
+process, selects the new release, regenerates the unit, and verifies the
+serving release after start. Linux activation copies the fixed executables
+without signing and records `stableExecutables.signingIdentity: null`.
+The Linux lifecycle requires a running systemd user manager on x86_64.
+Boot enablement and user lingering are operator-managed.
+
+`just aspd-status <absolute-ns>` is read-only. Check
+`serving.release.releaseId`, `serving.release.sourceCommit` and
+`runningEqualsSelected` to verify what is serving. `supervisor.kind` identifies
+the supervisor and `supervisorPid` gives the launchd PID or systemd `MainPID`.
+A systemd descriptor includes `supervisor.unit`. In direct and fronted mode the
+top-level supervisor fields report Bun aspd, and fronted status also reports
+the raspd job under `frontDoor`. In sole mode `supervisorPid` reports raspd.
+Linux sole status also reports raspd's unit and running record at the top level.
+macOS retains the existing `launchdPid` and `frontDoor.raspdLaunchdPid` fields.
+The running record names `logPath` (supervisor output) and `requestLogPath`
+(request log). A detached Bun start captures stderr in
 `<logDir>/aspd-<releaseId>-<timestamp>.log`.
 
 ## Front door: raspd (T-11835)
@@ -179,7 +207,7 @@ belongs to the namespace, not the release: every verb keeps the role it finds.
 `start`, `stop` and `restart` act on both processes when fronted and on raspd
 alone when sole. `activate` stops raspd, selects, and starts raspd last on the
 new release; when sole it never starts Bun. `supervise` hands raspd its own
-launchd job when fronted or sole (and Bun its job when direct or fronted).
+supervisor job when fronted or sole (and Bun its job when direct or fronted).
 
 ```bash
 just aspd-front-door-enable  <absolute-ns> [label]   # direct -> fronted, or sole -> fronted
@@ -190,11 +218,11 @@ just aspd-front-door-disable <absolute-ns>           # fronted -> direct; refuse
 
 `aspd-sole-enable` is entered only from fronted (never direct to sole in one
 step). It stops raspd and Bun, removes `aspd-bun.sock` and, under supervision,
-Bun's launchd job and plist, records `sole: true`, and starts raspd without
+Bun's job definition, records `sole: true`, and starts raspd without
 `--upstream`. It fails unless no Bun aspd process belongs to the namespace and
 `aspd-bun.sock` is gone afterwards. `aspd-front-door-enable` on a sole
 namespace starts Bun aspd from the active release on `aspd-bun.sock` (its
-launchd job back when supervised) while sole raspd still serves, then restarts
+supervisor job back when supervised) while sole raspd still serves, then restarts
 raspd with `--upstream`. `aspd-front-door-disable` on a sole namespace refuses:
 run `aspd-front-door-enable` first.
 
@@ -213,8 +241,11 @@ namespace. Every release serves either role until all three nodes have run
 sole for seven days (T-13018 section 4); switching a real node is mable's.
 
 Under launchd supervision, raspd is its own job (default label
-`com.praesidium.raspd`, script `<ns>/service/raspd-launchd-run.sh`). Clients are
-unchanged, and no HRC restart is needed. Go-live on a real node is plan R4. The
+`com.praesidium.raspd`, script `<ns>/service/raspd-launchd-run.sh`). Under
+systemd it is a separate user unit (default `praesidium-raspd.service`, script
+`<ns>/service/raspd-systemd-run.sh`). Pass a custom label or unit name to
+`just aspd-front-door-enable` for an isolated namespace. Clients keep using
+the same public socket without an HRC restart. Go-live on a real node is plan R4. The
 scratch proofs are `bun scripts/raspd-front-door-e2e.ts` (direct, fronted and
 back; artifacts under `var/wrkq-artifacts/T-11835/e2e/`) and
 `bun scripts/raspd-sole-role-e2e.ts` (fronted, sole and back, unsupervised;

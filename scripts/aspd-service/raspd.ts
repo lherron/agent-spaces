@@ -2,10 +2,11 @@
  * The front door (T-11835, docs/aspd.md): raspd from
  * the selected release on the public socket, forwarding to Bun aspd on
  * `<run>/aspd-bun.sock`, or alone without `--upstream` in a sole namespace
- * (T-13018). Detached, or its own launchd job when supervised.
+ * (T-13018). Detached, or its own user supervisor job when supervised.
  */
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { inspectRelease } from '../asp-release.ts'
+import { fixedExecutablePath, renderLaunchScript, writeLaunchScript } from './daemon-launch.ts'
 import {
   awaitFrontDoor,
   awaitPidExit,
@@ -15,23 +16,12 @@ import {
   versionOf,
 } from './daemon-process.ts'
 import {
-  bootoutIfLoaded,
-  bootstrapJob,
-  fixedExecutablePath,
-  launchAgentJob,
-  launchdLoaded,
-  launchdPid,
-  renderLaunchdScript,
-  writeLaunchScript,
-  writeLaunchdPlist,
-} from './launchd.ts'
-import {
   type ActiveSelection,
   type FrontDoor,
-  type LaunchdSupervisor,
   type NamespacePaths,
   type RunningRecord,
   type ServiceConfig,
+  type Supervisor,
   fail,
   serviceEnv,
   serviceLogPaths,
@@ -39,15 +29,22 @@ import {
   writeJsonAtomic,
 } from './namespace.ts'
 import { supportsFixedExecutableReleaseRoot, supportsRaspdSole } from './release-compatibility.ts'
+import { jobLoaded, jobPid, jobPidFields, startJob, stopJob, supervisorJob } from './supervisor.ts'
 
 /** The raspd process recorded for this namespace, if it is still raspd from that release. */
-function runningRaspd(p: NamespacePaths): RunningRecord | undefined {
+export function runningRaspd(p: NamespacePaths): RunningRecord | undefined {
   return runningProcess(p.raspdRunning, 'raspd')
 }
 
-/** raspd's launchd job in a supervised, fronted or sole namespace. */
-export function raspdJob(p: NamespacePaths, config: ServiceConfig): LaunchdSupervisor {
-  return launchAgentJob((config.frontDoor as FrontDoor).label, p.raspdLaunchScript)
+/** raspd's job in a supervised, fronted or sole namespace. */
+export function raspdJob(p: NamespacePaths, config: ServiceConfig): Supervisor {
+  const kind = config.supervisor?.kind ?? fail('namespace is not supervised')
+  const front = config.frontDoor ?? fail('namespace has no front door')
+  return supervisorJob(
+    kind,
+    front.label,
+    kind === 'launchd' ? p.raspdLaunchScript : p.raspdSystemdScript
+  )
 }
 
 /**
@@ -75,12 +72,19 @@ export async function startRaspd(
   const front = config.frontDoor as FrontDoor
   const sole = serviceRole(config) === 'sole'
   const role = sole ? 'sole' : 'front'
+  const supervisor = config.supervisor === undefined ? undefined : raspdJob(p, config)
   const existing = runningRaspd(p)
   if (existing !== undefined && existing.releaseId === active.releaseId) {
     // The same release in the other role (front-door-enable from sole) restarts.
     const serving = await versionOf(config.socketPath)
     const servingRole = (serving?.['frontDoor'] as { role?: unknown } | undefined)?.role ?? 'front'
-    if (servingRole === role) return { alreadyRunning: existing, serving }
+    if (
+      servingRole === role &&
+      (supervisor?.kind !== 'systemd' ||
+        (serving !== undefined && jobPid(supervisor) === existing.pid))
+    ) {
+      return { alreadyRunning: existing, serving }
+    }
   }
   if (existing !== undefined) await stopRaspd(p, config)
   const inspection = inspectRelease(active.releasePath)
@@ -92,11 +96,10 @@ export async function startRaspd(
   mkdirSync(logs.dir, { recursive: true, mode: 0o700 })
   const args = sole ? [] : ['--upstream', front.bunSocketPath]
 
-  if (config.supervisor !== undefined) {
-    const supervisor = raspdJob(p, config)
+  if (supervisor !== undefined) {
     writeLaunchScript(
       supervisor,
-      renderLaunchdScript({
+      renderLaunchScript({
         ns: p.ns,
         socketPath: config.socketPath,
         releaseId: active.releaseId,
@@ -110,11 +113,9 @@ export async function startRaspd(
         extraArgs: args,
       })
     )
-    bootoutIfLoaded(supervisor.label)
-    writeLaunchdPlist(supervisor, logs.raspdSupervisor)
-    await bootstrapJob(supervisor)
+    await startJob(supervisor, logs.raspdSupervisor, true)
     const serving = await awaitFrontDoor(config.socketPath, active.releaseId, role)
-    return { supervisor, launchdPid: launchdPid(supervisor.label) ?? null, serving }
+    return { supervisor, ...jobPidFields(supervisor), serving }
   }
 
   const startedAt = new Date().toISOString()
@@ -155,9 +156,8 @@ export async function stopRaspd(
   const signalledAt = new Date().toISOString()
   if (config.supervisor !== undefined && config.frontDoor !== undefined) {
     const supervisor = raspdJob(p, config)
-    const pid = launchdPid(supervisor.label)
-    bootoutIfLoaded(supervisor.label)
-    await awaitPidExit(pid)
+    const pid = jobPid(supervisor)
+    await stopJob(supervisor, pid)
     rmSync(p.raspdRunning, { force: true })
     return { stopped: pid !== undefined, supervisor, pid: pid ?? null, signalledAt }
   }
@@ -183,17 +183,22 @@ export async function frontDoorStatus(
   if (config.frontDoor === undefined) {
     return { mode: role, bunSocket: config.socketPath, publicFrontDoor: front }
   }
+  const supervisor = config.supervisor === undefined ? undefined : raspdJob(p, config)
+  const pid = supervisor === undefined ? null : (jobPid(supervisor) ?? null)
+  const supervisorFields =
+    supervisor?.kind === 'systemd'
+      ? { raspdSupervisor: supervisor, raspdSupervisorPid: pid }
+      : { raspdLaunchdPid: pid }
   if (role === 'sole') {
     return {
       mode: role,
       publicSocket: config.socketPath,
       raspd: runningRaspd(p) ?? null,
-      raspdLaunchdPid:
-        config.supervisor !== undefined ? (launchdPid(config.frontDoor.label) ?? null) : null,
+      ...supervisorFields,
       publicFrontDoor: front,
       publicRelease: publicVersion?.['release'] ?? null,
       bunSocketExists: existsSync(config.frontDoor.bunSocketPath),
-      bunJobLoaded: config.supervisor !== undefined ? launchdLoaded(config.supervisor.label) : null,
+      bunJobLoaded: config.supervisor !== undefined ? jobLoaded(config.supervisor) : null,
     }
   }
   const bunVersion = await versionOf(config.frontDoor.bunSocketPath)
@@ -202,8 +207,7 @@ export async function frontDoorStatus(
     publicSocket: config.socketPath,
     bunSocket: config.frontDoor.bunSocketPath,
     raspd: runningRaspd(p) ?? null,
-    raspdLaunchdPid:
-      config.supervisor !== undefined ? (launchdPid(config.frontDoor.label) ?? null) : null,
+    ...supervisorFields,
     publicFrontDoor: front,
     publicRelease: publicVersion?.['release'] ?? null,
     bunAnswering: bunVersion !== undefined,

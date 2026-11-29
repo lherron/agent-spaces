@@ -1,37 +1,27 @@
 /**
  * Bun aspd's lifecycle on its socket (the public one, or the private one
  * behind raspd): a detached daemon by default, or the one process of a
- * per-user launchd job once the namespace is supervised.
+ * per-user supervisor job once the namespace is supervised.
  */
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { inspectRelease } from '../asp-release.ts'
+import { fixedExecutablePath, renderLaunchScript, writeLaunchScript } from './daemon-launch.ts'
 import {
   RETIRE_TIMEOUT_MS,
-  awaitPidExit,
   awaitServing,
   pidAlive,
   readback,
   runningProcess,
   spawnDetached,
 } from './daemon-process.ts'
-import {
-  bootoutIfLoaded,
-  bootstrapJob,
-  fixedExecutablePath,
-  kickstart,
-  launchdLoaded,
-  launchdPid,
-  renderLaunchdScript,
-  writeLaunchScript,
-  writeLaunchdPlist,
-} from './launchd.ts'
+import { writeLaunchdPlist } from './launchd.ts'
 import {
   type ActiveSelection,
-  type LaunchdSupervisor,
   type NamespacePaths,
   type RunningRecord,
   type ServiceConfig,
+  type Supervisor,
   bunSocketPath,
   fail,
   selectedRelease,
@@ -40,6 +30,7 @@ import {
   writeJsonAtomic,
 } from './namespace.ts'
 import { supportsFixedExecutableReleaseRoot } from './release-compatibility.ts'
+import { jobLoaded, jobPid, jobPidFields, restartJob, startJob, stopJob } from './supervisor.ts'
 
 /** A pid counts as our daemon only if it is still executing the recorded release. */
 export function runningBun(p: NamespacePaths): RunningRecord | undefined {
@@ -53,7 +44,10 @@ export async function startBun(
 ): Promise<Record<string, unknown>> {
   const active = selectedRelease(p)
   const existing = runningBun(p)
-  if (existing !== undefined) {
+  if (
+    existing !== undefined &&
+    (config.supervisor?.kind !== 'systemd' || jobPid(config.supervisor) === existing.pid)
+  ) {
     if (existing.releaseId !== active.releaseId) {
       fail(
         `running ${existing.releaseId} differs from selected ${active.releaseId}; activate instead`
@@ -137,29 +131,28 @@ export async function stopBun(
 
 /**
  * Write the job, record it in the config, then start it: the namespace now
- * belongs to launchd. The caller has already retired any unsupervised daemon.
+ * belongs to the user supervisor. The caller has already retired any unsupervised daemon.
  */
 export async function superviseBun(
   p: NamespacePaths,
   supervised: ServiceConfig,
   active: ActiveSelection
 ): Promise<Record<string, unknown>> {
-  writeBunLaunchScript(p, supervised, active)
-  writeLaunchdPlist(bunJob(p, supervised), serviceLogPaths(p.ns, supervised).supervisor)
+  const supervisor = supervised.supervisor ?? fail('namespace is not supervised')
+  if (supervisor.kind === 'launchd') {
+    writeBunLaunchScript(p, supervised, active, supervisor)
+    writeLaunchdPlist(supervisor, serviceLogPaths(p.ns, supervised).supervisor)
+  }
   writeJsonAtomic(p.config, supervised)
   return startSupervised(p, supervised, active)
-}
-
-/** The Bun job, always run from this namespace's own launch script. */
-function bunJob(p: NamespacePaths, config: ServiceConfig): LaunchdSupervisor {
-  return { ...(config.supervisor as LaunchdSupervisor), launchScript: p.launchScript }
 }
 
 /** Regenerate the launch script for the current selection. */
 function writeBunLaunchScript(
   p: NamespacePaths,
   config: ServiceConfig,
-  active: ActiveSelection
+  active: ActiveSelection,
+  supervisor: Supervisor
 ): void {
   const inspection = inspectRelease(active.releasePath)
   const aspd = inspection.executableResolution.aspd
@@ -168,8 +161,8 @@ function writeBunLaunchScript(
   const logs = serviceLogPaths(p.ns, config)
   mkdirSync(logs.dir, { recursive: true, mode: 0o700 })
   writeLaunchScript(
-    bunJob(p, config),
-    renderLaunchdScript({
+    supervisor,
+    renderLaunchScript({
       ns: p.ns,
       socketPath: bunSocketPath(config),
       releaseId: active.releaseId,
@@ -189,49 +182,44 @@ async function startSupervised(
   config: ServiceConfig,
   active: ActiveSelection
 ): Promise<Record<string, unknown>> {
-  const supervisor = config.supervisor as LaunchdSupervisor
-  writeBunLaunchScript(p, config, active)
-  if (!launchdLoaded(supervisor.label)) {
-    // Every load rewrites and re-adopts the plist, so a load always carries the
-    // configured log paths and adoption, even for a plist written before either.
-    writeLaunchdPlist(bunJob(p, config), serviceLogPaths(p.ns, config).supervisor)
-    await bootstrapJob(supervisor)
-  } else if (launchdPid(supervisor.label) === undefined) {
-    kickstart(supervisor.label, false)
-  }
+  const supervisor = config.supervisor ?? fail('namespace is not supervised')
+  writeBunLaunchScript(p, config, active, supervisor)
+  await startJob(supervisor, serviceLogPaths(p.ns, config).supervisor)
   const serving = await awaitServing(bunSocketPath(config), active.releaseId)
   return {
     supervisor,
-    launchdPid: launchdPid(supervisor.label) ?? null,
+    ...jobPidFields(supervisor),
     running: runningBun(p) ?? null,
     serving,
     readyAt: new Date().toISOString(),
   }
 }
 
-/** Retire the supervised daemon and start the current selection through launchd. */
+/** Retire the supervised daemon and start the current selection through its supervisor. */
 export async function restartSupervisedBun(
   p: NamespacePaths,
   config: ServiceConfig,
   active: ActiveSelection
 ): Promise<Record<string, unknown>> {
-  const supervisor = config.supervisor as LaunchdSupervisor
-  if (!launchdLoaded(supervisor.label)) return startSupervised(p, config, active)
-  writeBunLaunchScript(p, config, active)
-  const previousPid = launchdPid(supervisor.label)
+  const supervisor = config.supervisor ?? fail('namespace is not supervised')
+  const previousPid = jobPid(supervisor)
+  if (previousPid === undefined && supervisor.kind === 'launchd' && !jobLoaded(supervisor)) {
+    return startSupervised(p, config, active)
+  }
+  writeBunLaunchScript(p, config, active, supervisor)
   const signalledAt = new Date().toISOString()
-  kickstart(supervisor.label, true)
-  await awaitPidExit(previousPid)
+  await restartJob(supervisor, previousPid)
   const retiredAt = new Date().toISOString()
   const serving = await awaitServing(bunSocketPath(config), active.releaseId)
-  const pid = launchdPid(supervisor.label)
-  if (pid === undefined || pid === previousPid) fail('launchd did not start a new aspd process')
+  const pid = jobPid(supervisor)
+  if (pid === undefined || pid === previousPid)
+    fail(`${supervisor.kind} did not start a new aspd process`)
   return {
     supervisor,
     previousPid: previousPid ?? null,
     signalledAt,
     retiredAt,
-    launchdPid: pid,
+    ...jobPidFields(supervisor, pid),
     running: runningBun(p) ?? null,
     serving,
     readyAt: new Date().toISOString(),
@@ -242,11 +230,10 @@ async function stopSupervised(
   p: NamespacePaths,
   config: ServiceConfig
 ): Promise<Record<string, unknown>> {
-  const supervisor = config.supervisor as LaunchdSupervisor
-  const pid = launchdPid(supervisor.label)
+  const supervisor = config.supervisor ?? fail('namespace is not supervised')
+  const pid = jobPid(supervisor)
   const signalledAt = new Date().toISOString()
-  bootoutIfLoaded(supervisor.label)
-  await awaitPidExit(pid)
+  await stopJob(supervisor, pid)
   rmSync(p.running, { force: true })
   return {
     stopped: pid !== undefined,

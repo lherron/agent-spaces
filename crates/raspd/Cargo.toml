@@ -22,5 +22,8 @@ toml_edit = { version = "0.22", default-features = false, features = ["parse"] }
 url = "2.5"
 regex = "1"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+icu_collator = "2.4"
+
 [build-dependencies]
 serde_json.workspace = true
