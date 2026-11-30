@@ -55,8 +55,8 @@ asp resources plan mneme --project agent-spaces         # CROSS_OWNER_TARGET, ex
 asp resources plan clod                                 # required option '--project <project>', exit 2
 asp resources plan foundry --project foundry --include schedules/foundry-daily-report.toml   # SCHEDULE_MODULE_OWNED, exit 1
 asp self memory paths; asp self memory inspect  # memory, user, persona with zone labels and chars/budget
-asp agents catalog --context $CTX --json        # 23 agents, 0 errors on 2026-11-23 (33 on 2026-11-16)
-asp agents inspect --request $REQ --context $CTX --json   # with foundry's ids/root: ok false, agent_self_brokered, exit 1 (stella: agent_participant_only)
+asp agents catalog --context $CTX --json        # 24 agents, 0 errors on 2026-11-30 (23 on 2026-11-23, 33 on 2026-11-16)
+asp agents inspect --request $REQ --context $CTX --json   # with foundry's ids/root: ok false, agent_self_brokered, exit 1 (stella, vega: agent_participant_only)
 asp agents inspect --request $REQ --context $CTX --json
 ```
 
@@ -83,8 +83,10 @@ asp agents inspect --request $REQ --context $CTX --json
   `T-12323/04-agent-introspection/`). The aspd/ACP `inspectAgentSelection` path instead probes the three services
   live, connect-only (f675918e; source, feature 6).
 - **The shared template is prae now (2026-11-23).** `var/agents/context-template.toml` has no `wrkq`/`wrkc` sections
-  (`grep -c` 0) and clod has no agent-local template; `resolve-reminder clod` is 1582 bytes and `resolve-reminder cody`
-  2132 bytes with or without `~/.local/bin` on PATH. The next bullet is the history before that.
+  (`grep -c` 0) and clod has no agent-local template; `resolve-reminder clod` is 1104 bytes and `resolve-reminder cody`
+  1654 bytes with or without `~/.local/bin` on PATH on 2026-11-30 (1582/2132 on 2026-11-23: the `ready-promises`
+  exec section renders `## Ready promises` only while `ready-promises-context.sh` prints something, so the byte counts
+  follow live promise state). The next bullet is the history before that.
 - **From a prae seat `resolve-reminder` renders no wrkq or wrkc guide.** The shared template's `wrkq-context` and
   `wrkc-context` sections are exec sections (`wrkq info`, `wrkc info`, stderr dropped), and a prae seat has neither CLI
   on PATH (T-12654), so they render empty: `asp resolve-reminder larry` is 775 bytes with 0 `wrkq` lines, and 16270
@@ -95,6 +97,16 @@ asp agents inspect --request $REQ --context $CTX --json
   false` with `agent_self_brokered` and stella (`participant-only`) with `agent_participant_only`, exit 1
   (`compiler/agent-spaces/src/compile-runtime-plan.ts#LAUNCH_REFUSALS`), while `asp run`/`asp agent` still print a launch for both (feature 3). Their
   catalog rows have 0 errors (2026-11-16, `T-13644/04-agent-introspection/{request,context}-{foundry,stella}.json`).
+  vega (Claude Desktop participant, var/agents bcbb68d) refuses `agent_participant_only` too, beside a
+  `prompt_resolution_failed` (`Required context template file section "soul" is missing`): its instructions are
+  `agent-root:///DESKTOP_SESSION.md` and it has no SOUL.md, which matters only if something compiles its prompt
+  (2026-11-30, `T-14890/04-agent-introspection/{request,context}-vega.json`).
+- **A joined Claude Desktop Bash is a vega identity.** `desktop-join --harness claude-desktop` writes `caller-env.sh`
+  (`harness/harness-broker/src/desktop-join-claude-env.ts:31-39`: `ASP_AGENT_ID=vega`, `ASP_PROJECT`, `ASP_SCOPE_REF`,
+  `ASP_TASK_ID=claude-<session>`, `AGENT_LANE`, `HRC_SESSION_REF`, `HRC_RUNTIME_ID`), and `asp self inspect` reads it
+  as `agent: vega (compatibility: ASP_AGENT_ID)`, task `claude-<session>`. Simulate it with those variables and every
+  seat `AGENT_*`/`ASP_HANDLE` variable unset; a leftover `AGENT_SESSION_REF` or `AGENT_TASK` wins session and task
+  (2026-11-30, `T-14890/04-agent-introspection/drive.txt`).
 - The prompt's scope line renders from the assigned scope (`ScopeRef: agent:cody:project:agent-spaces` in the pinned
   inspect, no literal `{{agentProjectScopeRef}}` there, in `resolve-reminder clod` or in `self prompt reminder
   --recompute`). `asp self inspect --raw-env` does not list `SCRATCH`, although HRC sets it on every seat (946d366c)
@@ -110,7 +122,8 @@ three targets; `agents catalog` returns every agent root with `errorCount` 0; `a
 returns `ok: true` with parts and dispositions, and `ok: false` with the launch-mode code for foundry and stella; `resources plan` prints a v1 plan for the project its resources
 target, and refuses a mismatched project (`CROSS_OWNER_TARGET`) and a schedule include (`SCHEDULE_MODULE_OWNED`).
 
-Driven 2026-11-23 from seat `clod@agent-spaces:T-14445` against checkout 33556b1c (T-14445):
-`var/wrkq-artifacts/T-14445/04-agent-introspection/` (`drive.txt`, the request/context files rebuilt for cody since larry
-is archived, the foundry, stella and neon pairs and the three `inspect-*.json`; empty responses: 8 parts, prompt
-`failed`; pinned: 28 parts, 19 effective / 8 skipped / 1 failed; pinned with env: 20 effective / 8 skipped; catalog 23).
+Driven 2026-11-30 from seat `clod@agent-spaces:T-14890` against checkout ed9ff9fe (T-14890):
+`var/wrkq-artifacts/T-14890/04-agent-introspection/` (`drive.txt`, the cody request/context files, the foundry, stella,
+neon and new vega pairs and the three `inspect-*.json`; empty responses: 8 parts, prompt `failed`; pinned: 28 parts,
+19 effective / 8 skipped / 1 failed; pinned with env: 20 effective / 8 skipped; catalog 24 (+vega, +tabularasaastra,
+-fettle); the desktop caller env through `asp self`).

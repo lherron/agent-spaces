@@ -32,6 +32,11 @@ the agent-hygiene lint over skills and agent roots (`asp lint --hygiene`), and t
   with `missingPromptArtifact: no broker invocation whose resident prompt is still on disk`. `--json` rows carry
   `invocationId`, `harness` and `systemPromptFile`; `harness` is the spec's frontend (`claude-code`, `codex`,
   `muse-cli`, `antigravity-cli`, or null when unpriced), not the `broker_driver` the HRC DB groups by.
+  **Broken on the live HRC DB since 2026-11-30 (product gap T-14891):** its newest-per-scope window carries every
+  `spec_projection_json` through the sort (`apps/cli/src/commands/token-rent.ts:345-351`), and with 7,526 rows /
+  1,093 MB of specs (5,781 `codex-app-server` rows, 1,204 on 2026-11-23) both drive calls ran about 12 min and failed
+  `asp: stdout maxBuffer length exceeded` (`--json`: `{"error":{"message":"stdout maxBuffer length exceeded"}}`), no
+  report. The same window over ids alone answers in 0.8 s (`T-14890/05-doctor-hygiene/{drive,query-timing}.txt`).
 
 ## How to get to it
 
@@ -48,7 +53,7 @@ asp lint --hygiene $AVS_PROJECT/spaces/avs-demo/skills/avs-probe # Scanned 1 uni
 asp lint --hygiene $AVS_PROJECT/spaces/avs-demo --strict; echo $? # Scanned 0 units, exit 0
 asp lint --judge ~/praesidium/var/agents/clod                     # resolves to 4 units, exit 1 (no model run)
 asp token-rent --agent clod --now 2026-11-02T09:30:00Z
-asp token-rent --json --now 2026-11-02T09:30:00Z > $OUT          # 31 agents, 27 priced on 2026-11-23 (arris, blaze, foundry, stella unpriced)
+asp token-rent --json --now 2026-11-02T09:30:00Z > $OUT          # 31 agents, 27 priced on 2026-11-23 (arris, blaze, foundry, stella unpriced); maxBuffer failure after ~12 min on 2026-11-30 (T-14891)
 python3 ~/praesidium/var/wrkq-artifacts/T-12323/05-doctor-hygiene/rent-check.py $OUT <agent>   # reported == computed
 sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
   "select broker_driver, count(*), sum(json_extract(spec_projection_json, '$.launch.systemPromptFile') is not null)
@@ -59,15 +64,17 @@ sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
 
 - `asp lint --hygiene <space dir>` scans 0 units and passes, even with `--strict`. Point it at a skill directory,
   an agent root or `var/agents`, never at a space root.
-- The `claude-code-hrcpty` broker driver's invocations carry `launch.systemPromptFile` (1047/1047 on 2026-11-23) and
+- The `claude-code-hrcpty` broker driver's invocations carry `launch.systemPromptFile` (1193/1193 on 2026-11-30) and
   report harness `claude-code`, so hrcpty Claude seats price like tmux ones. `antigravity-cli-hrcpty` (24/24, live
   since 2026-11-19) prices the same way with harness `antigravity-cli`: neon matched `rent-check.py` exactly
-  (2026-11-23, `T-14445/05-doctor-hygiene/drive.txt`). token-rent prices any agent HRC invoked, so archived agents
-  (larry, smokey, curly) still have rows. The HRC driver mix on 2026-11-16:
-  `claude-code-hrcpty` and `codex-app-server` are live (codex prices through its AGENTS.md); `codex-desktop`,
-  `foundry-resident` and `arris-resident` rows carry no prompt file and their agents are unpriced; `claude-code-tmux`
-  (last 2026-10-29), `codex-cli-tmux` (2026-09-06) and `muse-serve` (2026-09-20) are retired. muse itself left
-  var/agents on 2026-11-10.
+  (2026-11-23, `T-14445/05-doctor-hygiene/drive.txt`). token-rent prices any agent HRC still has invocation rows
+  for; HRC's own retention, not `var/agents`, decides which archived agents appear (larry and slugger had none on
+  2026-11-30; smokey and curly still did). The HRC driver mix on 2026-11-30 (rows, first, last):
+  `claude-code-hrcpty` 1193 (10-29..11-30) and `codex-app-server` 5781 (09-16..11-30) are live (codex prices through
+  its AGENTS.md); `codex-desktop` 66, `foundry-resident` 420 and the new `claude-desktop` 26 (11-23..11-24, frontends
+  `claude-desktop`/`claude-code-cli`, vega's Desktop joins) carry no prompt file, so their agents are unpriced;
+  `antigravity-cli-hrcpty` 31 prices; `claude-code-tmux` 8 and `codex-cli-tmux` 1 are retired, and `arris-resident`
+  and `muse-serve` rows are gone (they were 11 and 1 on 2026-11-23).
 - A seat's own newest invocation is the one priced while its prompt file exists, so `token-rent --agent <you>`
   shows this seat's task context (`Task ID: T-…`) as a layer.
 - `asp doctor`'s `Shared spaces root found` row is the agents root (`~/praesidium/var/agents`); its `--json` check
@@ -90,8 +97,11 @@ sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
 root returns findings with file:line and on the probe skill scans 1 unit; token-rent prices every agent whose
 newest invocation carries a prompt (claude and codex drivers in the count above), and `residentTokens` equals the
 sum of `ceil(section chars / 4)` over the priced text for claude agents and codex agents (the codex ones over their
-context block only).
+context block only). `asp harnesses --json` lists `gpt-6.1-terra` for agent-harness, codex and codex-hrcpty
+(e3bb1213).
 
-Driven 2026-11-23 on scratch `t-14445` against checkout 33556b1c (T-14445):
-`var/wrkq-artifacts/T-14445/05-doctor-hygiene/drive.txt` (with `rent-check.py`; clod, mable, cody, larry and neon matched
-exactly; T-11378 reproduces; canonical `asp doctor` exits 0 with a model-audit warning over clod and cody).
+Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
+`var/wrkq-artifacts/T-14890/05-doctor-hygiene/drive.txt` (doctor, harnesses 7/7 with claude 2.1.332 and codex 0.172.0,
+hygiene, baseline and judge refusals as on 2026-11-23; T-11378 reproduces; **the token-rent clause is red**: both
+calls failed on stdout maxBuffer after ~12 min, product gap T-14891, so `rent-check.py` had no report to check). Last
+green token-rent: 2026-11-23, `T-14445/05-doctor-hygiene/drive.txt` (clod, mable, cody, larry and neon matched exactly).

@@ -1,6 +1,6 @@
 ---
 name: verify-agent-spaces
-description: Launch, check, drive and prove any agent-spaces feature (target composition, install and materialization, asp run and agent launch, agent introspection, doctor and hygiene, the aspd compile service, releases and publish, the harness broker, the Codex overlay) against the installed surface, with evidence that survives. Use when changing, operating, debugging or grading agent-spaces, or before claiming an agent-spaces change works.
+description: Launch, check, drive and prove any agent-spaces feature (target composition, install and materialization, asp run and agent launch, agent introspection, doctor and hygiene, the aspd compile service, releases and publish, the harness broker, the Codex and Claude Desktop overlays) against the installed surface, with evidence that survives. Use when changing, operating, debugging or grading agent-spaces, or before claiming an agent-spaces change works.
 ---
 
 # verify-agent-spaces
@@ -11,7 +11,7 @@ the feature, drive it, what bites, and what "proven" looks like: [composition](f
 [install and build](features/02-install-build.md), [run and launch](features/03-run-launch.md),
 [agent introspection](features/04-agent-introspection.md), [doctor and hygiene](features/05-doctor-hygiene.md),
 [aspd](features/06-aspd.md), [releases](features/07-releases.md), [harness broker](features/08-harness-broker.md),
-[Codex overlay](features/09-codex-overlay.md).
+[Codex and Claude Desktop overlays](features/09-codex-overlay.md).
 
 Only the agent-spaces project composes this skill: `asp-targets.toml` in this repo merges it into clod, cody
 and the agent-spaces resident when they run in project agent-spaces.
@@ -59,7 +59,7 @@ Scratch or live:
   ~/praesidium/var/aspd/run/aspd.sock <read method>`), `asp self` from inside a seat, `asp explain`/`lint` on
   the canonical project, `asp token-rent`, and the HRC state DB opened `-readonly`. Never `aspd-activate`,
   `aspd-restart`, `aspd-stop` or `supervise` the system namespace, and never run the overlay against `~/.codex`
-  unless your task says so.
+  unless your task says so; the same holds for `overlay-claude` and `~/.claude`.
 
 ## Doctor
 
@@ -159,4 +159,4 @@ Product verbs the features drive: `asp` (`run`, `init`, `install`, `build`, `des
 `list`, `path`, `doctor`, `gc`, `gui`, `add`, `remove`, `upgrade`, `diff`, `harnesses`, `resolve-reminder`,
 `self`, `repo`, `spaces`, `resources`, `agent`, `agents`, `token-rent`), `harness-broker` (`run`, `capture`,
 `submission`), `aspc` (`manifest`, `verify-release`), and the `just` recipes `aspd-*`, `*-asp-release`,
-`publish-*`, `install`, `overlay-codex`, `smoke:matrix` (a `bun run` script).
+`publish-*`, `install`, `overlay-codex`, `overlay-claude`, `smoke:matrix` (a `bun run` script).

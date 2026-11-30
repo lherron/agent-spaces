@@ -13,7 +13,7 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
 
 - `just build-asp-release [output_root]`: refuses a dirty checkout; prints the release's inspection
   (`releaseId` `asp-<sha12>-<UTC stamp>-<rand>`, `sourceCommit`, `capabilities`, `executableResolution`,
-  `workerBindings` (8 on 2026-11-23, including `claude-code-hrcpty` and `antigravity-cli-hrcpty`), `assetResolution`, `runtimeClosure:
+  `workerBindings` (8 on 2026-11-30, including `claude-code-hrcpty` and `antigravity-cli-hrcpty`; none for `claude-desktop`, which runs inside `desktop-join`, feature 8), `assetResolution`, `runtimeClosure:
   bun-compiled`, `mutableCheckoutReferences: false`). Releases built at or after c9f35e8f carry the capability
   `aspd.fixed-executable-release-root/v1` beside `harness-broker.offline-evidence/v1`; without it aspd activates the
   release in legacy in-place mode (feature 6). Builds since a7bc2bf7 add a third, `raspd.sole/v1`
@@ -24,7 +24,10 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   cargo build runs on build1 and the binary is pulled back (8a165df8, `scripts/asp-release.ts#buildNativeExecutable`; stderr
   `rbuild: running on build1:<clone>` and `rbuild: pulled …/aarch64-apple-darwin/release/raspd`). rbuild falls back to a
   local build when build1 is unreachable, and `RBUILD_LOCAL=1` or `~/.rbuild-off` forces local; elsewhere it builds
-  with local cargo. The commit reaches raspd through `--config env.RASPD_SOURCE_COMMIT`, and a rebuild at another commit
+  with local cargo. A Linux build is a supported shape since dfa8e838 (`release.json` `platform: linux`; raspd pulls the
+  Linux-only `icu_collator` crates that `Cargo.lock` pins, never compiled into a darwin build). `platform` and
+  `architecture` are recorded only: nothing in install or activation compares them with the host (source,
+  `scripts/asp-release.ts:801-802`; 2026-11-30). The commit reaches raspd through `--config env.RASPD_SOURCE_COMMIT`, and a rebuild at another commit
   on the reused build1 target dir recompiles it (`raspd --version` named fefcf61c after a 93d96239 build in the same
   clone, 2026-11-09). With neither rbuild nor cargo on PATH it refuses `cargo is not on PATH; building raspd needs it…`,
   exit 1, after the Bun compiles.
@@ -54,9 +57,9 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   f5a5fc73; it matches the cached checkout by its commit, not the directory name). It needs python3 and that commit in
   `~/.cargo/git/checkouts/cardo-*/` (refuses `Cargo checkout for cardo <rev> missing` otherwise). It starts its own raspd with `--kernel-root <workdir>/var --kernel-instance conformance` (`conformance/aspd/profile.py#AspdProfile.serve_argv`,
   `conformance/aspd/embed_profile.py#make_profile`), so it never touches the system kernel record. Output: `cardo=<rev> release=… protocol=3`, a
-  `cardo-cli=<path> version=…` line naming the installed `cardo` CLI (`lattice-v1.21 · protocol 3.11 · a86ecba` on
-  2026-11-23, newer than the 98881e9f pin), `aspd: 8/8 green, 23 n/a`, and the embed results (`record`,
-  `standard_ops`, `surface`, `log` pass; `reload` n/a), exit 0; about 4 s (2026-11-23).
+  `cardo-cli=<path> version=…` line naming the installed `cardo` CLI (`lattice-v1.27 · protocol 3.11 · 9f44240` on
+  2026-11-30, `lattice-v1.21 · a86ecba` on 2026-11-23; both newer than the 98881e9f pin), `aspd: 8/8 green, 23 n/a`,
+  and the embed results (`record`, `standard_ops`, `surface`, `log` pass; `reload` n/a), exit 0; about 4 s (2026-11-30).
 - `bun run check:packs`: packs the 15 boundary packages through the publisher's staged copy and prints `PASS
   <pkg>` (stops at the first `FAIL`); no registry, never writes the checkout.
 - `just install [no-sync=1] [force-sync=1] [force-link=1]`: depends on `check-manager-space`, then clean, `bun
@@ -66,7 +69,8 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   lock-only `chore: sync bun.lock (` commit, **pushes it to HRC `origin/main`** and notifies `mable@hrc-runtime:primary`
   via `wrkc`), then build, install, `aspd-service.ts log-dir` (`var/logs/agent-spaces`) and `aspd-activate` a system
   aspd release (which needs cargo): on the fronted system namespace that re-copies and re-signs `var/aspd/bin/*` and
-  restarts both launchd jobs (raspd only once the namespace is sole). Its post-check (justfile:509) reads only `runningEqualsSelected` and
+  restarts both supervisor jobs (launchd on macOS, the systemd user units on Linux; raspd only once the namespace is
+  sole). Its post-check (justfile:514) reads only `runningEqualsSelected` and
   `serving.release.sourceCommit == HEAD`, not `bin/raspd`'s compiled-in commit or the signature (feature 6). Operator-scale; not part of a verification drive unless the task says so.
 
 ## How to get to it
@@ -140,11 +144,11 @@ releases and removes the oldest; the dev dry-run skips or lists every package, t
 and refuses a dirty tree and a HEAD off it, semver lists 23, `check:packs` passes 15, and the clone stays
 clean.
 
-Driven 2026-11-23 on a scratch clone of 33556b1c (`main`; clone + build 25 s, release
-asp-33556b1cf3aa-20261123T093038Z-b1f95f in 30 s with raspd built on build1, three capabilities, 8 worker bindings;
-retention kept it, the 4 newest of 6 planted releases and a sleeper-held one, removed the oldest 2; rebuild at f5381391
-in the same clone recompiled raspd with that commit in 14 s; `conform-aspd` 8/8 green + embed pass), system release
-asp-c842914dbbc6-… (T-14445): `var/wrkq-artifacts/T-14445/07-releases/drive.txt`, `rb.err`, `rb2.err`, `conform/`,
-`conform.out`. Not driven: `just install` (operator-scale;
+Driven 2026-11-30 on a scratch clone of ed9ff9fe (`main`; clone + build 18 s, release
+asp-ed9ff9fe1333-20261130T092418Z-b1ec3f in 14 s with raspd built on build1, three capabilities, 8 worker bindings;
+retention kept it, the 4 newest of 6 planted releases and a sleeper-held one, removed the oldest 2; rebuild at 74cbcbe2
+in the same clone recompiled raspd with that commit in 15 s; `conform-aspd` 8/8 green + embed pass under cardo CLI
+v1.27; `publish-dev-dry-run` printed `SKIPPED 22`), system release asp-ed9ff9fe1333-… (T-14890):
+`var/wrkq-artifacts/T-14890/07-releases/drive.txt`, `rb.err`, `rb2.err`, `conform/`, `conform.out`. Not driven: `just install` (operator-scale;
 publishes, syncs hrc-runtime and activates the system aspd), rbuild's unreachable-host local fallback (a cold ~150 s
 max3 cargo build; source `scripts/asp-release.ts#buildNativeExecutable`), `publish-worktree-dry-run`, and any non-dry-run publish.

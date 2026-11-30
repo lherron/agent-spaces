@@ -4,7 +4,8 @@
 <scope> <mode>` does the same from a placement scope and an agent profile; `asp gui <agent>` opens Codex.app on an
 agent's Codex home. Each takes `--dry-run` or `--print-command`. Code: `apps/cli/src/commands/run.ts`,
 `apps/cli/src/commands/agent/`, `apps/cli/src/commands/gui.ts`; harness argv in `drivers/harness-{claude,codex,
-muse,pi}`. Repo notes: `AGENTS.md` "Smoke Testing the CLI".
+muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke` (`AGENTS.md` "Smoke Testing the CLI" is a
+pointer to it).
 
 ## Sub-features
 
@@ -40,6 +41,13 @@ muse,pi}`. Repo notes: `AGENTS.md` "Smoke Testing the CLI".
   instead.`, both exit 1. Only HRC/raspd launch agy (2026-11-23, `T-14445/03-run-launch/drive.txt`).
 - Since T-14373 (574b8301) `asp agent … resolve --json` carries no `claimsTask`, and a profile that still sets
   `claims_task` refuses `/claims_task: unknown property "claims_task"`, exit 1 (scratch `--agent-root` copy of cody).
+- **Agent-local tools (abddce66 doc).** When `<agentRoot>/tools/bin` exists, a direct launch sets
+  `ASP_AGENT_TOOLS_DIR`/`ASP_AGENT_TOOLS_BIN` and puts `tools/bin` first on `PATH`
+  (`core/runtime/src/agent-local-runtime.ts:117-136`); `--print-command` shows all three. No canonical agent has a
+  `tools/bin` today; drive it on a scratch `ASP_AGENTS_ROOT` copy, which also moves the spaces root, so link
+  `spaces/` in (2026-11-30, `T-14890/03-run-launch/drive.txt`).
+- Models follow the catalog: `gpt-6.1-terra` (e3bb1213) is accepted on codex, codex-hrcpty and agent-harness and
+  refused on claude, `Harness claude does not support model gpt-6.1-terra from anthropic`, exit 1 (2026-11-30).
 - `asp gui <agent>`: `/usr/bin/open -n -a Codex` with `CODEX_HOME` and a per-agent Electron profile, for any agent
   (a claude-profiled `clod` opens Codex too).
 
@@ -48,7 +56,7 @@ muse,pi}`. Repo notes: `AGENTS.md` "Smoke Testing the CLI".
 A scratch (`avs scratch up`, `asp install`) for plain targets; the canonical project (`cd ~/praesidium/agent-spaces`)
 with a scratch `ASP_HOME` for agent targets, so bundles land in the scratch. A dry-run there still rewrites the
 canonical `~/praesidium/agent-spaces/asp-lock.json` (gitignored) whenever the scratch bundle is missing
-(`drivers/execution/src/run.ts#run`; 2026-11-02 and 2026-11-23 shasum changed again; on 2026-11-23 the rewrite also added `locallarry` and dropped the stale `muse`/`mux` entries): on 2026-10-26 every `asp run larry --dry-run` into a fresh scratch ASP_HOME rewrote it with
+(`drivers/execution/src/run.ts#run`; 2026-11-02 and 2026-11-23 shasum changed again; on 2026-11-23 the rewrite also added `locallarry` and a `stella` target `asp-targets.toml` never had, and dropped the stale `muse`/`mux` entries; 2026-11-30 5ffd2ba9 → 57ce9c5b, same targets; feature 1's lint count follows these entries): on 2026-10-26 every `asp run larry --dry-run` into a fresh scratch ASP_HOME rewrote it with
 only `generatedAt` changed (`T-11875/03-run-launch/drive.txt`). Harmless for content, but it is a write outside the
 scratch; say so in the evidence. Never run without `--dry-run` or
 `--print-command` in a drive: that launches a real harness.
@@ -103,7 +111,7 @@ asp gui cody --print-command
   agent:cody` with `ASP_PROJECT` still `agent-spaces` from the project root. No literal `{{agentProjectScopeRef}}`
   survives in either (2026-11-23). `spec.env` carries the agent-scope contract's `AGENT_*` keys
   and no `SCRATCH`, which only HRC writes at birth (946d366c) (2026-11-16).
-- Set `ASP_HOME` to a writable scratch, or temp-dir creation fails with EPERM (`AGENTS.md`).
+- Set `ASP_HOME` to a writable scratch, or temp-dir creation fails with EPERM (`docs/closeout-evidence.md:54`).
 
 ## Proven when
 
@@ -112,7 +120,8 @@ Each harness's dry-run prints `── command ──` with the bundle path under
 argv; the agent-harness refusal and the model refusal print their reasons with exit 1; `asp agent … --print-command`
 puts the prompt after the profile priming; `asp gui --print-command` names the scratch `CODEX_HOME`.
 
-Driven 2026-11-23 on scratch `t-14445` against checkout 33556b1c (T-14445):
-`var/wrkq-artifacts/T-14445/03-run-launch/drive.txt` (subjects moved from archived larry/smokey to stella and cody;
-T-11379 and T-12329 reproduce; the antigravity-hrcpty refusals and the archived-target refusals driven). Not driven: a
+Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
+`var/wrkq-artifacts/T-14890/03-run-launch/drive.txt` (all 54 T-14445 records rerun with identical normalized output;
+T-11379 and T-12329 reproduce; the antigravity-hrcpty and archived-target refusals hold; new: gpt-6.1-terra accept and
+refuse, tabularasaastra's `asp agent` print-command, the agent `tools/bin` PATH prepend). Not driven: a
 real (non-dry-run) launch, which needs a model login and belongs to HRC's own verification.

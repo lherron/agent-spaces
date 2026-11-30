@@ -73,12 +73,19 @@ cd ~/praesidium/agent-spaces && asp lint --json
   hand-edited targets file, or a canonical lock rewritten by a single-target `asp run` dry-run); rerun `asp install`.
   On 2026-11-02 the canonical lock lacked animata, animan, locallarry and foundry
   (`T-12323/01-composition/canonical-explain-per-target.txt`); on 2026-11-16 it still did, and it also held stale
-  `muse` and `mux` targets that `asp-targets.toml` no longer has (`T-13644/01-composition/drive.txt`).
+  `muse` and `mux` targets that `asp-targets.toml` no longer has (`T-13644/01-composition/drive.txt`). On 2026-11-30 it
+  lacked animata, animan and foundry and held a `stella` target the targets file never had: a pass's `asp run stella
+  --dry-run` writes one (`T-14890/01-composition/drive.txt`).
+- `lint` and `explain` walk the **lock's** targets (`explain.ts:330`), not `asp-targets.toml`: a lock-only target
+  (stella) is linted and explains, and a targets-file entry missing from the lock is skipped by `lint` (2026-11-30).
 - A `deps.spaces` cycle between project spaces refuses at `install`: `✘ Cyclic dependency detected: avs-a@project ->
   avs-b@project -> avs-a@project` (2026-11-23, scratch copy, `T-14445/01-composition/drive.txt`).
-- Canonical `asp lint --json` warnings follow `var/agents` content: 2 `W204` on 2026-11-23 (clod's and cody's, both
-  from `console-defaults`; `prae-console-defaults` is gone); 3 `W204` errors on 2026-11-02 (the
-  `console-defaults` space has a `hooks/` dir with no hooks config; on 2026-11-16 clod's comes from
+- Canonical `asp lint --json` warnings follow `var/agents` content and the lock's targets: 3 `W204` on 2026-11-30
+  (clod, cody and the lock-only stella, all from `console-defaults`); 2 on 2026-11-23 (clod's and cody's;
+  `prae-console-defaults` is gone); 3 `W204` errors on 2026-11-02. The W204 text says `Neither hooks.toml nor
+  hooks.json found`, but `console-defaults/hooks/hooks.json` exists: it is a Claude module manifest (`{"modules":
+  [...]}`), which parses to zero hooks (`W204-invalid-hooks-config.ts:42-48`). Don't "fix" it by adding a hooks.json
+  (2026-11-30). On 2026-11-16 clod's comes from
   `prae-console-defaults`, muse's and cody's from `console-defaults`), `[]` on 2026-10-26. During T-12326's pre-landing
   work it failed `{"error":{"message":"File not found"}}` exit 1; fixed before aa3bb12d (`T-12323/01-composition/drive.txt`).
 - `asp path` resolves only shared spaces; a project space refuses `Space "<id>" not found`.
@@ -87,7 +94,8 @@ cd ~/praesidium/agent-spaces && asp lint --json
 - `asp repo status` lists `git.changes` for `spaces/` only; other dirt in the agents repo is not shown.
 - `asp diff --json` stays `{"diffs": []}` after editing a project space's files; it is not a no-change proof for
   `@dev` or project spaces (2026-10-19, `T-11375/01-composition/drive.txt`).
-- larry, smokey and curly were archived from `var/agents` (fdff852, P-01214; `spaces/smokey` too), but their targets
+- larry, smokey and curly were archived from `var/agents` (fdff852, P-01214; `spaces/smokey` too; animata and animan
+  earlier, c420d10; e84047b deleted the archived profiles from git on 2026-11-25), but their targets
   stay in the canonical `asp-targets.toml`. `explain` still prints them from the lock; launching them refuses
   (feature 3; product gap T-14446). Use clod and cody as canonical subjects.
 - The canonical project's targets larry, smokey, curly and animan compose `praesidium-defaults@dev` after
@@ -100,9 +108,11 @@ cd ~/praesidium/agent-spaces && asp lint --json
 On a fresh scratch: `lint` reports W101 before install and nothing after; `explain demo` shows both spaces in load
 order with the defaults hooks and lists `avs-probe (from avs-demo)` under composed skills; `describe local-only
 --harness claude` names `avs-probe`; `list` shows both targets locked; `diff --json` is empty; the registry verbs
-refuse with exit 2; `asp lint --json` on the canonical project exits 0 with its warnings array (2 W204 on
-2026-11-23).
+refuse with exit 2; `asp lint --json` on the canonical project exits 0 with its warnings array (3 W204 on
+2026-11-30, one per lock target that composes `console-defaults`).
 
-Driven 2026-11-23 on scratch `t-14445` against checkout 33556b1c (T-14445):
-`var/wrkq-artifacts/T-14445/01-composition/drive.txt` (canonical lint: 2 `W204`; the lock lacked animata, animan,
-locallarry and foundry at pass start, and the pass's dry-runs added locallarry; antigravity-hrcpty `describe` refusal and the dependency-cycle refusal driven).
+Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
+`var/wrkq-artifacts/T-14890/01-composition/drive.txt` (canonical lint: 3 `W204` with the lock-only stella; the lock
+lacked animata, animan and foundry; `explain animata` refuses `Target not found in lock`; `describe --model
+gpt-6.1-terra` accepted on codex, refused on claude; antigravity-hrcpty `describe` refusal and the dependency-cycle
+refusal driven).

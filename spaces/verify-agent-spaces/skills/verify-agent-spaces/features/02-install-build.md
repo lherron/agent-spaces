@@ -24,11 +24,16 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   `supports`-declaring space is dropped: the scratch `demo` claude-hrcpty bundle holds `000-avs-demo` only, against
   `000-avs-demo 001-defaults` for claude (product gap T-12329). HRC compiles materialize hrcpty seats as `claude`/`codex`
   (live clod and smokey bundles), so this hits only the direct CLI (2026-11-02, `T-12323/02-install-build/drive.txt`).
+  Three shared spaces gate on `supports` now: `defaults` (claude, agent-harness), `prae-only` and `seat-asks` (claude,
+  codex, agent-harness; composed by mable and heather), so a direct hrcpty install drops all three (2026-11-30,
+  `T-14890/02-install-build/drive.txt`).
 - `--harness antigravity-hrcpty` (e5b290be) is accepted but the TS compiler refuses it: `✘ unsupported_harness:
   Antigravity compilation requires raspd.`, exit 1, nothing written (2026-11-23, `T-14445/02-install-build/drive.txt`).
   Only raspd compiles Antigravity seats, into `ASP_HOME/antigravity-bundles/` and `antigravity-homes/`, not
   `codex-homes/`. raspd filters `supports` on the exact id, so neon's bundles carry neither `defaults` (supports claude,
-  agent-harness) nor `prae-only` (claude, codex, agent-harness) (read-only, source note `T-14445/sources/02.md`).
+  agent-harness) nor `prae-only` (claude, codex, agent-harness) (read-only, source note `T-14445/sources/02.md`). The
+  newest neon bundle on 2026-11-30 still predates the prae collapse (2026-11-20, old plugin names); re-read it after
+  neon's next HRC compile (`T-14890/sources/02.md`).
 - Plain `install` reuses the existing lock's selector graph (T-11963); only `asp upgrade` (`--update` without ids)
   re-resolves. It validates the lock first: a reordered `loadOrder` refuses `Inconsistent lock load order for target
   demo; run a full update`, exit 1. A partial install (`--targets`, add, remove, run) that would change a shared space
@@ -107,6 +112,10 @@ mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat asp-targets.t
   `--output/settings.json` is `{}`. `@dev` spaces build complete. Check plugin content, not that the file exists
   (2026-10-19, `T-11375/02-install-build/drive.txt`; unchanged 2026-11-02).
 - The project id in bundle paths and `ASP_PROJECT` is the project directory's basename (`project` on a scratch).
+- **Install halts only on E208.** After populating the store, install lints and stops on `E208` alone (a SKILL.md with
+  no frontmatter): `✘ Skill lint errors found:` then the `[E208]` row, exit 1, lock unchanged. A W204 `hooks/` dir and
+  other error-severity rows install with exit 0 (`core/config/src/orchestration/install.ts:365-392`; 2026-11-30,
+  scratch copy, `T-14890/02-install-build/drive.txt`).
 - **`install --asp-home` also creates `$HOME/.asp`** (product gap T-13647, same shape as doctor's T-11378): with
   `ASP_HOME` unset, bundles land in the flag dir but `cache projects repo snapshots sources tmp` appear under
   `$HOME/.asp` (`core/config/src/orchestration/install.ts#ensureRegistry` calls `ensureAspHome()` with no argument). Drive with `env -u ASP_HOME HOME=<tmp>`
@@ -120,9 +129,9 @@ project-space plugins); `gc --dry-run` deletes nothing and prints both locks und
 it, and `--scope-roots` keeps by age, history and not-a-scope-root and retires the rest; `upgrade` updates both targets; the add/remove legs keep
 the other target locked, leave the file unchanged on failure and keep its comments.
 
-Driven 2026-11-16 on scratch `t-13644` against checkout e805b5cb (T-13644):
-`var/wrkq-artifacts/T-13644/02-install-build/drive.txt` (T-11376's fix driven: roots, both refusals, every scope-root
-rule, one real retire on the scratch; T-11377, T-12329 and the new T-13647 reproduce; shared-root `FETCH_HEAD` mtime
-unchanged across the drive). Source only: the `add`/`remove` reinstall fetch (driven with `--no-install` to keep the
+Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
+`var/wrkq-artifacts/T-14890/02-install-build/drive.txt` (every T-13644/T-14445 leg rerun: roots, both refusals, every
+scope-root rule, one real retire on the scratch; T-11377, T-12329 and T-13647 reproduce; the E208-only halt driven;
+shared-root `FETCH_HEAD` mtime unchanged across the drive). Source only: the `add`/`remove` reinstall fetch (driven with `--no-install` to keep the
 shared root unwritten), the bundle prune constants (`core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_RETAIN_RECENT` and `core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_MIN_AGE_MS`: keep 3, 15 min) and the `live` scope-root
 rule (needs a process naming a scratch scope root).

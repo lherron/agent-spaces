@@ -13,7 +13,19 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   `capabilities` (transports, inspection) and `drivers[]` (`kind`: `codex-app-server`, `codex-desktop`, `muse-serve`,
   `muse-cli-tmux`, `arris-resident`, `claude-code-tmux`, `claude-code-hrcpty`, `antigravity-cli-hrcpty`) each with
   `version`, `available`, `capabilities` and `evidenceAuthority` (14 families; `turn-bracket` is `hook` for both Claude
-  drivers and for `antigravity-cli-hrcpty`, `native` for the rest; 2026-11-23, `T-14445/08-harness-broker/drive.txt`).
+  drivers and for `antigravity-cli-hrcpty`, `native` for the rest; 2026-11-30, `T-14890/08-harness-broker/drive.txt`).
+  A ninth kind, `claude-desktop` (2173896b…71dfe13f, T-14465..T-14467), exists only inside a `desktop-join --harness
+  claude-desktop` process, whose unix broker hands it the desktop slot (`desktop-join.ts:446`) in place of
+  `codex-desktop`; `drivers` and `run`'s hello stay at eight (steer-only admission, transcript landing evidence,
+  interrupt unsupported; source `drivers/claude-desktop/driver.ts:46-61`).
+- **Codex startup is timed per stage (cec2af93, T-14825).** A stalled `codex-app-server` start fails `Startup timed out
+  in <initialize|initialized|hook-trust|thread-start|thread-resume> after N ms` (-32006, `invocation.failed` payload
+  `{stage, elapsedMs, timeoutMs}`); both compilers default `startupTimeoutMs` to 60 000 per stage
+  (`compiler/agent-spaces/src/broker-invocation.ts:69`, `crates/raspd/src/compile/broker_spec.rs:146`). Driven
+  in-process with a fake codex that stalls at thread/start and a 400 ms budget: `thread-start after 402 ms`
+  (2026-11-30, `T-14890/08-harness-broker/stage-timeout/`). The codex TUI now starts on the seat's model and effort
+  (`-m <model> -c model_reasoning_effort=…`, d8034288), and a codex-tui seat's tmp files are touched every 10 min
+  against macOS's 3-day cleaner (ff1c372c); both need a live codex-tui seat (source).
 - `antigravity-cli-hrcpty` (ef698b2b, T-13959) is a second hrcpty child driver: it runs the Antigravity CLI (`agy`) in
   an HRC hrc-pty terminal with its own hook bridge (`antigravity-hook`, below) and callback socket, and reads its input
   row from the row-aligned styled capture (T-13960). It has no unavailability check, so it always reports available.
@@ -29,9 +41,11 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   the eight drivers (a JSON array) without a socket. `run --transport unix` needs `--socket <path>`.
 - The other `cli.ts` verbs are not operator-facing: `run-once` and `validate-start-request` are developer/test debug
   (`validate-start-request --file <json>` refuses an invalid start request, exit 1); `evidence-read` (HRC),
-  `desktop-join` (the Codex overlay's discovery hook; without `--thread` it exits 1 with its usage reported as
-  `desktop-join crashed {"kind":"uncaughtException",…}`, before dialing HRC, whose live socket it uses by default, so
-  pass a scratch `--hrc-socket` in any drive), `claude-hook`, `claude-hook-decision`, `codex-hook`, `antigravity-hook`,
+  `desktop-join` (the Codex overlay's discovery hook and, with `--harness claude-desktop`, the Claude Desktop
+  overlay's joiner, feature 9; without `--thread`, or with `--harness claude-desktop` and no `--session`, or a
+  non-positive `--deadline-ms`, it exits 1 with its two-form usage reported as `desktop-join crashed
+  {"kind":"uncaughtException",…}`, before dialing HRC, whose live socket it uses by default (`--hrc-socket`, else
+  `HRC_CALLBACK_SOCKET`, else `~/praesidium/var/run/hrc/hrc.sock`), so pass a scratch `--hrc-socket` in any drive), `claude-hook`, `claude-hook-decision`, `codex-hook`, `antigravity-hook`,
   `codex-tui-wrapper`, `tmux-launch` and `renderer` are harness plumbing that drivers and hooks invoke.
 - The hook verbs (`claude-hook`, `claude-hook-decision`, `codex-hook`) refuse `<verb> requires --socket <path>`, exit 1,
   without `--socket`. A delivery failure (no broker at the socket) exits 0 with empty stdout and `<verb> delivery
@@ -42,8 +56,16 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
 - `antigravity-hook` keeps none of those rules: it takes its socket from `HARNESS_BROKER_CALLBACK_SOCKET` (no
   `--socket`), and with none or a dead one it prints a fail-open answer (`{"decision":"allow"}` for PreToolUse,
   `{"decision":"stop"}` for Stop, `{}` with no event) and exits 0. It also has no wall deadline: with stdin left open it
-  was still running when a 40 s alarm killed it (exit 142), while `claude-hook` ended at 30.12 s (product gap T-14447;
-  2026-11-23, `T-14445/08-harness-broker/drive.txt`).
+  was still running when a 40 s alarm killed it (exit 142), while `claude-hook` ended at 30.1 s (product gap T-14447;
+  2026-11-23, still so 2026-11-30, `T-14890/08-harness-broker/drive.txt`).
+- **Claude Desktop admission refuses before any socket or HRC dial.** `desktop-join --harness claude-desktop --session
+  <id>` (agent fixed to `vega`) reads `$HOME/.claude/sessions/$CLAUDE_PID.json` and, failing, exits 0 with one
+  `{"event":"not-admitted","reason":…}` line and an `exit` line in `$HOME/.claude/hrc-desktop/<session>/join.log`:
+  `claude_desktop_pid_missing_or_invalid` (no `CLAUDE_PID`), `claude_desktop_registry_row_unavailable` (no row),
+  `claude_desktop_registry_row_invalid` (a row that is not an object). A session id outside `[A-Za-z0-9_-]` exits 1
+  `Invalid Claude Desktop session ID`. Drive it with `HOME=<scratch>` so nothing lands in `~/.claude` (2026-11-30,
+  `T-14890/08-harness-broker/drive.txt`). A real join needs a live Claude Desktop session (doc
+  `docs/claude-desktop-join.md`).
 - The Claude and Codex hook bridges ask HRC's mail gate (`HRC_MAIL_STOP_SOCKET`, with `HARNESS_BROKER_RUNTIME_ID`)
   before posting to the broker: a Stop hook POSTs `/v1/internal/mail/stop-decision`, a Claude PostToolUse
   `/v1/internal/mail/hint-decision`. Since c7468d1b (R-00605) both carry `X-Praesidium-Caller`: `PRAESIDIUM_CALLER`,
@@ -137,12 +159,14 @@ events, 1 terminal turn, `continuationObserved: true`, no failures, and the 17-t
 completed}`, `user.message`; no `usage.updated`, since the fixture reports no tokens); the operator verb refusals
 exit 1; the Claude/Codex hook verbs refuse without `--socket`, exit 0 on a missing broker and at the 30 s deadline, and
 `antigravity-hook` answers fail-open, exit 0; a spinning
-statusline bridge is gone within seconds; the stub HRC logs the expected caller per case.
+statusline bridge is gone within seconds; the stub HRC logs the expected caller per case; `desktop-join`'s Claude
+admission refusals land in the scratch `join.log` with exit 0; a stalled Codex start names its stage.
 
-Driven 2026-11-23 against checkout 33556b1c (T-14445): `var/wrkq-artifacts/T-14445/08-harness-broker/drive.txt`
-(row output, `stub-hrc.js` and `spin.js` beside it; the T-13644 commands give the same results apart from pids and
-timings, plus the eighth driver and the `antigravity-hook` probes; T-14447 reproduces).
+Driven 2026-11-30 against checkout ed9ff9fe (T-14890): `var/wrkq-artifacts/T-14890/08-harness-broker/drive.txt`
+(row output, `stub-hrc.js`, `spin.js` and `stage-timeout/` beside it; the T-14445 commands give the same results apart
+from pids, timings and the two-form desktop-join usage; T-14447 reproduces; new: the Claude Desktop admission refusals
+and the stage-named startup timeout).
 Not driven: the five real-harness matrix rows (they need model logins and, for tmux rows, a ghostmux surface), the
 claude-code-hrcpty and antigravity-cli-hrcpty drivers (need HRC's hrc-pty lease and a real Claude or agy; `just
-smoke-antigravity`), the steer duplicate-id and hold paths (source), and the hint's delivery into a PostToolUse
+smoke-antigravity`), a live claude-desktop join (needs a Claude Desktop session), the steer duplicate-id and hold paths (source), and the hint's delivery into a PostToolUse
 `additionalContext` (needs a live broker socket).
