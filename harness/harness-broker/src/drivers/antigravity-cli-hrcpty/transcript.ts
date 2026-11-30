@@ -11,6 +11,7 @@ export type TranscriptRow = {
   source?: string | undefined
   time?: string | undefined
   content?: string | undefined
+  thinking?: string | undefined
   error?: string | undefined
   status?: string | undefined
   inputTokens?: number | undefined
@@ -66,6 +67,7 @@ export function createAntigravityTranscript(ctx: DriverContext) {
           source: getString(value, 'source'),
           time: getString(value, 'created_at'),
           content: getString(value, 'content'),
+          thinking: getString(value, 'thinking'),
           error: getString(value, 'error'),
           status: getString(value, 'status'),
           inputTokens: getNumber(value, 'input_tokens'),

@@ -52,6 +52,9 @@ type Turn = {
 // fallback. Keep the gate request alive long enough to recover that reason.
 const MAIL_STOP_QUERY_TIMEOUT_MS = 2_500
 
+// Same bound as Codex reasoning summaries: forensics evidence, not a stream.
+const MAX_REASONING_SUMMARY_CHARS = 4_096
+
 const HOOKS = new Set([
   'SessionStart',
   'PreInvocation',
@@ -171,6 +174,26 @@ export function createAntigravityHookEvents(options: {
       }
 
       if (row.type === 'PLANNER_RESPONSE') {
+        // agy writes no prose beside tool calls; its per-step `thinking` is the
+        // only mid-turn narration. Carried like Codex reasoning summaries: a
+        // bounded `diagnostic` of kind `reasoning`, never assistant output.
+        const thinking = row.thinking?.trim()
+        if (thinking) {
+          ctx.emit(
+            'diagnostic',
+            {
+              level: 'debug',
+              source: 'driver',
+              kind: 'reasoning',
+              message: 'Antigravity reasoning summary captured',
+              data: {
+                summary: thinking.slice(0, MAX_REASONING_SUMMARY_CHARS),
+                truncated: thinking.length > MAX_REASONING_SUMMARY_CHARS,
+              },
+            },
+            { ...extra, itemId: `rsn_${ctx.invocationId}_${row.step}` }
+          )
+        }
         if (row.content) {
           const messageId = `msg_${ctx.invocationId}_${row.step}` as MessageId
           ctx.emit(
