@@ -11,9 +11,11 @@ predicate: >
   lease; the compiler carries launch intent for spawn, never tmux paste.
   Under agent-spaces.producer-owned-harness-selection, a v2 ASP release is
   activatable only when its immutable binding table positively covers every
-  driver the five-harness catalog can select: claude-code-tmux, claude-code-hrcpty,
-  codex-app-server, muse-serve, muse-cli-tmux, agent-harness, and
-  agent-harness-tmux. There is no Codex exemption and no inferred hosting.
+  driver its catalog can select. The T-14980 release binds antigravity-acp
+  and antigravity-cli-hrcpty to harness-broker. Headless Antigravity uses stdio
+  and broker-process ownership, while its terminal birth variant uses the
+  existing hrcpty hosting. The installed hook bridge resolves inside that
+  release. There is no Codex exemption and no inferred hosting.
   A binding-aware standalone ASP release declares each release-supported broker
   driver's worker executable and each required ASP-owned asset in its immutable
   release manifest. Inspection proves every declared worker is identity-bound,
@@ -43,8 +45,10 @@ predicate: >
   except the participant-owned codex-desktop broker (T-08594, 2026-09-17,
   ruled by Lance, recorded hrc-runtime T-08567 C-23749): hook-started from the
   active release and served in-process, never HRC-hosted.
-authority: Daedalus approval of wrkq T-08561 revision de063d73 and Pi SDK scope-narrowing amendment c6d821ce on 2026-09-16; T-08594 Desktop amendment under Lance ruling (hrc-runtime T-08567 C-23749); T-08680 native agent-harness worker amendment ruled by Lance 2026-09-21; producer-owned selection amendment approved by EN-15959 and Lance on 2026-09-21
+authority: Daedalus approval of wrkq T-08561 revision de063d73 and Pi SDK scope-narrowing amendment c6d821ce on 2026-09-16; T-08594 Desktop amendment under Lance ruling (hrc-runtime T-08567 C-23749); T-08680 native agent-harness worker amendment ruled by Lance 2026-09-21; producer-owned selection amendment approved by EN-15959 and Lance on 2026-09-21. Daedalus approved Antigravity hosting in T-14980 revision 7 on 2026-12-01.
 source:
+  - wrkq:T-14980
+  - wrkq:EN-68198
   - wrkq:T-12046
   - wrkq:T-12048
   - wrkq:T-08699
@@ -62,7 +66,8 @@ source:
   - architecture/records/invariants/agent-spaces.harness-broker-turn-evidence.yaml
   - architecture/records/invariants/agent-spaces.codex-tui-app-server-presentation.yaml
 required_tests:
-  - v2 release activation rejects unless bindings and positive hostedDrivers cover claude-code-tmux claude-code-hrcpty codex-app-server muse-serve muse-cli-tmux agent-harness and agent-harness-tmux
+  - v2 release activation rejects unless bindings and positive hostedDrivers cover every catalog-selectable driver in that release
+  - installed headless Antigravity mail birth compiles through aspd using a release that binds antigravity-acp to harness-broker
   - the identity-bound agent-harness executable passes release closure and identity inspection advertises both agent-harness drivers and owns both explicit bindings
   - aspd preparation for either agent-harness driver returns that exact executable with the selected driver in positive hostedDrivers and refuses missing or mismatched evidence before executionRelease
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
@@ -85,7 +90,7 @@ reopen_when:
   - a retained v1 release is rewritten or is accepted as a v2-compatible producer fallback reader or rollback path
   - any compiler-selectable driver lacks a positive v2 release binding or Codex receives an exemption
   - caller input or a selectedProfile brokerDriver chooses the release worker instead of the compiler's singular execution and canonical dispatch request
-  - pi or pi-sdk becomes a public selectable harness or an activation prerequisite for the five-harness v2 matrix
+  - pi or pi-sdk becomes a public selectable harness or an activation prerequisite for the v2 matrix
   - worker hosting lifecycle placement or routing authority moves from HRC
 supersedes: []
 superseded_by: null

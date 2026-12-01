@@ -4,8 +4,9 @@ status: active
 owner_project: agent-spaces
 scope: public harness selection, compiler recipe resolution, and singular aspd compilation
 predicate: >
-  Agent Spaces exposes exactly agent-harness, claude, claude-hrcpty, codex,
-  codex-hrcpty, and muse as selectable harness identities. Harness identifies the agent implementation;
+  The T-14980 release exposes exactly agent-harness, antigravity,
+  antigravity-hrcpty, claude, claude-hrcpty, codex, codex-hrcpty, and muse as
+  selectable harness identities. Harness identifies the agent implementation;
   model provider, model, reasoning effort, and boolean presentation remain
   independent inputs. The compiler owns the sole exhaustive execution catalog
   and pure resolver. Only that catalog maps harness and presentation to a
@@ -17,7 +18,11 @@ predicate: >
   returns its singular result without a profile or driver selector. Resolution
   precedence is catalog defaults, agent profile, project target, per-summon
   directives, then explicit compile request. The default harness is
-  agent-harness and default presentation is true. Omitted provider and model
+  agent-harness. Presentation defaults to true except for antigravity, where
+  it defaults to false. For antigravity, false selects antigravity-acp over
+  stdio and true selects antigravity-cli-hrcpty as a birth variant. Both use
+  the Google provider and Gemini models. The antigravity-hrcpty identity
+  continues to select its existing terminal driver. Omitted provider and model
   use the selected harness and provider defaults respectively; provider never
   infers harness, model never infers provider, and changing harness preserves
   explicit provider/model values so incompatibility is refused. Explicit false
@@ -42,8 +47,10 @@ predicate: >
   producers for v2. A v2 release must positively bind every driver its catalog
   can select, including Codex, before activation. ASP never silently
   reinterprets incompatible prepared or live state.
-authority: Daedalus APPROVE EN-15959 with Lance's binding clean-cutover, four-harness, agent-harness-default, fail-closed-version, and approval-scope rulings on 2026-09-21; presentation default amended to true by Lance's 2026-09-22 ruling (wrkq:T-08714), amendment APPROVE by Daedalus under EN-25138 on 2026-10-07
+authority: Daedalus APPROVE EN-15959 with Lance's binding clean-cutover, four-harness, agent-harness-default, fail-closed-version, and approval-scope rulings on 2026-09-21; presentation default amended to true by Lance's 2026-09-22 ruling (wrkq:T-08714), amendment APPROVE by Daedalus under EN-25138 on 2026-10-07. Daedalus approved Antigravity selection in T-14980 revision 7 on Lance's 2026-12-01 authority.
 source:
+  - wrkq:T-14980
+  - wrkq:EN-68198
   - wrkq:T-08690 revision 3
   - wrkq:T-08699
   - wrkq:EN-15959
@@ -58,9 +65,10 @@ source:
   - compiler/agent-spaces/src/broker-invocation.ts
   - harness/aspc/src/registration.ts
 required_tests:
-  - the public harness keys are exactly agent-harness claude codex and muse and every harness/presentation cell resolves or returns a typed refusal
+  - the public harness keys match the approved release catalog and every harness/presentation cell resolves or returns a typed refusal
   - precedence and provenance cover catalog profile project directive and explicit request layers while explicit presentation false survives every boundary
   - omitted harness resolves to agent-harness and omitted presentation resolves to true at the catalog-default layer
+  - antigravity defaults to the headless driver and explicit presentation true selects the terminal birth variant while antigravity-hrcpty retains its terminal driver
   - agent-profile accepts only version 4 and asp-targets accepts only schema 2 while all predecessor versions viewer aliases and other removed fields fail without translation
   - provider cannot select harness model cannot select provider and a harness-only override preserves explicit provider/model before compatibility validation
   - v1 aliases viewer frontend family runtime interaction controller profile and driver selectors are rejected without translation fallback or deprecation
@@ -68,12 +76,12 @@ required_tests:
   - every ordinary compile returns one execution and one canonical start request with driver recipe hashes hosting evidence and frozen dispatch consistency
   - ASPC exposes compileHarnessInvocation as the sole public ordinary compile RPC and owns no catalog profile selection or driver mapping
   - repository enforcement rejects driver selection outside the compiler catalog raw selection reads in builders provider-to-harness mappings and catalog builder hosting incoherence
-  - real installed aspd calls cover the four retained harnesses both presentation booleans invalid combinations and removed-field rejection
+  - real installed aspd calls cover the selectable harnesses both presentation booleans invalid combinations and removed-field rejection
 last_verified:
   date: 2026-09-21
   evidence: T-08699 source survey, installed CLI and driver probes, durable real-turn evidence from T-08554 T-08595 T-08601 and T-08680, and approved contract EN-15959; implementation pending
 reopen_when:
-  - a selectable harness is added removed aliased or inferred outside the four-value public vocabulary
+  - a selectable harness is added removed aliased or inferred outside the approved public vocabulary
   - any production authority outside the compiler catalog maps selection inputs to a driver or hosting recipe
   - ASPC regains profile or driver selection or exposes a second ordinary compile RPC
   - a provider or model silently selects a harness or an incompatible explicit value is discarded

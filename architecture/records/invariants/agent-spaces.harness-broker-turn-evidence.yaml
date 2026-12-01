@@ -112,10 +112,20 @@ predicate: >
   retains native-only confirmation but takes the same fail-open fallback at the
   target terminal. Shared inference removal and native emission ship coherently;
   Codex reinjection is deliberately authorized only by this fail-open boundary.
+  Antigravity ACP keeps at most one session/prompt open. It opens the bracket
+  on the matching initial PreInvocation hook, or on earlier attributable ACP
+  turn content or a successful prompt response. The ACP prompt response owns
+  the turn terminal. Busy steer uses PreInvocation injection or Stop
+  continuation on that prompt. A matching native transcript row settles the
+  steer on the existing turn. Session-state updates and local writes supply
+  no turn-start evidence. Atomic preempt targets the one evidenced prompt,
+  and a cancelled prompt response establishes its interruption.
 authority:
   repo: agent-spaces
-  surface: wrkq T-07849 rev 11 approved by Daedalus on Lance's authority; amended by Daedalus approvals of wrkq T-07962 rev 3 on 2026-09-03, wrkq T-08097 rev 13 on 2026-09-05, wrkq T-08204 rev 2 (C-19934) plus rev 3 attribution reconciliation, and wrkq T-08206 rev 2 (C-19948) on 2026-09-07; agent-harness child-handshake clauses superseded by Lance ruling T-08680 on 2026-09-21; Codex steer ambiguity changed to always fail-open by direct Lance ruling on 2026-09-21
+  surface: wrkq T-07849 rev 11 approved by Daedalus on Lance's authority; amended by Daedalus approvals of wrkq T-07962 rev 3 on 2026-09-03, wrkq T-08097 rev 13 on 2026-09-05, wrkq T-08204 rev 2 (C-19934) plus rev 3 attribution reconciliation, and wrkq T-08206 rev 2 (C-19948) on 2026-09-07; agent-harness child-handshake clauses superseded by Lance ruling T-08680 on 2026-09-21; Codex steer ambiguity changed to always fail-open by direct Lance ruling on 2026-09-21. Daedalus approved Antigravity ACP turn evidence in T-14980 revision 7 on 2026-12-01.
 source:
+  - wrkq:T-14980
+  - wrkq:EN-68198
   - wrkq:T-12046
   - wrkq:T-12048
   - wrkq:T-08680
@@ -137,6 +147,7 @@ source:
   - contracts/harness-broker-protocol/src/schemas.ts
   - architecture/records/invariants/agent-spaces.agent-harness-runtime-boundary.yaml
 required_tests:
+  - installed Antigravity ACP bridge steer lands within one prompt with one turn terminal and the correct manifest and HRC absorption receipt
   - archived Claude queue-operation replays preserve strict dequeue interrupt and user-row ordering
   - batched Claude remove and queued_command rows resolve every correlated prompt exactly once on the then-live turn
   - an unresolved Claude remove warns without a disposition and remains pending until a correlated attachment, recall evidence, or teardown authority resolves it
