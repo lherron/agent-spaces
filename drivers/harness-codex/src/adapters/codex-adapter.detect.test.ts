@@ -46,19 +46,19 @@ exit 1
 
     beforeEach(async () => {
       tmpDir = join(tmpdir(), `codex-adapter-detect-${Date.now()}`)
-      process.env['ASP_CODEX_PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
       process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = '1'
     })
 
     afterEach(async () => {
       process.env['PATH'] = originalPath
       if (originalAspCodexPath === undefined) {
-        process.env['ASP_CODEX_PATH'] = undefined
+        Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
       } else {
         process.env['ASP_CODEX_PATH'] = originalAspCodexPath
       }
       if (originalSkipCommonPaths === undefined) {
-        process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+        Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
       } else {
         process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = originalSkipCommonPaths
       }
@@ -173,7 +173,7 @@ exit 1
     })
 
     test('keeps common install paths ahead of PATH candidates', () => {
-      process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
       process.env['PATH'] = join(tmpDir, 'path-bin')
 
       const candidates = codexCommandCandidates()
@@ -188,7 +188,7 @@ exit 1
     test('prefers the user-local codex over version-manager copies', async () => {
       const home = join(tmpDir, 'home')
       await mkdir(join(home, '.nvm', 'versions', 'node', 'v22.20.0'), { recursive: true })
-      process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
       process.env['PATH'] = ''
 
       const candidates = codexCommandCandidates(home)

@@ -72,8 +72,10 @@ describe('ensureBlockingStdio', () => {
     30_000
   )
 
+  // writeSync, not console.log: Bun 1.4.5 retries console.log on EAGAIN but
+  // still loses a non-blocking writeSync or a stream write before exit.
   test('without the guard the same child truncates (control)', () => {
-    const run = runThroughSlowReader(false, 'console.log')
+    const run = runThroughSlowReader(false, 'writeSync')
     expect(run.flags.after).not.toBe(run.flags.before)
     expect(run.bytes).toBeLessThan(PAYLOAD_BYTES)
   }, 30_000)

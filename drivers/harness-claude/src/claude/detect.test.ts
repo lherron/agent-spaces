@@ -16,7 +16,7 @@ const originalSkipCommonPaths = process.env[CLAUDE_SKIP_COMMON_PATHS_ENV]
 afterEach(() => {
   process.env['PATH'] = originalPath
   if (originalSkipCommonPaths === undefined) {
-    process.env[CLAUDE_SKIP_COMMON_PATHS_ENV] = undefined
+    Reflect.deleteProperty(process.env, CLAUDE_SKIP_COMMON_PATHS_ENV)
   } else {
     process.env[CLAUDE_SKIP_COMMON_PATHS_ENV] = originalSkipCommonPaths
   }
@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe('findClaudeBinary', () => {
   it('keeps common install paths ahead of PATH candidates', () => {
-    process.env[CLAUDE_SKIP_COMMON_PATHS_ENV] = undefined
+    Reflect.deleteProperty(process.env, CLAUDE_SKIP_COMMON_PATHS_ENV)
     process.env['PATH'] = '/path-first:/path-second'
 
     const candidates = claudeCommandCandidates()

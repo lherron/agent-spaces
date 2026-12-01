@@ -301,9 +301,9 @@ content = "remember task={{taskId}}"
         })
       ).rejects.toThrow('rejects compiler-generated bundle root')
     } finally {
-      if (originalCodexPath === undefined) process.env['ASP_CODEX_PATH'] = undefined
+      if (originalCodexPath === undefined) Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
       else process.env['ASP_CODEX_PATH'] = originalCodexPath
-      if (originalAgentsRoot === undefined) process.env['ASP_AGENTS_ROOT'] = undefined
+      if (originalAgentsRoot === undefined) Reflect.deleteProperty(process.env, 'ASP_AGENTS_ROOT')
       else process.env['ASP_AGENTS_ROOT'] = originalAgentsRoot
     }
   })

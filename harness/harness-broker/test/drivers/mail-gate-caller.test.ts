@@ -40,8 +40,13 @@ async function hrcStub(): Promise<{
           : {}),
         headers: Object.keys(request.headers).sort(),
       })
-      reply.writeHead(200, { 'content-type': 'application/json' })
-      reply.end(JSON.stringify({ decision: 'block', reason: 'held', hint: 'h' }))
+      // Length-framed like HRC's reply: the gate reads no chunked bodies.
+      const body = JSON.stringify({ decision: 'block', reason: 'held', hint: 'h' })
+      reply.writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body),
+      })
+      reply.end(body)
     })
   })
   await new Promise<void>((resolve) => server.listen(socketPath, resolve))

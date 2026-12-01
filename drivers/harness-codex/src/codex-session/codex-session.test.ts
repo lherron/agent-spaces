@@ -308,7 +308,7 @@ describe('CodexSession', () => {
       await session.stop('complete')
     } finally {
       if (priorApprovalLog === undefined) {
-        process.env['CODEX_APPROVAL_LOG'] = undefined
+        Reflect.deleteProperty(process.env, 'CODEX_APPROVAL_LOG')
       } else {
         process.env['CODEX_APPROVAL_LOG'] = priorApprovalLog
       }
@@ -377,7 +377,7 @@ describe('CodexSession', () => {
       await session.stop('complete')
     } finally {
       if (priorTurnStartLog === undefined) {
-        process.env['CODEX_TURN_START_LOG'] = undefined
+        Reflect.deleteProperty(process.env, 'CODEX_TURN_START_LOG')
       } else {
         process.env['CODEX_TURN_START_LOG'] = priorTurnStartLog
       }

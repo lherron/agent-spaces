@@ -180,6 +180,9 @@ export async function postSyntheticSessionEnd(
       const conn = connect(socketPath, () => {
         conn.end(JSON.stringify(envelope))
       })
+      // Drain the listener's reply (see postEnvelope): under Bun >= 1.4 a
+      // paused half-closed socket never closes and this waits out the timer.
+      conn.resume()
       conn.on('error', () => {
         clearTimeout(timer)
         done()

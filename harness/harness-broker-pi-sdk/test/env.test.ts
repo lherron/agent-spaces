@@ -19,9 +19,9 @@ test('environment composition does not mutate broker process.env', () => {
     expect(env['PI_SDK_ENV_TEST_MARKER']).toBeUndefined()
     expect(process.env).toEqual(before)
   } finally {
-    if (priorApiKey === undefined) process.env['OPENAI_API_KEY'] = undefined
+    if (priorApiKey === undefined) Reflect.deleteProperty(process.env, 'OPENAI_API_KEY')
     else process.env['OPENAI_API_KEY'] = priorApiKey
-    if (priorMarker === undefined) process.env['PI_SDK_ENV_TEST_MARKER'] = undefined
+    if (priorMarker === undefined) Reflect.deleteProperty(process.env, 'PI_SDK_ENV_TEST_MARKER')
     else process.env['PI_SDK_ENV_TEST_MARKER'] = priorMarker
   }
 })

@@ -309,7 +309,7 @@ describe('pi SDK authentication modes', () => {
         []
       )
     } finally {
-      if (priorKey === undefined) process.env['OPENAI_API_KEY'] = undefined
+      if (priorKey === undefined) Reflect.deleteProperty(process.env, 'OPENAI_API_KEY')
       else process.env['OPENAI_API_KEY'] = priorKey
       if (priorAnthropicToken === undefined)
         Reflect.deleteProperty(process.env, 'ANTHROPIC_AUTH_TOKEN')

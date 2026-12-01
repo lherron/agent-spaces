@@ -146,6 +146,8 @@ function terminalsFor(events: InvocationEventEnvelope[], submissionId: string) {
 async function hint(socketPath: string, hookData: Record<string, unknown>): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const socket = connect(socketPath)
+    // Drain the listener's reply, as postEnvelope does: a paused socket never closes.
+    socket.resume()
     socket.on('error', reject)
     socket.on('close', () => resolve())
     socket.on('connect', () => socket.end(JSON.stringify({ hookData })))

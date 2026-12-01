@@ -24,7 +24,7 @@ function restoreEnv(key: string, value: string | undefined): void {
   if (value !== undefined) {
     process.env[key] = value
   } else {
-    process.env[key] = undefined
+    Reflect.deleteProperty(process.env, key)
   }
 }
 

@@ -10,7 +10,7 @@ const originalAspHome = process.env['ASP_HOME']
 
 afterEach(() => {
   if (originalAspHome === undefined) {
-    process.env['ASP_HOME'] = undefined
+    Reflect.deleteProperty(process.env, 'ASP_HOME')
   } else {
     process.env['ASP_HOME'] = originalAspHome
   }

@@ -284,6 +284,8 @@ describe('codex-tui transport', () => {
             })
           )
         })
+        // Drain the listener's reply, as postEnvelope does: a paused socket never closes.
+        socket.resume()
         socket.once('error', reject)
         socket.once('close', () => resolve())
       })
@@ -326,6 +328,7 @@ describe('codex-tui transport', () => {
           const socket = connect(controlSocket as string, () => {
             socket.end(JSON.stringify(envelope))
           })
+          socket.resume()
           socket.once('error', reject)
           socket.once('close', () => resolve())
         })

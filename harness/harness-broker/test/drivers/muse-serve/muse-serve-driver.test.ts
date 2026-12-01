@@ -122,7 +122,7 @@ exit 64
   try {
     return await fn(commandPath)
   } finally {
-    if (previousPath === undefined) process.env['PATH'] = undefined
+    if (previousPath === undefined) Reflect.deleteProperty(process.env, 'PATH')
     else process.env['PATH'] = previousPath
     await rm(dir, { recursive: true, force: true })
   }

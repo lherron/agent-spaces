@@ -40,11 +40,12 @@ const originalCodexPath = process.env['ASP_CODEX_PATH']
 const originalSkipCommon = process.env['ASP_CODEX_SKIP_COMMON_PATHS']
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
-  if (originalAspHome === undefined) process.env['ASP_HOME'] = undefined
+  if (originalAspHome === undefined) Reflect.deleteProperty(process.env, 'ASP_HOME')
   else process.env['ASP_HOME'] = originalAspHome
-  if (originalCodexPath === undefined) process.env['ASP_CODEX_PATH'] = undefined
+  if (originalCodexPath === undefined) Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
   else process.env['ASP_CODEX_PATH'] = originalCodexPath
-  if (originalSkipCommon === undefined) process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+  if (originalSkipCommon === undefined)
+    Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
   else process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = originalSkipCommon
 })
 

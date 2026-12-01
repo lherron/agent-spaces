@@ -364,6 +364,8 @@ describe('claude-desktop transcript observation', () => {
     // reply to such a client, but the hint itself still lands.
     await new Promise<void>((resolve, reject) => {
       const socket = connect(socketPath)
+      // Drain the listener's reply, as postEnvelope does: a paused socket never closes.
+      socket.resume()
       socket.on('error', reject)
       socket.on('close', () => resolve())
       socket.on('connect', () => socket.end(JSON.stringify(hint)))

@@ -135,7 +135,7 @@ describe('getClaudeCommand', () => {
     if (originalEnv !== undefined) {
       process.env['ASP_CLAUDE_PATH'] = originalEnv
     } else {
-      process.env['ASP_CLAUDE_PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     }
     clearClaudeCache()
   })
@@ -176,7 +176,7 @@ describe('invokeClaude', () => {
     if (originalEnv !== undefined) {
       process.env['ASP_CLAUDE_PATH'] = originalEnv
     } else {
-      process.env['ASP_CLAUDE_PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     }
     clearClaudeCache()
   })
@@ -285,7 +285,7 @@ describe('invokeClaudeOrThrow', () => {
     if (originalEnv !== undefined) {
       process.env['ASP_CLAUDE_PATH'] = originalEnv
     } else {
-      process.env['ASP_CLAUDE_PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     }
     clearClaudeCache()
   })
@@ -340,7 +340,7 @@ describe('runClaudePrompt', () => {
     if (originalEnv !== undefined) {
       process.env['ASP_CLAUDE_PATH'] = originalEnv
     } else {
-      process.env['ASP_CLAUDE_PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     }
     clearClaudeCache()
   })
@@ -394,7 +394,7 @@ describe('spawnClaude', () => {
     if (originalEnv !== undefined) {
       process.env['ASP_CLAUDE_PATH'] = originalEnv
     } else {
-      process.env['ASP_CLAUDE_PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     }
     clearClaudeCache()
   })

@@ -26,7 +26,8 @@ const savedPath = process.env.PATH
 const savedSigningIdentity = process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY
 afterEach(() => {
   process.env.PATH = savedPath
-  if (savedSigningIdentity === undefined) process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY = undefined
+  if (savedSigningIdentity === undefined)
+    Reflect.deleteProperty(process.env, 'PRAESIDIUM_CODE_SIGNING_IDENTITY')
   else process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY = savedSigningIdentity
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -196,7 +197,7 @@ describe('activated stable daemon executables', () => {
   test('without a configured identity activation signs fixed executables ad hoc', () => {
     const ns = mkdtempSync(join(tmpdir(), 'aspd-fixed-bin-'))
     dirs.push(ns)
-    process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY = undefined
+    Reflect.deleteProperty(process.env, 'PRAESIDIUM_CODE_SIGNING_IDENTITY')
     const release = releaseWithPayloads(ns, 'asp-new', '/usr/bin/true')
 
     const prepared = prepareActivatedExecutables(
@@ -228,7 +229,7 @@ describe('activated stable daemon executables', () => {
   test('activating an older release recopies both fixed executable paths', () => {
     const ns = mkdtempSync(join(tmpdir(), 'aspd-fixed-bin-'))
     dirs.push(ns)
-    process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY = undefined
+    Reflect.deleteProperty(process.env, 'PRAESIDIUM_CODE_SIGNING_IDENTITY')
     const newer = releaseWithPayloads(ns, 'asp-newer', '/usr/bin/true')
     const older = releaseWithPayloads(ns, 'asp-older', '/usr/bin/false')
     const p = namespacePaths(ns)

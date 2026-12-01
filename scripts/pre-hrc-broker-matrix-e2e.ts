@@ -752,15 +752,17 @@ async function runRow(
         tmuxServer.env
       ).catch(() => undefined)
     }
-    if (originalCodex === undefined) process.env['ASP_CODEX_PATH'] = undefined
+    if (originalCodex === undefined) Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
     else process.env['ASP_CODEX_PATH'] = originalCodex
-    if (originalClaude === undefined) process.env['ASP_CLAUDE_PATH'] = undefined
+    if (originalClaude === undefined) Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     else process.env['ASP_CLAUDE_PATH'] = originalClaude
-    if (originalMuse === undefined) process.env['ASP_MUSE_PATH'] = undefined
+    if (originalMuse === undefined) Reflect.deleteProperty(process.env, 'ASP_MUSE_PATH')
     else process.env['ASP_MUSE_PATH'] = originalMuse
-    if (originalSkip === undefined) process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+    if (originalSkip === undefined)
+      Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
     else process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = originalSkip
-    if (originalFakeMarker === undefined) process.env['ASP_MATRIX_FAKE_MARKER'] = undefined
+    if (originalFakeMarker === undefined)
+      Reflect.deleteProperty(process.env, 'ASP_MATRIX_FAKE_MARKER')
     else process.env['ASP_MATRIX_FAKE_MARKER'] = originalFakeMarker
     fixture.cleanup()
   }

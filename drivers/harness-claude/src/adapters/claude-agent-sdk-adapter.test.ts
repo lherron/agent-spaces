@@ -29,7 +29,7 @@ describe('ClaudeAgentSdkAdapter', () => {
       if (originalEnv !== undefined) {
         process.env['ASP_CLAUDE_PATH'] = originalEnv
       } else {
-        process.env['ASP_CLAUDE_PATH'] = undefined
+        Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
       }
       clearClaudeCache()
     })

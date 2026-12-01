@@ -239,7 +239,7 @@ priming = "You are {{agentId}} in {{projectId}} working on {{taskId}}."
     // scrub the test asserted the fallback while the ambient task id was what
     // actually expanded -- green or red depending on who ran it.
     const savedTaskId = process.env['ASP_TASK_ID']
-    process.env['ASP_TASK_ID'] = undefined
+    Reflect.deleteProperty(process.env, 'ASP_TASK_ID')
 
     // Project identity comes from the project marker/git root first (`ASP_PROJECT`
     // is only the third choice), so the expected id is the temp project's own
@@ -257,7 +257,7 @@ priming = "You are {{agentId}} in {{projectId}} working on {{taskId}}."
       expect(result.command).toBeDefined()
       expect(result.command).toContain(`You are dev in ${expectedProjectId} working on primary.`)
     } finally {
-      if (savedTaskId === undefined) process.env['ASP_TASK_ID'] = undefined
+      if (savedTaskId === undefined) Reflect.deleteProperty(process.env, 'ASP_TASK_ID')
       else process.env['ASP_TASK_ID'] = savedTaskId
     }
   })

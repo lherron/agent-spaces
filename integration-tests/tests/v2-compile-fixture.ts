@@ -217,14 +217,14 @@ export async function compileV2Request(
     })
     return await client.compileRuntimePlan(request)
   } finally {
-    if (originalCodexPath === undefined) process.env['ASP_CODEX_PATH'] = undefined
+    if (originalCodexPath === undefined) Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
     else process.env['ASP_CODEX_PATH'] = originalCodexPath
-    if (originalClaudePath === undefined) process.env['ASP_CLAUDE_PATH'] = undefined
+    if (originalClaudePath === undefined) Reflect.deleteProperty(process.env, 'ASP_CLAUDE_PATH')
     else process.env['ASP_CLAUDE_PATH'] = originalClaudePath
-    if (originalMusePath === undefined) process.env['ASP_MUSE_PATH'] = undefined
+    if (originalMusePath === undefined) Reflect.deleteProperty(process.env, 'ASP_MUSE_PATH')
     else process.env['ASP_MUSE_PATH'] = originalMusePath
     if (originalSkipCommonPaths === undefined)
-      process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+      Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
     else process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = originalSkipCommonPaths
   }
 }

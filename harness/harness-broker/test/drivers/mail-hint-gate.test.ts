@@ -42,8 +42,13 @@ async function startHintDecisionServer(options: {
         body: Buffer.concat(chunks).toString('utf8'),
       })
       const respond = () => {
-        reply.writeHead(options.status ?? 200, { 'content-type': 'application/json' })
-        reply.end(JSON.stringify(options.response))
+        // Length-framed like HRC's reply: the gate reads no chunked bodies.
+        const body = JSON.stringify(options.response)
+        reply.writeHead(options.status ?? 200, {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+        })
+        reply.end(body)
       }
       if (options.delayMs === undefined) respond()
       else setTimeout(respond, options.delayMs)

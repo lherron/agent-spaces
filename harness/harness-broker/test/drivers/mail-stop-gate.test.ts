@@ -39,8 +39,13 @@ async function startMailDecisionServer(response: Record<string, unknown>): Promi
         client: request.headers['user-agent'],
         body: Buffer.concat(chunks).toString('utf8'),
       })
-      reply.writeHead(200, { 'content-type': 'application/json' })
-      reply.end(JSON.stringify(response))
+      // Length-framed like HRC's reply: the gate reads no chunked bodies.
+      const body = JSON.stringify(response)
+      reply.writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body),
+      })
+      reply.end(body)
     })
   })
   await new Promise<void>((resolve) => server.listen(socketPath, resolve))

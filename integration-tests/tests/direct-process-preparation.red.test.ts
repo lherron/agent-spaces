@@ -45,9 +45,10 @@ const originalSkipCommon = process.env['ASP_CODEX_SKIP_COMMON_PATHS']
 
 afterEach(() => {
   for (const fixture of fixtures.splice(0)) fixture.cleanup()
-  if (originalCodexPath === undefined) process.env['ASP_CODEX_PATH'] = undefined
+  if (originalCodexPath === undefined) Reflect.deleteProperty(process.env, 'ASP_CODEX_PATH')
   else process.env['ASP_CODEX_PATH'] = originalCodexPath
-  if (originalSkipCommon === undefined) process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = undefined
+  if (originalSkipCommon === undefined)
+    Reflect.deleteProperty(process.env, 'ASP_CODEX_SKIP_COMMON_PATHS')
   else process.env['ASP_CODEX_SKIP_COMMON_PATHS'] = originalSkipCommon
 })
 

@@ -279,6 +279,9 @@ async function postControl(options: WrapperArgs, envelope: Record<string, unknow
         })
       )
     })
+    // Drain the listener's reply (see postEnvelope): under Bun >= 1.4 a paused
+    // half-closed socket never closes, so an awaited post would hang.
+    socket.resume()
     socket.once('error', () => resolve())
     socket.once('close', () => resolve())
   })

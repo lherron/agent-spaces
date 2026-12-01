@@ -81,7 +81,7 @@ exit 64
     return await fn(logPath)
   } finally {
     if (previousPath === undefined) {
-      process.env['PATH'] = undefined
+      Reflect.deleteProperty(process.env, 'PATH')
     } else {
       process.env['PATH'] = previousPath
     }

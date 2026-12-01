@@ -18,7 +18,7 @@ const originalMusePath = process.env[MUSE_PATH_ENV]
 
 function restoreEnv(key: string, value: string | undefined): void {
   if (value === undefined) {
-    process.env[key] = undefined
+    Reflect.deleteProperty(process.env, key)
   } else {
     process.env[key] = value
   }
