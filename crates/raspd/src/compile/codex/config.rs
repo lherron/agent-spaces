@@ -78,8 +78,12 @@ pub(super) fn codex_config(servers: &[(String, J)], overrides: &[J]) -> Result<J
             if let Some(a) = server.get("args").filter(|a| non_empty(a)) {
                 entry.set("args", a.clone());
             }
-            if let Some(e) = server.get("env").filter(|e| non_empty(e)) {
-                entry.set("env", e.clone());
+            // Codex's own stdio fields, verbatim: `env_vars` forwards named
+            // variables from the seat's env past Codex's short default list.
+            for key in ["env", "env_vars", "cwd"] {
+                if let Some(v) = server.get(key).filter(|v| non_empty(v)) {
+                    entry.set(key, v.clone());
+                }
             }
             mcp.set(name, entry);
         }
@@ -173,4 +177,51 @@ pub(super) fn render_config(config: &J) -> Result<String, Fwd> {
         .ok_or_else(|| fwd(crate::reason!("codex_config_json")))?;
     let text = iarna::stringify(&canonical)?;
     Ok(format!("{}\n", text.trim_end_matches('\n')))
+}
+
+#[cfg(test)]
+mod mcp_server_fields {
+    use super::codex_config;
+    use crate::json::J;
+
+    /// Codex's own stdio-server fields in a space's mcp.json reach config.toml
+    /// as written: `env_vars` forwards named variables from the seat's
+    /// environment, which Codex otherwise trims to a short default list.
+    #[test]
+    fn env_vars_and_cwd_pass_through() {
+        let server = crate::json::parse(
+            br#"{"command":"foundry-mcp","args":["serve"],"env":{"A":"1"},"env_vars":["HRC_GENERATION","AGENT_SCOPE_REF"],"cwd":"/srv/foundry"}"#,
+        )
+        .expect("json");
+        let Ok(config) = codex_config(&[("foundry".to_owned(), server)], &[]) else {
+            panic!("refused");
+        };
+        let entry = config
+            .get("mcp_servers")
+            .and_then(|m| m.get("foundry"))
+            .expect("server entry");
+        assert_eq!(
+            entry.get("env_vars"),
+            Some(&J::Arr(vec![
+                J::str("HRC_GENERATION"),
+                J::str("AGENT_SCOPE_REF")
+            ]))
+        );
+        assert_eq!(entry.get("cwd"), Some(&J::str("/srv/foundry")));
+    }
+
+    #[test]
+    fn absent_or_empty_fields_stay_absent() {
+        let server =
+            crate::json::parse(br#"{"command":"x","env_vars":[],"cwd":""}"#).expect("json");
+        let Ok(config) = codex_config(&[("x".to_owned(), server)], &[]) else {
+            panic!("refused");
+        };
+        let entry = config
+            .get("mcp_servers")
+            .and_then(|m| m.get("x"))
+            .expect("entry");
+        assert_eq!(entry.get("env_vars"), None);
+        assert_eq!(entry.get("cwd"), None);
+    }
 }
