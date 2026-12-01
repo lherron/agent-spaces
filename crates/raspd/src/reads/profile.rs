@@ -35,10 +35,8 @@ pub const SCALARS: [(&str, bool); 10] = [
 
 #[derive(Default)]
 pub struct Placement {
-    /// `participant-only` or `self-brokered`.
+    /// `participant-only` when set.
     pub launch: Option<String>,
-    /// Required with, and only with, `self-brokered`: verbatim.
-    pub launch_command: Option<Vec<String>>,
     pub pins: Vec<(String, J)>,
     pub homes: Vec<(String, J)>,
 }
@@ -342,51 +340,19 @@ fn placement(value: Option<&J>, path: &str) -> R<Option<Placement>> {
     if !value.is_record() {
         return fail(path, "must be a table");
     }
-    assert_only_keys(value, &["launch", "launch_command", "pins", "homes"], path)?;
+    assert_only_keys(value, &["launch", "pins", "homes"], path)?;
     let mut placement = Placement::default();
     if let Some(launch) = value.get("launch") {
         let launch = match launch {
-            J::Str(l) if l == "participant-only" || l == "self-brokered" => l,
+            J::Str(l) if l == "participant-only" => l,
             _ => {
                 return fail(
                     &format!("{path}/launch"),
-                    "must be \"participant-only\" or \"self-brokered\" when set",
+                    "must be \"participant-only\" when set",
                 );
             }
         };
         placement.launch = Some(launch.clone());
-    }
-    let command_path = format!("{path}/launch_command");
-    match (placement.launch.as_deref(), value.get("launch_command")) {
-        (Some("self-brokered"), None) => {
-            return fail(&command_path, "is required when launch = \"self-brokered\"");
-        }
-        (Some("self-brokered"), Some(J::Arr(items)))
-            if !items.is_empty()
-                && items
-                    .iter()
-                    .all(|i| matches!(i, J::Str(s) if !s.is_empty())) =>
-        {
-            placement.launch_command = Some(
-                items
-                    .iter()
-                    .filter_map(|i| i.as_str().map(str::to_owned))
-                    .collect(),
-            );
-        }
-        (Some("self-brokered"), Some(_)) => {
-            return fail(
-                &command_path,
-                "must be a non-empty array of non-empty strings",
-            );
-        }
-        (_, Some(_)) => {
-            return fail(
-                &command_path,
-                "is only allowed when launch = \"self-brokered\"",
-            );
-        }
-        (_, None) => {}
     }
     placement_map(
         value.get("pins"),
@@ -669,8 +635,8 @@ pub fn parse(content: &str) -> R<Profile> {
 
 #[cfg(test)]
 mod placement_launch {
-    //! `[placement] launch` and `launch_command` (T-13435): the same profiles
-    //! core/config's agent-profile-federation-policy.test.ts accepts and refuses.
+    //! `[placement] launch`: the same profiles core/config's
+    //! agent-profile-federation-policy.test.ts accepts and refuses.
     use super::{ProfileError, parse};
 
     fn placement(body: &str) -> String {
@@ -686,37 +652,23 @@ mod placement_launch {
     }
 
     #[test]
-    fn self_brokered_carries_launch_command_verbatim() {
-        let Ok(profile) = parse(&placement(
-            "launch = \"self-brokered\"\nlaunch_command = [\"~/bin/foundry\", \"seat-launch\", \"$HOME\"]",
-        )) else {
-            panic!("refused a self-brokered profile");
-        };
-        let placement = profile.placement.expect("placement");
-        assert_eq!(placement.launch.as_deref(), Some("self-brokered"));
-        assert_eq!(
-            placement.launch_command,
-            Some(vec![
-                "~/bin/foundry".to_owned(),
-                "seat-launch".to_owned(),
-                "$HOME".to_owned()
-            ])
-        );
-    }
-
-    #[test]
-    fn participant_only_has_no_launch_command() {
+    fn participant_only_is_accepted() {
         let Ok(profile) = parse(&placement("launch = \"participant-only\"")) else {
             panic!("refused participant-only");
         };
         let placement = profile.placement.expect("placement");
         assert_eq!(placement.launch.as_deref(), Some("participant-only"));
-        assert_eq!(placement.launch_command, None);
     }
 
     #[test]
     fn other_launch_values_are_refused() {
-        for value in ["\"hrc\"", "\"\"", "\"Self-Brokered\"", "true"] {
+        for value in [
+            "\"self-brokered\"",
+            "\"hrc\"",
+            "\"\"",
+            "\"Participant-Only\"",
+            "true",
+        ] {
             assert!(
                 refusal(&format!("launch = {value}")).contains("/placement/launch: "),
                 "{value}"
@@ -725,18 +677,13 @@ mod placement_launch {
     }
 
     #[test]
-    fn launch_command_is_refused_unless_self_brokered_and_well_formed() {
+    fn launch_command_is_an_unknown_property() {
         for body in [
-            "launch = \"self-brokered\"",
             "launch_command = [\"foundry\"]",
             "launch = \"participant-only\"\nlaunch_command = [\"foundry\"]",
-            "launch = \"self-brokered\"\nlaunch_command = []",
-            "launch = \"self-brokered\"\nlaunch_command = [\"foundry\", \"\"]",
-            "launch = \"self-brokered\"\nlaunch_command = [1]",
-            "launch = \"self-brokered\"\nlaunch_command = \"foundry\"",
         ] {
             assert!(
-                refusal(body).contains("/placement/launch_command: "),
+                refusal(body).contains("/placement/launch_command: unknown property"),
                 "{body}"
             );
         }

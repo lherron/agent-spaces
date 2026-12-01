@@ -102,9 +102,8 @@ asp gui cody --print-command
 - An agent-harness dry-run prints `Dry run - direct agent-harness launch:` and an `agent-harness tui …` line, not
   `── command ──`; grep for the right marker per harness.
 - `asp run` has no `--prompt` flag (the prompt is positional); `asp agent` has both.
-- **Direct launch ignores `[placement] launch`.** `asp run foundry --dry-run` (`launch = "self-brokered"`, 950d6f78)
-  prints a plain `agent-harness tui` launch, and `asp agent stella@… query hi --print-command` (`participant-only`)
-  prints a codex argv, both exit 0. Only the HRC compile and `asp agents inspect` refuse them (feature 4)
+- **Direct launch ignores `[placement] launch`.** `asp agent stella@… query hi --print-command` (`participant-only`)
+  prints a codex argv, exit 0. Only the HRC compile and `asp agents inspect` refuse it (feature 4)
   (2026-11-16, `T-13644/03-run-launch/drive.txt`).
 - **Prompt scope comes from the assigned scope (T-13112).** `asp agent cody@agent-spaces:<task> … --dry-run --json`
   renders `ScopeRef: agent:cody:project:agent-spaces`, while a bare `asp agent cody …` renders `ScopeRef:

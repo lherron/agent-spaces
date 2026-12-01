@@ -24,17 +24,12 @@ const LAUNCH_REFUSALS = {
     code: 'agent_participant_only',
     why: 'its seat joins HRC as a direct participant and is never launched',
   },
-  'self-brokered': {
-    code: 'agent_self_brokered',
-    why: 'HRC starts its own launch_command, which serves its own broker, and never compiles a bundle for it',
-  },
 } as const
 
 /**
  * Backstop for a `[placement] launch` that HRC never compiles for: a
- * `participant-only` agent (T-09061) joins HRC as a direct participant, and a
- * `self-brokered` one (T-13435) is started from its own launch_command. No
- * compile may produce a launchable plan for either. HRC refuses before it gets
+ * `participant-only` agent (T-09061) joins HRC as a direct participant. No
+ * compile may produce a launchable plan for it. HRC refuses before it gets
  * here; this holds even if a SOUL.md is later added to the home. An absent or
  * unparsable profile is left to the normal compile path to report.
  */

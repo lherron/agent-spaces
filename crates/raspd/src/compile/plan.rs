@@ -148,15 +148,13 @@ pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Re
 
     // launchRefusal and the taskContext check refuse before writing.
     let profile = profile_target::read_profile(&agent_root)?;
-    match profile
+    if let Some("participant-only") = profile
         .typed
         .placement
         .as_ref()
         .and_then(|p| p.launch.as_deref())
     {
-        Some("participant-only") => return Err(fwd(crate::reason!("agent_participant_only"))),
-        Some("self-brokered") => return Err(fwd(crate::reason!("agent_self_brokered"))),
-        _ => {}
+        return Err(fwd(crate::reason!("agent_participant_only")));
     }
     let scoped = handle_parts(
         &{

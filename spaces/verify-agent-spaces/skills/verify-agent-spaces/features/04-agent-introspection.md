@@ -56,7 +56,7 @@ asp resources plan clod                                 # required option '--pro
 asp resources plan foundry --project foundry --include schedules/foundry-daily-report.toml   # SCHEDULE_MODULE_OWNED, exit 1
 asp self memory paths; asp self memory inspect  # memory, user, persona with zone labels and chars/budget
 asp agents catalog --context $CTX --json        # 24 agents, 0 errors on 2026-11-30 (23 on 2026-11-23, 33 on 2026-11-16)
-asp agents inspect --request $REQ --context $CTX --json   # with foundry's ids/root: ok false, agent_self_brokered, exit 1 (stella, vega: agent_participant_only)
+asp agents inspect --request $REQ --context $CTX --json   # with stella's or vega's ids/root: ok false, agent_participant_only, exit 1
 asp agents inspect --request $REQ --context $CTX --json
 ```
 
@@ -93,10 +93,11 @@ asp agents inspect --request $REQ --context $CTX --json
   bytes with 2 once `~/.local/bin` is on PATH. clod's own template (rebuilt on prae, var/agents 08bd235) has no such
   sections at all. The `{"content": …}` objects earlier passes counted were that exec output, not the command's own
   format (2026-11-09, `T-12763/04-agent-introspection/drive.txt`).
-- **`agents inspect` refuses agents HRC won't launch.** foundry (`[placement] launch = "self-brokered"`) returns `ok:
-  false` with `agent_self_brokered` and stella (`participant-only`) with `agent_participant_only`, exit 1
-  (`compiler/agent-spaces/src/compile-runtime-plan.ts#LAUNCH_REFUSALS`), while `asp run`/`asp agent` still print a launch for both (feature 3). Their
-  catalog rows have 0 errors (2026-11-16, `T-13644/04-agent-introspection/{request,context}-{foundry,stella}.json`).
+- **`agents inspect` refuses agents HRC won't launch.** stella (`[placement] launch = "participant-only"`) returns `ok:
+  false` with `agent_participant_only`, exit 1 (`compiler/agent-spaces/src/compile-runtime-plan.ts#LAUNCH_REFUSALS`),
+  while `asp run`/`asp agent` still print a launch (feature 3). Its catalog row has 0 errors (2026-11-16,
+  `T-13644/04-agent-introspection/{request,context}-stella.json`). `launch = "self-brokered"` was removed on 2026-11-30
+  (foundry moved to codex-hrcpty seats); a profile still carrying it is now `agent_profile_invalid`.
   vega (Claude Desktop participant, var/agents bcbb68d) refuses `agent_participant_only` too, beside a
   `prompt_resolution_failed` (`Required context template file section "soul" is missing`): its instructions are
   `agent-root:///DESKTOP_SESSION.md` and it has no SOUL.md, which matters only if something compiles its prompt
