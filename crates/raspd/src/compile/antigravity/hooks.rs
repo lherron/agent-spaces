@@ -3,7 +3,7 @@ use super::HOOK_COMMAND;
 use crate::compile::{Fwd, fwd};
 use crate::json::J;
 
-pub(in crate::compile) fn bridge() -> J {
+pub(in crate::compile) fn bridge(acp: bool) -> J {
     let mut events = J::Obj(vec![]);
     for event in [
         "SessionStart",
@@ -13,6 +13,9 @@ pub(in crate::compile) fn bridge() -> J {
         "PostToolUse",
         "Stop",
     ] {
+        if acp && !matches!(event, "PreInvocation" | "Stop") {
+            continue;
+        }
         let handler = command(HOOK_COMMAND);
         let entry = match event {
             "PreToolUse" | "PostToolUse" => matched("*", handler),

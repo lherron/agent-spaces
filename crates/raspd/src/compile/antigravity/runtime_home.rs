@@ -51,14 +51,24 @@ pub(in crate::compile) fn prepare(
             .as_ref()
             .and_then(|sp| sp.prompt.as_deref())
             .unwrap_or("");
-        atomic_write(&join(&[&config, "AGENTS.md"]), prompt)?;
+        let prompt_path = join(&[&config, "AGENTS.md"]);
+        let acp = plan.selection.antigravity_acp();
+        if acp {
+            match fs::remove_file(&prompt_path) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(io_fwd(err)),
+            }
+        } else {
+            atomic_write(&prompt_path, prompt)?;
+        }
         sync_plugins(&join(&[bundle_root, "plugins"]), &config)?;
-        let settings = J::obj([
-            (
-                "trustedWorkspaces",
-                J::Arr(vec![J::str(trusted_workspace.to_string_lossy())]),
-            ),
-            (
+        let mut settings = J::obj([(
+            "trustedWorkspaces",
+            J::Arr(vec![J::str(trusted_workspace.to_string_lossy())]),
+        )]);
+        if !acp {
+            settings.set(
                 "statusLine",
                 J::obj([
                     ("type", J::str("command")),
@@ -67,11 +77,11 @@ pub(in crate::compile) fn prepare(
                         J::str(format!("{HOOK_COMMAND} --event StatusLine")),
                     ),
                 ]),
-            ),
-            ("showTips", J::Bool(false)),
-            ("showFeedbackSurvey", J::Bool(false)),
-            ("notifications", J::Bool(false)),
-        ]);
+            );
+        }
+        settings.set("showTips", J::Bool(false));
+        settings.set("showFeedbackSurvey", J::Bool(false));
+        settings.set("notifications", J::Bool(false));
         atomic_write(&join(&[&cli, "settings.json"]), &settings.to_json_pretty())?;
         let onboarding = J::obj([
             ("consumerOnboardingComplete", J::Bool(true)),

@@ -49,6 +49,23 @@ fn recipe_dto(selection: &Selection) -> J {
         dto.set("presentationFulfillment", J::str("attachable"));
         return dto;
     }
+    if selection.antigravity_acp() {
+        let driver = super::antigravity::ACP_DRIVER;
+        return J::obj([
+            ("recipeId", J::str(driver)),
+            ("driver", J::str(driver)),
+            ("protocol", J::str("harness-broker/0.2")),
+            (
+                "hosting",
+                J::obj([
+                    ("executionTransport", J::str("jsonrpc-stdio")),
+                    ("terminalRequired", J::Bool(false)),
+                    ("processExecution", J::str("broker-process")),
+                ]),
+            ),
+            ("presentationFulfillment", J::str("birth-variant")),
+        ]);
+    }
     let (recipe_id, driver) = match selection.harness {
         Harness::Antigravity => (super::antigravity::FRONTEND, super::antigravity::DRIVER),
         _ => ("claude-code", claude_driver(hrcpty)),
@@ -66,7 +83,16 @@ fn recipe_dto(selection: &Selection) -> J {
                 ("processExecution", J::str(process_execution)),
             ]),
         ),
-        ("presentationFulfillment", J::str("intrinsic")),
+        (
+            "presentationFulfillment",
+            J::str(
+                if s(selection.selection.get("harness")) == Some("antigravity") {
+                    "birth-variant"
+                } else {
+                    "intrinsic"
+                },
+            ),
+        ),
     ])
 }
 
@@ -386,8 +412,10 @@ fn diagnostics(warnings: &[String], policy: &J, driver: &str, profile_id: &str) 
             ])
         })
         .collect();
-    if matches!(driver, "codex-app-server" | "antigravity-cli-hrcpty")
-        && let Some(J::Arr(tools)) = policy.get("disallowedTools")
+    if matches!(
+        driver,
+        "codex-app-server" | "antigravity-cli-hrcpty" | "antigravity-acp"
+    ) && let Some(J::Arr(tools)) = policy.get("disallowedTools")
         && !tools.is_empty()
     {
         diagnostics.push(J::obj([

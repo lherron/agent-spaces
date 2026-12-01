@@ -19,6 +19,7 @@ describe('getHarnessCapabilities', () => {
       'codex',
       'codex-hrcpty',
       'antigravity-hrcpty',
+      'antigravity',
       'muse',
     ])
 

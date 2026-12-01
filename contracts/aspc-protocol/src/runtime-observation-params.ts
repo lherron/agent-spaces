@@ -266,6 +266,7 @@ function validateFrozenStartRequest(
       'codex-app-server',
       'claude-code-tmux',
       'claude-code-hrcpty',
+      'antigravity-acp',
       'antigravity-cli-hrcpty',
       'codex-cli-tmux',
       'pi-tui-tmux',

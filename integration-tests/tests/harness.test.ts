@@ -102,6 +102,7 @@ describe('asp harnesses', () => {
       'codex',
       'codex-hrcpty',
       'antigravity-hrcpty',
+      'antigravity',
       'muse',
     ])
     for (const harness of output.harnesses) {

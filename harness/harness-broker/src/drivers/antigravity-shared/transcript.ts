@@ -3,7 +3,6 @@ import type { NormalizeOutcome } from '../../capture/capture-gate'
 import type { DriverContext } from '../driver'
 import { asRecord, getNumber, getString } from '../hook-json'
 import { createJsonlByteOffsetTailer } from '../jsonl-byte-tailer'
-import { ANTIGRAVITY_DRIVER_KIND } from './launch'
 
 export type TranscriptRow = {
   step: number
@@ -30,7 +29,7 @@ export function stopContinuationText(content: string | undefined): string | unde
   )?.[1]
 }
 
-export function createAntigravityTranscript(ctx: DriverContext) {
+export function createAntigravityTranscript(ctx: DriverContext, driverKind: string) {
   const tailer = createJsonlByteOffsetTailer({
     onEpochChange() {
       const path = tailer.getActivePath()
@@ -85,7 +84,7 @@ export function createAntigravityTranscript(ctx: DriverContext) {
           ctx.capture.ingest(
             {
               provider: 'google',
-              driverKind: ANTIGRAVITY_DRIVER_KIND,
+              driverKind,
               sourceKind: 'provider-jsonl',
               sourceKey: path,
               sourceCursor: { ...cursor },

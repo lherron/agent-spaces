@@ -100,22 +100,27 @@ records the same mistake once, under "Unknown HOOK names" below.
 
 ## The matrix
 
-| Family | claude-code-tmux | claude-code-hrcpty | antigravity-cli-hrcpty | codex-cli-tmux | codex-app-server | muse-serve | muse-cli-tmux | codex-desktop | arris-resident | pi-tui-tmux | pi-sdk | claude-desktop |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `invocation-lifecycle` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
-| `harness-lifecycle` | hook | hook | hook | hook | broker | broker | broker | broker | broker | hook | broker | broker |
-| `continuation` | hook | hook | hook | hook | native | native | native | broker | native | hook | native | broker |
-| `input-admission` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
-| `submission-disposition` | **native** | **native** | broker | broker † | broker † | broker † | broker † | broker † | native | broker † | broker † | native |
-| `turn-bracket` | hook | hook | hook | hook | native | native | native | native | native | hook ‡ | **broker** ‡ | native |
-| `turn-supervision` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
-| `conversation` | **native** | **native** | native | **native** | native | native | native | native | native | hook | native | native |
-| `tool` | **native** | **native** | hook | hook | native | native | native | native | native | hook | native | native |
-| `usage` | native | native | native | native † | native | native | native | native | native | hook † | native | native |
-| `permission` | hook | hook | hook | hook | native | native | broker | broker | native | hook | native | broker |
-| `diagnostic` | hook | hook | broker | broker | native | native | native | broker | native | broker | broker | broker |
-| `terminal-surface` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
-| `provider-artifact` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
+| Family | claude-code-tmux | claude-code-hrcpty | antigravity-acp | antigravity-cli-hrcpty | codex-cli-tmux | codex-app-server | muse-serve | muse-cli-tmux | codex-desktop | arris-resident | pi-tui-tmux | pi-sdk | claude-desktop |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `invocation-lifecycle` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
+| `harness-lifecycle` | hook | hook | broker | hook | hook | broker | broker | broker | broker | broker | hook | broker | broker |
+| `continuation` | hook | hook | native | hook | hook | native | native | native | broker | native | hook | native | broker |
+| `input-admission` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
+| `submission-disposition` | **native** | **native** | native | broker | broker † | broker † | broker † | broker † | broker † | native | broker † | broker † | native |
+| `turn-bracket` | hook | hook | hook | hook | hook | native | native | native | native | native | hook ‡ | **broker** ‡ | native |
+| `turn-supervision` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
+| `conversation` | **native** | **native** | native | native | **native** | native | native | native | native | native | hook | native | native |
+| `tool` | **native** | **native** | native | hook | hook | native | native | native | native | native | hook | native | native |
+| `usage` | native | native | native | native | native † | native | native | native | native | native | hook † | native | native |
+| `permission` | hook | hook | broker | hook | hook | native | native | broker | broker | native | hook | native | broker |
+| `diagnostic` | hook | hook | native | broker | broker | native | native | native | broker | native | broker | broker | broker |
+| `terminal-surface` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
+| `provider-artifact` | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker | broker |
+
+Antigravity ACP opens a turn on a matching PreInvocation hook, with a correlated
+ACP frame as a fallback. The prompt response closes the turn. ACP carries
+assistant text, tools, usage and continuation. A transcript row confirms a
+steer handed out by PreInvocation or Stop.
 
 † **Declared but not emitted today.** The value names the source that *would*
 own the family, so a later cutover has a stated starting point. The parity

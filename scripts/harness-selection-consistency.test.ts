@@ -21,6 +21,7 @@ const EXPECTED_IDS = [
   'codex',
   'codex-hrcpty',
   'antigravity-hrcpty',
+  'antigravity',
   'muse',
 ] as const
 
@@ -57,7 +58,7 @@ function wireRequest(harness: (typeof EXPECTED_IDS)[number]) {
 }
 
 describe('repository harness-selection projections', () => {
-  test('protocol, config, profile, target, and catalog expose the same seven IDs', () => {
+  test('protocol, config, profile, target, and catalog expose the same eight IDs', () => {
     expect([...catalogHarnessIds()]).toEqual(EXPECTED_IDS)
     expect([...CONFIG_HARNESS_IDS]).toEqual(EXPECTED_IDS)
     expect(catalogCapabilities().map(({ id }) => id)).toEqual(EXPECTED_IDS)
@@ -97,6 +98,7 @@ describe('repository harness-selection projections', () => {
       true,
       true,
       true,
+      false,
       true,
     ])
   })

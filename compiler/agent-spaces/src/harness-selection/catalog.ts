@@ -314,6 +314,34 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
     },
     processImplementation: { frontend: 'antigravity-cli', provider: 'google' },
   },
+  antigravity: {
+    id: 'antigravity',
+    defaultModelProvider: 'google',
+    supportedModelProviders: [
+      {
+        id: 'google',
+        defaultModel: ANTIGRAVITY_MODEL_IDS[0],
+        supportedModels: ANTIGRAVITY_MODEL_IDS,
+      },
+    ],
+    presentationDefault: false,
+    executionVariants: {
+      withoutPresentation: {
+        recipeId: 'antigravity-acp',
+        builder: 'antigravity-acp',
+        driver: 'antigravity-acp',
+        protocol: broker,
+        hosting: {
+          executionTransport: 'jsonrpc-stdio',
+          terminalRequired: false,
+          processExecution: 'broker-process',
+        },
+        presentationFulfillment: 'birth-variant',
+      },
+      withPresentation: { ...antigravityRecipe, presentationFulfillment: 'birth-variant' },
+    },
+    processImplementation: { frontend: 'antigravity-cli', provider: 'google' },
+  },
   muse: {
     id: 'muse',
     defaultModelProvider: 'meta',

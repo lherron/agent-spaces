@@ -263,7 +263,7 @@ pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Re
         src.project_root.as_deref(),
         &registry,
         if harness == Harness::Antigravity {
-            super::antigravity::HARNESS_ID
+            s(selection.selection.get("harness")).unwrap_or(super::antigravity::HARNESS_ID)
         } else {
             super::bundle_publish::DEFAULT_HARNESS
         },
@@ -318,8 +318,15 @@ pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Re
             path: launch_path,
             seat_key: super::antigravity::runtime_home::seat_key(&src.placement)
                 .unwrap_or_else(|| bundle_identity.clone()),
-            hooks: super::antigravity::hooks::bridge(),
-            hook_bin_dir: release_binding::antigravity_hook_bin_dir(release)?,
+            hooks: super::antigravity::hooks::bridge(selection.antigravity_acp()),
+            hook_bin_dir: release_binding::antigravity_hook_bin_dir(
+                release,
+                if selection.antigravity_acp() {
+                    super::antigravity::ACP_DRIVER
+                } else {
+                    super::antigravity::DRIVER
+                },
+            )?,
         },
         LaunchDefaults::Claude(defaults) => Launch::Claude {
             defaults,

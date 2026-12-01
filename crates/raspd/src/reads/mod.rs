@@ -332,10 +332,11 @@ fn valid_capability(params: Option<&J>) -> bool {
     })
 }
 
-const BROKER_DRIVERS: [&str; 9] = [
+const BROKER_DRIVERS: [&str; 10] = [
     "codex-app-server",
     "claude-code-tmux",
     "claude-code-hrcpty",
+    "antigravity-acp",
     "antigravity-cli-hrcpty",
     "codex-cli-tmux",
     "pi-tui-tmux",

@@ -7,30 +7,24 @@ import type {
   TurnId,
 } from 'spaces-harness-broker-protocol'
 import type { CapturedRecord } from '../../capture/capture-gate'
-import { createClaudeTranscriptWakeup } from '../claude-code-tmux/transcript-wakeup'
-import type { DriverContext } from '../driver'
-import { withDeliveryEvidence, withSteerRequiresOwnTurn } from '../driver'
-import { asRecord, getNumber, getString } from '../hook-json'
-import { queryMailHintDecision, queryMailStopDecision } from '../mail-stop-gate'
-import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
-import { ANTIGRAVITY_DRIVER_KIND, ANTIGRAVITY_HOOK_GENERATION } from './launch'
+import {
+  createAntigravityInteraction,
+  matchesAntigravityHook,
+} from '../antigravity-shared/interaction'
 import {
   type TranscriptRow,
   createAntigravityTranscript,
   framedUserRequest,
-  stopContinuationText,
-} from './transcript'
+} from '../antigravity-shared/transcript'
+import { createClaudeTranscriptWakeup } from '../claude-code-tmux/transcript-wakeup'
+import type { DriverContext } from '../driver'
+import { asRecord, getNumber, getString } from '../hook-json'
+import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
+import { ANTIGRAVITY_DRIVER_KIND } from './launch'
 
 type EmitExtra = NonNullable<Parameters<DriverContext['emit']>[2]>
 type Reply = Record<string, unknown>
 type Delivery = { text: string; inputId: InputId | undefined; turnId: TurnId }
-type Steer = {
-  text: string
-  inputId: InputId | undefined
-  handout?: { route: 'PreInvocation' | 'Stop'; turnId: TurnId; firstStep: number }
-  resolve: () => void
-  reject: (error: Error) => void
-}
 type Tool = {
   id: ToolCallId
   name: string
@@ -47,10 +41,6 @@ type Turn = {
   mailContinuation?: { text: string; firstStep: number } | undefined
   terminal?: 'completed' | 'interrupted'
 }
-
-// A Stop decision may still carry mail after the CLI bridge has returned its
-// fallback. Keep the gate request alive long enough to recover that reason.
-const MAIL_STOP_QUERY_TIMEOUT_MS = 2_500
 
 // Same bound as Codex reasoning summaries: forensics evidence, not a stream.
 const MAX_REASONING_SUMMARY_CHARS = 4_096
@@ -74,7 +64,7 @@ export function createAntigravityHookEvents(options: {
   onMissedMail: (text: string) => void
 }) {
   const { ctx, env } = options
-  const transcript = createAntigravityTranscript(ctx)
+  const transcript = createAntigravityTranscript(ctx, ANTIGRAVITY_DRIVER_KIND)
   // No hook fires between agy's final answer and its Stop hook, which can come
   // seconds later. Watching the transcript emits rows as agy writes them, so a
   // prompt queued in that gap cannot overtake the answer. Hooks still drain.
@@ -97,24 +87,21 @@ export function createAntigravityHookEvents(options: {
   let closed = false
   let active: Turn | undefined
   let pendingDelivery: Delivery | undefined
-  let steer: Steer | undefined
   let transcriptPath: string | undefined
   let firstStep = 0
   let conversationId: string | undefined
   let contextSize: number | undefined
   let statusTime = 0
   let idle = false
-  const missedMail: string[] = []
-
-  function flushMissedMail(): void {
-    if (!idle || active !== undefined) return
-    for (const text of missedMail.splice(0)) options.onMissedMail(text)
-  }
-
-  function retainMissedMail(text: string): void {
-    missedMail.push(text)
-    flushMissedMail()
-  }
+  const interaction = createAntigravityInteraction({
+    ctx,
+    env,
+    transcript,
+    isClosed: () => closed,
+    active: () => active,
+    isIdle: () => idle,
+    onMissedMail: options.onMissedMail,
+  })
 
   function nextTurnId(): TurnId {
     return `turn_${ctx.invocationId}_${++turnNumber}` as TurnId
@@ -138,40 +125,7 @@ export function createAntigravityHookEvents(options: {
         ctx.emit('user.message', { content: text, turnId: turn.id, inputId: turn.inputId }, extra)
       }
 
-      const stopReason =
-        row.type === 'SYSTEM_MESSAGE' && row.source === 'SYSTEM'
-          ? stopContinuationText(row.content)
-          : undefined
-      const mail = turn.mailContinuation
-      if (mail !== undefined && row.step >= mail.firstStep && stopReason === mail.text) {
-        turn.mailContinuation = undefined
-      }
-      const pending = steer
-      const handout = pending?.handout
-      const injectedText =
-        handout?.route === 'PreInvocation' &&
-        row.type === 'USER_INPUT' &&
-        row.source === 'SYSTEM_SDK'
-          ? text
-          : handout?.route === 'Stop'
-            ? stopReason
-            : undefined
-      if (
-        pending !== undefined &&
-        handout?.turnId === turn.id &&
-        row.step >= handout.firstStep &&
-        injectedText === pending.text
-      ) {
-        steer = undefined
-        if (pending.inputId !== undefined) {
-          ctx.emit(
-            'submission.absorbed',
-            { submissionId: pending.inputId, turnId: turn.id },
-            { ...extra, inputId: pending.inputId }
-          )
-        }
-        pending.resolve()
-      }
+      interaction.observeRow(turn, row, extra)
 
       if (row.type === 'PLANNER_RESPONSE') {
         // agy writes no prose beside tool calls; its per-step `thinking` is the
@@ -262,8 +216,7 @@ export function createAntigravityHookEvents(options: {
     turn.terminal = terminal
     active = undefined
     tools.clear()
-    const pending = steer
-    steer = undefined
+    const settleSteer = interaction.takeSteer()
     if (terminal === 'completed') {
       ctx.emit(
         'turn.completed',
@@ -275,9 +228,7 @@ export function createAntigravityHookEvents(options: {
         },
         extra
       )
-      if (turn.mailContinuation !== undefined && turn.latestHook.event === 'Stop') {
-        retainMissedMail(turn.mailContinuation.text)
-      }
+      interaction.terminalMail(turn)
     } else {
       ctx.emit(
         'turn.interrupted',
@@ -285,14 +236,7 @@ export function createAntigravityHookEvents(options: {
         extra
       )
     }
-    pending?.reject(
-      withSteerRequiresOwnTurn(
-        withDeliveryEvidence(
-          new Error('Antigravity turn ended before the steer appeared in its transcript'),
-          pending.handout === undefined ? 'not_written' : 'possibly_written'
-        )
-      )
-    )
+    settleSteer()
   }
 
   function observeStatus(envelope: AntigravityHookEnvelope, provenance?: EventProvenance): void {
@@ -312,7 +256,7 @@ export function createAntigravityHookEvents(options: {
       options.onReady(provenance)
     }
     if (turn === undefined) {
-      flushMissedMail()
+      interaction.flushMissedMail()
       return
     }
     const extra = extraFor('StatusLine', turn, provenance)
@@ -445,16 +389,9 @@ export function createAntigravityHookEvents(options: {
   function accept(
     envelope: AntigravityHookEnvelope
   ): Promise<Reply | undefined> | Reply | undefined {
-    if (
-      closed ||
-      envelope.invocationId !== ctx.invocationId ||
-      envelope.runtimeId !== env['HARNESS_BROKER_RUNTIME_ID'] ||
-      envelope.generation !== ANTIGRAVITY_HOOK_GENERATION ||
-      envelope.callbackSocket !== options.callbackSocket ||
-      !Number.isFinite(envelope.startedAt) ||
-      !HOOKS.has(envelope.event)
-    )
+    if (closed || !matchesAntigravityHook(envelope, ctx, env, options.callbackSocket, HOOKS)) {
       return
+    }
 
     let turn: Turn | undefined
     let provenance: EventProvenance | undefined
@@ -480,62 +417,14 @@ export function createAntigravityHookEvents(options: {
     if (closed) return {}
     const { event, payload, startedAt } = envelope
     if (event === 'Stop') {
-      return decideStop(payload, turn, startedAt, provenance)
+      return interaction.decideStop(payload, turn, startedAt, () => {
+        if (turn !== undefined) endTurn(turn, 'completed', extraFor('Stop', turn, provenance))
+      })
     }
     if (event === 'PreInvocation' && turn !== undefined) {
-      if (steer !== undefined && steer.handout === undefined) {
-        steer.handout = {
-          route: 'PreInvocation',
-          turnId: turn.id,
-          firstStep: Math.max(transcript.nextStep, getNumber(payload, 'initialNumSteps') ?? 0),
-        }
-        return { injectSteps: [{ userMessage: steer.text }] }
-      }
-      if (payload['invocationNum'] === 0) {
-        return queryMailHintDecision({ hook_event_name: event }, env, 'PreInvocation').then(
-          (hint) => (hint === undefined ? {} : { injectSteps: [{ ephemeralMessage: hint.hint }] })
-        )
-      }
+      return interaction.preInvocation(payload, turn)
     }
     return event === 'PreToolUse' ? { decision: 'allow' } : {}
-  }
-
-  async function decideStop(
-    payload: Record<string, unknown>,
-    turn: Turn | undefined,
-    startedAt: number,
-    provenance?: EventProvenance
-  ): Promise<Reply> {
-    const mail = await queryMailStopDecision(
-      { ...payload, hook_event_name: 'Stop' },
-      env,
-      MAIL_STOP_QUERY_TIMEOUT_MS
-    )
-    if (closed || turn === undefined) return { decision: 'stop' }
-    if (active !== turn) {
-      if (
-        turn.terminal === 'completed' &&
-        turn.latestHook.event === 'Stop' &&
-        turn.latestHook.startedAt === startedAt &&
-        mail !== undefined
-      ) {
-        retainMissedMail(mail.reason)
-      }
-      return { decision: 'stop' }
-    }
-    if (turn.latestHook.event !== 'Stop' || turn.latestHook.startedAt !== startedAt) {
-      return { decision: 'stop' }
-    }
-    if (steer !== undefined && steer.handout === undefined) {
-      steer.handout = { route: 'Stop', turnId: turn.id, firstStep: transcript.nextStep }
-      return { decision: 'continue', reason: steer.text }
-    }
-    if (mail !== undefined) {
-      turn.mailContinuation = { text: mail.reason, firstStep: transcript.nextStep }
-      return { decision: 'continue', reason: mail.reason }
-    }
-    endTurn(turn, 'completed', extraFor('Stop', turn, provenance))
-    return { decision: 'stop' }
   }
 
   return {
@@ -551,22 +440,11 @@ export function createAntigravityHookEvents(options: {
     clearDelivery(turnId: TurnId): void {
       if (pendingDelivery?.turnId === turnId) pendingDelivery = undefined
     },
-    holdSteer(text: string, inputId: InputId | undefined): Promise<void> {
-      return new Promise((resolve, reject) => {
-        steer = { text, inputId, resolve, reject }
-      })
-    },
+    holdSteer: interaction.holdSteer,
     close(): void {
       closed = true
       wakeup.close()
-      missedMail.length = 0
-      steer?.reject(
-        withDeliveryEvidence(
-          new Error('Antigravity invocation closed with a pending steer'),
-          steer.handout === undefined ? 'not_written' : 'possibly_written'
-        )
-      )
-      steer = undefined
+      interaction.close()
     },
   }
 }

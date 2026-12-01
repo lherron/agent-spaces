@@ -7,6 +7,12 @@ import { compileClaudeTmuxPlan, compileMuseTmuxPlan } from '../compile-tmux-brok
 import { catalogRecipes } from './catalog-projections.js'
 import type { BuilderId, ExecutionRecipe } from './types.js'
 
+const compileAntigravityThroughRaspd: ResolvedRecipeBuilder = async () => ({
+  schemaVersion: 'agent-runtime-compile-response/v2',
+  ok: false,
+  diagnostics: [compileError('unsupported_harness', 'Antigravity compilation requires raspd.')],
+})
+
 /**
  * Callable materializer registry. Selection has already happened before this
  * table is indexed; entries never reinterpret harness or presentation intent.
@@ -14,11 +20,8 @@ import type { BuilderId, ExecutionRecipe } from './types.js'
 export const BUILDER_REGISTRY: Readonly<Record<BuilderId, ResolvedRecipeBuilder>> = {
   'agent-harness': (...args) => compileNativeAgentHarnessPlan(...args),
   'agent-harness-tmux': (...args) => compileNativeAgentHarnessPlan(...args),
-  'antigravity-cli-hrcpty': async () => ({
-    schemaVersion: 'agent-runtime-compile-response/v2',
-    ok: false,
-    diagnostics: [compileError('unsupported_harness', 'Antigravity compilation requires raspd.')],
-  }),
+  'antigravity-acp': compileAntigravityThroughRaspd,
+  'antigravity-cli-hrcpty': compileAntigravityThroughRaspd,
   'claude-code-hrcpty': (...args) => compileClaudeHrcptyPlan(...args),
   'claude-code-tmux': (...args) => compileClaudeTmuxPlan(...args),
   'codex-app-server': (...args) => compileBrokerPlan(...args),

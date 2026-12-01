@@ -170,6 +170,24 @@ const EXPECTED_ROWS: readonly ExpectedRow[] = [
       presentationSurface: '{"terminalHost":"hrcpty","transport":"websocket-unix"}',
     },
   },
+  ...[undefined, false, true].map(
+    (presentation): ExpectedRow => ({
+      name: `antigravity / presentation=${presentation}`,
+      requested: { harness: 'antigravity', presentation },
+      expected: {
+        harness: 'antigravity',
+        modelProvider: 'google',
+        model: 'gemini-4-neon',
+        presentation: presentation ?? false,
+        driver: presentation ? 'antigravity-cli-hrcpty' : 'antigravity-acp',
+        executionTransport: presentation ? 'pty' : 'jsonrpc-stdio',
+        terminalRequired: presentation ?? false,
+        terminalHost: presentation ? 'hrcpty' : undefined,
+        processExecution: presentation ? 'supervisor-process' : 'broker-process',
+        presentationFulfillment: 'birth-variant',
+      },
+    })
+  ),
   ...[false, true].map(
     (presentation): ExpectedRow => ({
       name: `antigravity-hrcpty / presentation=${presentation}`,

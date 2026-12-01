@@ -199,3 +199,52 @@ pub(super) fn claude_driver(hrcpty: bool) -> &'static str {
 pub(super) fn terminal_host(hrcpty: bool) -> &'static str {
     if hrcpty { "hrcpty" } else { "tmux" }
 }
+
+pub(super) fn set_initial_input(
+    plan: &Plan,
+    start_request: &mut J,
+    items: Vec<J>,
+    response_format: Option<&J>,
+) -> Result<(), Fwd> {
+    if !items.is_empty() {
+        let content = J::Arr(items);
+        let identity = plan
+            .req
+            .get("identity")
+            .ok_or_else(|| super::fwd(crate::reason!("invalid_params")))?;
+        let input_id = match identity.get("initialInputId") {
+            Some(id) => id.clone(),
+            None => {
+                // deriveInitialInputId: {idSalt, generation, content}.
+                let mut material = J::Obj(vec![]);
+                if let Some(salt) = plan
+                    .params
+                    .get("compileContext")
+                    .and_then(|c| c.get("idSalt"))
+                {
+                    material.set("idSalt", salt.clone());
+                }
+                if let Some(g) = identity.get("generation") {
+                    material.set("generation", g.clone());
+                }
+                material.set("content", content.clone());
+                J::str(format!(
+                    "input_{}",
+                    &super::util::hash(&material, true)[..32]
+                ))
+            }
+        };
+        let mut input = J::obj([
+            ("inputId", input_id),
+            ("kind", J::str("user")),
+            ("content", content),
+        ]);
+        // T-03779: a per-turn response format rides on the initial turn only
+        // when there is one; a format alone never synthesizes an input.
+        if let Some(format) = response_format {
+            input.set("responseFormat", format.clone());
+        }
+        start_request.set("initialInput", input);
+    }
+    Ok(())
+}

@@ -123,7 +123,12 @@ fn inspected_harness(declaration: &J) -> Result<String, Fwd> {
     };
     if !matches!(
         harness.as_str(),
-        "claude" | "claude-hrcpty" | "codex" | "codex-hrcpty" | "antigravity-hrcpty"
+        "claude"
+            | "claude-hrcpty"
+            | "codex"
+            | "codex-hrcpty"
+            | "antigravity"
+            | "antigravity-hrcpty"
     ) {
         return Err(fwd_at(crate::reason!("inspect_harness"), harness));
     }

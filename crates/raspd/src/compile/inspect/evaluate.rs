@@ -28,7 +28,7 @@ pub(super) fn evaluate(
     let provider = match harness {
         "claude" | "claude-hrcpty" => "anthropic",
         "codex" | "codex-hrcpty" => "openai-codex",
-        "antigravity-hrcpty" => "google",
+        "antigravity" | "antigravity-hrcpty" => "google",
         _ => return Err(fwd_at(crate::reason!("inspect_harness"), harness.into())),
     };
     let paths = evaluation_context.get("paths").ok_or_else(invalid_params)?;
@@ -247,7 +247,7 @@ fn compile_request(
                     ]),
                 ),
             ]);
-            if harness == "antigravity-hrcpty" {
+            if matches!(harness, "antigravity" | "antigravity-hrcpty") {
                 policy.remove("permissionPolicy");
             }
             policy

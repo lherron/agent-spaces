@@ -28,6 +28,7 @@ describe('composable broker CLI', () => {
       'arris-resident',
       'claude-code-tmux',
       'claude-code-hrcpty',
+      'antigravity-acp',
       'antigravity-cli-hrcpty',
       'noop-driver',
     ])

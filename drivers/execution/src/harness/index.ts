@@ -64,3 +64,4 @@ harnessRegistry.register(new CodexHrcptyAdapter())
 // `muse exec` is a one-shot CLI driven through buildRunArgs).
 harnessRegistry.register(museAdapter)
 harnessRegistry.register(antigravityAdapter)
+harnessRegistry.register({ ...antigravityAdapter, id: 'antigravity' })

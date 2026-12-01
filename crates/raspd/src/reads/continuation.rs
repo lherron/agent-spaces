@@ -99,7 +99,7 @@ fn driver_format(driver: Option<&J>) -> Option<&'static str> {
             "pi-sdk" | "pi-tui-tmux" => Some("pi"),
             "codex-app-server" | "codex-cli-tmux" => Some("codex"),
             "claude-code-tmux" | "claude-code-hrcpty" => Some("claude"),
-            "antigravity-cli-hrcpty" => Some("antigravity"),
+            "antigravity-acp" | "antigravity-cli-hrcpty" => Some("antigravity"),
             _ => None,
         },
         _ => None,

@@ -57,6 +57,7 @@ type _HarnessIdIsClosed = Expect<
     | 'codex'
     | 'codex-hrcpty'
     | 'antigravity-hrcpty'
+    | 'antigravity'
     | 'muse'
   >
 >

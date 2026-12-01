@@ -128,6 +128,18 @@ export const CODEX_APP_SERVER_AUTHORITY: EvidenceAuthorityMatrix = {
   diagnostic: 'native',
 }
 
+/** PreInvocation opens the bracket. The ACP stream closes it and carries content. */
+export const ANTIGRAVITY_ACP_AUTHORITY: EvidenceAuthorityMatrix = {
+  ...BROKER_OWNED_BASE,
+  continuation: 'native',
+  'turn-bracket': 'hook',
+  'submission-disposition': 'native',
+  conversation: 'native',
+  tool: 'native',
+  usage: 'native',
+  diagnostic: 'native',
+}
+
 /**
  * Muse serve (T-08589, campaign P-00522). Same shape as codex-app-server: the
  * native MSP JSON-RPC stream owns everything the model does; the broker owns

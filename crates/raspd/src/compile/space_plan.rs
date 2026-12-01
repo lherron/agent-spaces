@@ -51,10 +51,14 @@ pub fn plan_space(
     manifest.set("schema", J::Num(1.0));
     manifest.set("id", J::str(&input.id));
     manifest.set("plugin", plugin);
+    let antigravity = matches!(harness_id, "antigravity" | super::antigravity::HARNESS_ID);
     if let Some(supports) = manifest.get("harness").and_then(|h| h.get("supports"))
-        && !supports
-            .as_arr()
-            .is_some_and(|s| s.iter().any(|h| h.as_str() == Some(harness_id)))
+        && !supports.as_arr().is_some_and(|s| {
+            s.iter().any(|h| {
+                h.as_str() == Some(harness_id)
+                    || (antigravity && h.as_str() == Some(super::antigravity::HARNESS_ID))
+            })
+        })
     {
         return Ok(None);
     }
@@ -72,7 +76,7 @@ pub fn plan_space(
     } else {
         None
     };
-    let antigravity_mcp = if harness_id == super::antigravity::HARNESS_ID {
+    let antigravity_mcp = if antigravity {
         super::antigravity::plugins::project_mcp(&input.content_dir)?
     } else {
         None

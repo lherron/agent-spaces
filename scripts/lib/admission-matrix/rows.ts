@@ -43,6 +43,7 @@ import type {
 } from 'spaces-runtime-contracts'
 import { DEFAULT_CODEX_BROKER_INPUT_POLICY } from 'spaces-runtime-contracts'
 
+import { createAntigravityAcpDriver } from '../../../harness/harness-broker/src/drivers/antigravity-acp/driver'
 import { createAntigravityHrcptyDriver } from '../../../harness/harness-broker/src/drivers/antigravity-cli-hrcpty/driver'
 import { createDefaultClaudeCodeHrcptyDriver } from '../../../harness/harness-broker/src/drivers/claude-code-hrcpty/driver'
 import { createDefaultClaudeCodeTmuxDriver } from '../../../harness/harness-broker/src/drivers/claude-code-tmux/driver'
@@ -95,6 +96,7 @@ export type RowRecipe = {
  */
 export function buildMatrixDrivers(hookIpcDir: string): Driver[] {
   return [
+    createAntigravityAcpDriver(hookIpcDir),
     createAntigravityHrcptyDriver(hookIpcDir),
     createDefaultClaudeCodeHrcptyDriver(hookIpcDir),
     createDefaultClaudeCodeTmuxDriver(hookIpcDir),
@@ -229,9 +231,13 @@ function createFixture(kind: string, agentName: string, repoRoot: string): Fixtu
   mkdirSync(skillDir, { recursive: true })
   mkdirSync(projectRoot, { recursive: true })
   mkdirSync(aspHome, { recursive: true })
+  const provisioning =
+    kind === 'antigravity-acp'
+      ? '\n[provisioning]\nharness = "antigravity"\nmodel = "gemini-4-neon"\nyolo = true\n'
+      : ''
   writeFileSync(
     join(agentRoot, 'agent-profile.toml'),
-    'version = 4\n\n[spaces]\nbase = []\n',
+    `version = 4\n\n[spaces]\nbase = []\n${provisioning}`,
     'utf8'
   )
   writeFileSync(
@@ -255,6 +261,13 @@ function createFixture(kind: string, agentName: string, repoRoot: string): Fixtu
 // ---------------------------------------------------------------------------
 
 const REQUESTED: Record<string, RuntimeCompileRequest['requested']> = {
+  'antigravity-acp': {
+    harness: 'antigravity',
+    modelProvider: 'google',
+    model: 'gemini-4-neon',
+    reasoningEffort: 'low',
+    presentation: false,
+  },
   'antigravity-cli-hrcpty': {
     harness: 'antigravity-hrcpty',
     modelProvider: 'google',
@@ -407,7 +420,7 @@ async function compileProfile(
   fixture: Fixture,
   request: RuntimeCompileRequest
 ): Promise<CompiledExecution> {
-  if (kind === 'antigravity-cli-hrcpty') {
+  if (kind === 'antigravity-cli-hrcpty' || kind === 'antigravity-acp') {
     const socketPath =
       process.env['HRC_ASPD_SOCKET'] ?? join(homedir(), 'praesidium/var/aspd/run/aspd.sock')
     const client = await AspcUnixClient.connect({
@@ -661,25 +674,38 @@ function compiledRecipe(input: {
   }
 }
 
+function antigravityProbe(): DependencyProbe {
+  const agy = onPath('agy')
+  if (agy === undefined) return { available: false, reason: 'agy binary not found on PATH' }
+  const auth = Bun.spawnSync(
+    ['/usr/bin/security', 'find-generic-password', '-s', 'gemini', '-a', 'antigravity'],
+    { stdout: 'ignore', stderr: 'ignore' }
+  )
+  if (auth.exitCode !== 0)
+    return { available: false, reason: 'Antigravity sign-in keychain item not found' }
+  return { available: true, reason: `real agy at ${agy}` }
+}
+
 export const ROW_RECIPES: Record<string, RowRecipe> = {
+  'antigravity-acp': compiledRecipe({
+    kind: 'antigravity-acp',
+    agentName: 'admission-antigravity-acp',
+    terminal: 'none',
+    driver: (hookIpcDir) => createAntigravityAcpDriver(hookIpcDir),
+    probe: antigravityProbe,
+  }),
   'antigravity-cli-hrcpty': compiledRecipe({
     kind: 'antigravity-cli-hrcpty',
     agentName: 'admission-antigravity',
     terminal: 'hrcpty',
     driver: (hookIpcDir) => createAntigravityHrcptyDriver(hookIpcDir),
     probe: () => {
-      const agy = onPath('agy')
-      if (agy === undefined) return { available: false, reason: 'agy binary not found on PATH' }
-      const auth = Bun.spawnSync(
-        ['/usr/bin/security', 'find-generic-password', '-s', 'gemini', '-a', 'antigravity'],
-        { stdout: 'ignore', stderr: 'ignore' }
-      )
-      if (auth.exitCode !== 0)
-        return { available: false, reason: 'Antigravity sign-in keychain item not found' }
+      const agy = antigravityProbe()
+      if (!agy.available) return agy
       return (
         hrcptyProbe() ?? {
           available: true,
-          reason: `real agy at ${agy}, hrc-pty at ${resolveHrcptyBinary()}`,
+          reason: `${agy.reason}, hrc-pty at ${resolveHrcptyBinary()}`,
         }
       )
     },

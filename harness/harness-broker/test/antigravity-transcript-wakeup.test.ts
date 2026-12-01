@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAntigravityHookEvents } from '../src/drivers/antigravity-cli-hrcpty/hook-events'
-import { ANTIGRAVITY_HOOK_GENERATION } from '../src/drivers/antigravity-cli-hrcpty/launch'
+import { ANTIGRAVITY_HOOK_GENERATION } from '../src/drivers/antigravity-shared/hook-env'
 import type { DriverContext } from '../src/drivers/driver'
 
 // Live max3, neon@memelord:primary: the model's answer was in agy's transcript
@@ -51,6 +51,8 @@ describe('antigravity transcript wakeup', () => {
         payload: { invocationNum: 0, lastUserInput: 'Hi', initialNumSteps: 1, transcriptPath },
       } as never)
       expect(emitted.some((e) => e.type === 'turn.started')).toBe(true)
+      // Give the native watch time to arm, as it has across real hook processes.
+      await Bun.sleep(100)
 
       appendFileSync(
         transcriptPath,
@@ -116,6 +118,7 @@ describe('antigravity transcript wakeup', () => {
         `${JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: '2026-11-20T01:31:51Z', content: '<USER_REQUEST>\nHi\n</USER_REQUEST>\n' })}\n`
       )
       await hook('PostInvocation', {})
+      await Bun.sleep(100)
       appendFileSync(
         transcriptPath,
         `${JSON.stringify({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-11-20T01:31:58Z', content: 'Hey Lance!' })}\n`

@@ -12,6 +12,7 @@ export type BuilderId =
   | 'agent-harness-tmux'
   | 'claude-code-tmux'
   | 'claude-code-hrcpty'
+  | 'antigravity-acp'
   | 'antigravity-cli-hrcpty'
   | 'codex-app-server'
   | 'muse-serve'

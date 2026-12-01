@@ -3,11 +3,10 @@
 //! initial input, then the shared plan tail.
 use super::broker_spec::{
     EnvPairs, broker_correlation, broker_permission_policy, continuation_key, default_limits,
-    locked_env, process_limits, process_spec, spec_header,
+    locked_env, process_limits, process_spec, set_initial_input, spec_header,
 };
 use super::finalize::finalize;
 use super::plan::{Launch, Plan};
-use super::util::hash;
 use super::{Fwd, codex, fwd, s};
 use crate::json::J;
 use crate::release::Release;
@@ -180,42 +179,12 @@ pub(super) fn emit_codex(
 
     // buildInitialInput: the priming/caller prompt only, never the system prompt.
     let items = initial_content(material, prompt.as_deref());
-    if !items.is_empty() {
-        let content = J::Arr(items);
-        let identity = req
-            .get("identity")
-            .ok_or_else(|| super::fwd(crate::reason!("invalid_params")))?;
-        let input_id = match identity.get("initialInputId") {
-            Some(id) => id.clone(),
-            None => {
-                // deriveInitialInputId: {idSalt, generation, content}.
-                let mut material = J::Obj(vec![]);
-                if let Some(salt) = plan
-                    .params
-                    .get("compileContext")
-                    .and_then(|c| c.get("idSalt"))
-                {
-                    material.set("idSalt", salt.clone());
-                }
-                if let Some(g) = identity.get("generation") {
-                    material.set("generation", g.clone());
-                }
-                material.set("content", content.clone());
-                J::str(format!("input_{}", &hash(&material, true)[..32]))
-            }
-        };
-        let mut input = J::obj([
-            ("inputId", input_id),
-            ("kind", J::str("user")),
-            ("content", content),
-        ]);
-        // T-03779: a per-turn response format rides on the initial turn only
-        // when there is one; a format alone never synthesizes an input.
-        if let Some(format) = material.get("responseFormat") {
-            input.set("responseFormat", format.clone());
-        }
-        start_request.set("initialInput", input);
-    }
+    set_initial_input(
+        plan,
+        &mut start_request,
+        items,
+        material.get("responseFormat"),
+    )?;
 
     finalize(
         plan,

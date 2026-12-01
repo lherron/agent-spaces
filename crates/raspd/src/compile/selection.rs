@@ -35,6 +35,10 @@ pub struct Selection {
 }
 
 impl Selection {
+    pub fn antigravity_acp(&self) -> bool {
+        self.harness == Harness::Antigravity && !self.interactive()
+    }
+
     /// compile-broker-plan.ts `codexTui`: presented, or codex-hrcpty, whose
     /// two variants both compile the attachable codex-tui shape.
     pub fn interactive(&self) -> bool {
@@ -163,7 +167,7 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
     );
     let (kind, default_provider, default_model, models): (Harness, &str, &str, &[&str]) =
         match harness_id {
-            "antigravity-hrcpty" => (
+            "antigravity" | "antigravity-hrcpty" => (
                 Harness::Antigravity,
                 "google",
                 ANTIGRAVITY_MODELS[0],
@@ -222,6 +226,9 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
     };
     let source =
         |s: &Option<(J, &str)>| J::str(s.as_ref().map_or("catalog-default", |(_, src)| *src));
+    let presented = presentation
+        .as_ref()
+        .map_or(harness_id != "antigravity", |(v, _)| *v == J::Bool(true));
     let mut selection = J::obj([
         ("harness", J::str(harness_id)),
         ("modelProvider", J::str(provider_id)),
@@ -230,12 +237,7 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
     if let Some(e) = &effort_id {
         selection.set("reasoningEffort", J::str(e));
     }
-    selection.set(
-        "presentation",
-        presentation
-            .as_ref()
-            .map_or(J::Bool(true), |(v, _)| v.clone()),
-    );
+    selection.set("presentation", J::Bool(presented));
     let mut provenance = J::obj([
         ("harness", source(&harness)),
         ("modelProvider", source(&provider)),
@@ -251,8 +253,8 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
         model: model_id,
         reasoning_effort: effort_id,
         harness: kind,
-        presentation: presentation.is_none_or(|(v, _)| v == J::Bool(true)),
-        hrcpty,
+        presentation: presented,
+        hrcpty: hrcpty || (harness_id == "antigravity" && presented),
     })
 }
 
