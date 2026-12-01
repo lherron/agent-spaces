@@ -51,6 +51,19 @@ export const CLAUDE_IGNORED_ROW_TYPES: ReadonlySet<string> = new Set([
   // Running list of the tool names the session has used (2.1.311). The calls
   // themselves are minted from the `tool_use` / `tool_result` blocks.
   'tools-used',
+  // Claude 2.1.333 session bookkeeping, found by the T-14980 admission-matrix
+  // audit (35 capture.warning per run). `session-owner` names the account and
+  // org; `data-flow-records` lists client telemetry event ids (hook text,
+  // remote-control link, mod load); `derived-from` is its lineage companion,
+  // already ignored by the claude-desktop observer. None carries a turn, tool
+  // or usage fact.
+  'session-owner',
+  'data-flow-records',
+  'derived-from',
+  // Claude 2.1.333 artifact-comment bookkeeping for sessions that publish
+  // artifacts: the auto-reaction ledger and the comment-watch state.
+  'artifact-autoreact-ledger',
+  'artifact-comment-monitor',
 ])
 
 /**
