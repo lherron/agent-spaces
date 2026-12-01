@@ -8,7 +8,7 @@ use super::Connection;
 use super::telemetry::{Fallback, ReplyRoute, ReplyTelemetry};
 use crate::json::{J, js_number, quoted};
 use crate::logs::now_iso;
-use crate::protocol::{self, Completion};
+use crate::protocol::{self, Completion, RequestSource};
 use aspd_domain::CompileRecord;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,7 +25,7 @@ pub(super) struct Entry {
     seq: u64,
     generation: u64,
     method: String,
-    client: String,
+    source: RequestSource,
     id: J,
     started: Instant,
     /// Why a native read was relayed instead.
@@ -116,7 +116,7 @@ impl Connection {
             Err(error) => {
                 self.upstream_failed(
                     &request.method,
-                    &request.client,
+                    &request.source,
                     &request.id,
                     started,
                     &error,
@@ -130,7 +130,7 @@ impl Connection {
             seq,
             generation: link.generation,
             method: request.method,
-            client: request.client,
+            source: request.source,
             id: request.id,
             started,
             fallback,
@@ -260,7 +260,7 @@ impl Connection {
             self.shared.release_one();
             self.complete(
                 &entry.method,
-                &entry.client,
+                Some(&entry.source),
                 elapsed,
                 ReplyTelemetry {
                     completion: &completion,
@@ -306,7 +306,7 @@ impl Connection {
         self.shared.release_one();
         self.upstream_failed(
             &entry.method,
-            &entry.client,
+            &entry.source,
             &entry.id,
             entry.started,
             detail,
@@ -317,7 +317,7 @@ impl Connection {
     fn upstream_failed(
         &self,
         method: &str,
-        client: &str,
+        source: &RequestSource,
         id: &J,
         started: Instant,
         detail: &str,
@@ -347,7 +347,7 @@ impl Connection {
         };
         self.complete(
             method,
-            client,
+            Some(source),
             started.elapsed(),
             ReplyTelemetry {
                 completion: &completion,

@@ -471,7 +471,7 @@ check(
     .every((line) => line['component'] === 'aspd')
 )
 const RPC_REQUEST =
-  /^\{"ts":"[^"]+","level":"(info|warn|error)","component":"rpc","event":"rpc\.request","data":\{"listener":"aspd","op":"[^"]+","client":"[^"]+","durationMs":[\d.]+,"outcome":"[^"]+"(,"code":"[^"]+","message":".*")?\}\}$/
+  /^\{"ts":"[^"]+","level":"(info|warn|error)","component":"rpc","event":"rpc\.request","data":\{"listener":"aspd","op":"[^"]+","client":"[^"]+","caller":"[A-Za-z0-9._:@/+-]{1,128}","durationMs":[\d.]+,"outcome":"[^"]+"(,"code":"[^"]+","message":".*")?\}\}$/
 const rpcLines = Object.values(files)
   .flatMap((text) => text.split('\n'))
   .filter((line) => line.includes('"event":"rpc.request"'))

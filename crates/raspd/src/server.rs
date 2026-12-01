@@ -270,7 +270,7 @@ impl Connection {
         self.send(line.into_bytes());
         self.complete(
             "unmatched",
-            "unknown",
+            None,
             Duration::ZERO,
             ReplyTelemetry {
                 completion: &protocol::unmatched_completion(&message),
@@ -303,7 +303,7 @@ impl Connection {
         self.send(reply.into_bytes());
         self.complete(
             &request.method,
-            &request.client,
+            Some(&request.source),
             started.elapsed(),
             ReplyTelemetry {
                 completion: &completion,

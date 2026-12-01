@@ -38,6 +38,8 @@ export interface ProtocolServerOptions {
 export interface ProtocolRequestCompletion {
   method: string
   client: string
+  /** Unvalidated log metadata from the request envelope, when available. */
+  caller?: unknown
   durationMs: number
   result?: unknown
   error?: { code: number; message: string } | undefined
@@ -128,10 +130,18 @@ export function createProtocolServer(options: ProtocolServerOptions): ProtocolSe
     }
 
     const started = performance.now()
-    const rawClient = (frame as unknown as Record<string, unknown>)['client']
+    const envelope = frame as unknown as Record<string, unknown>
+    const rawClient = envelope['client']
     const client = typeof rawClient === 'string' && rawClient.length > 0 ? rawClient : 'unknown'
+    const caller = envelope['caller']
     const answered = (fields: Pick<ProtocolRequestCompletion, 'result' | 'error'>): void =>
-      complete({ method: frame.method, client, durationMs: performance.now() - started, ...fields })
+      complete({
+        method: frame.method,
+        client,
+        caller,
+        durationMs: performance.now() - started,
+        ...fields,
+      })
 
     const handler = handlers.get(frame.method)
     if (!handler) {

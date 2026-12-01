@@ -5,7 +5,7 @@ use super::Connection;
 use crate::disposition::Reason;
 use crate::json::J;
 use crate::metrics::client_label;
-use crate::protocol::{self, Completion};
+use crate::protocol::{self, Completion, RequestSource};
 use std::time::Duration;
 
 /// Why a request was not answered natively: the reason (a metrics label)
@@ -47,7 +47,7 @@ impl Connection {
     pub(super) fn complete(
         &self,
         op: &str,
-        client: &str,
+        source: Option<&RequestSource>,
         elapsed: Duration,
         reply: ReplyTelemetry<'_>,
         route: ReplyRoute<'_>,
@@ -71,10 +71,14 @@ impl Connection {
         } else {
             "warn"
         };
+        let (client, caller) = source.map_or(("unknown", "unknown"), |source| {
+            (source.client.as_str(), source.caller.as_str())
+        });
         let mut data = vec![
             ("listener".to_owned(), J::str("raspd")),
             ("op".to_owned(), J::str(op)),
             ("client".to_owned(), J::str(client)),
+            ("caller".to_owned(), J::str(caller)),
             ("durationMs".to_owned(), J::Num((ms * 10.0).round() / 10.0)),
             ("outcome".to_owned(), J::str(&c.outcome)),
             ("servedBy".to_owned(), J::str(served_by)),

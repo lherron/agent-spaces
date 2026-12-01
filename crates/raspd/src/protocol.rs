@@ -24,8 +24,29 @@ pub struct Request {
     pub id: J,
     pub method: String,
     pub params: Option<J>,
+    pub source: RequestSource,
+}
+
+pub struct RequestSource {
     /// The envelope's `client`, or `unknown`.
     pub client: String,
+    /// The envelope's `caller`, normalized for L3 logging only.
+    pub caller: String,
+}
+
+fn caller_label(value: Option<&J>) -> &str {
+    match value {
+        None => "unknown",
+        Some(J::Str(caller))
+            if (1..=128).contains(&caller.len())
+                && caller
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._:@/+-".contains(&byte)) =>
+        {
+            caller
+        }
+        _ => "invalid",
+    }
 }
 
 fn is_id(v: &J) -> bool {
@@ -57,7 +78,10 @@ pub fn classify(line: &[u8]) -> Frame {
             id: id.clone(),
             method: method.clone(),
             params: value.get("params").cloned(),
-            client,
+            source: RequestSource {
+                client,
+                caller: caller_label(value.get("caller")).into(),
+            },
         });
     }
     if matches!(method, Some(J::Str(_))) && id.is_none() && !has_result && !has_error {

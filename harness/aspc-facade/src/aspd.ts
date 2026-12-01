@@ -432,6 +432,16 @@ function replyBytes(result: unknown): number | undefined {
 
 const round1 = (ms: number): number => Math.round(ms * 10) / 10
 
+function callerLabel(caller: unknown): string {
+  if (caller === undefined) return 'unknown'
+  return typeof caller === 'string' &&
+    caller.length >= 1 &&
+    caller.length <= 128 &&
+    !/[^A-Za-z0-9._:@/+-]/.test(caller)
+    ? caller
+    : 'invalid'
+}
+
 export interface AspdServer {
   /** Requests admitted and not yet answered. */
   inFlight(): number
@@ -494,6 +504,7 @@ export async function startAspdServer(options: AspdServerOptions): Promise<AspdS
               listener: 'aspd',
               op: completion.method,
               client: completion.client,
+              caller: callerLabel(completion.caller),
               durationMs: round1(completion.durationMs),
               outcome,
               ...(message === undefined ? {} : { code: outcome, message: clipError(message) }),
