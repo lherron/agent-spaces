@@ -143,9 +143,10 @@ export function checkOneDispositionPerSubmission(
  * §9 assertion 2 — bracket facts follow the driver's declaration
  * (`capabilities.bracketMintingMode`, T-07849 rev 9 / T-07843 §5 layer 1).
  *
- * `harness-evidence`  → the broker must NOT synthesize a start from delivery:
- *                       no `turn.started{source:'broker-delivery'}` anywhere.
- *                       The bracket, when it comes, is evidence-sourced.
+ * `harness-evidence`  → a broker-delivery start must carry a captured provider
+ *                       record. The source field describes submission ownership
+ *                       and provenance distinguishes provider evidence from a
+ *                       synthesized delivery bracket.
  * otherwise           → the delivery-minted bracket is RETAINED: a turn that
  *                       carried an own-turn submission has a `turn.started` on
  *                       the ledger. The retained event's `source` is
@@ -160,18 +161,22 @@ export function checkBracketMinting(
 ): Check {
   const starts = slice.filter((event) => event.type === 'turn.started')
   if (bracketMintingMode === 'harness-evidence') {
-    const synthesized = starts.filter((event) => payload(event)['source'] === 'broker-delivery')
+    const synthesized = starts.filter(
+      (event) =>
+        event.payload.source === 'broker-delivery' &&
+        (event.provenance?.sourceKind === 'broker' || !event.provenance?.rawRecordId)
+    )
     return synthesized.length === 0
       ? {
           id: 'bracket-minting',
           ok: true,
-          detail: `harness-evidence: no broker-delivery start synthesized (${starts.length} evidence-sourced start(s))`,
+          detail: `harness-evidence: every broker-delivery start has provider evidence (${starts.length} start(s))`,
         }
       : {
           id: 'bracket-minting',
           ok: false,
-          detail: `harness-evidence driver emitted ${synthesized.length} broker-delivery turn.started`,
-          evidence: excerpt(synthesized),
+          detail: `${synthesized.length} broker-delivery start(s) lacked captured provider evidence`,
+          evidence: synthesized.map(({ seq, turnId, provenance }) => ({ seq, turnId, provenance })),
         }
   }
   if (expectedOwnTurnIds.length === 0) {
