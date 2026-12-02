@@ -56,14 +56,24 @@ predicate: >
   smoke. Bun aspd remains in releases until all three nodes have run sole for
   seven days. A mixed fleet is transitional. Moving the CLI and ACP and
   deleting the TypeScript compiler require their later spec; the harness
-  broker stays Bun. The embedded cardo kernel observes service
-  events beside the aspc path and never mediates requests through its owner
-  thread. Front-door and upstream logs remain separate. Over a closed drained
+  broker stays Bun. The embedded Cardo kernel observes service events beside
+  the aspc path and never mediates aspc requests. The mount also serves
+  aspc.catalogAgentInspection and aspc.inspectAgentSelection under
+  agent-spaces.agent-inspection-authority. Both are unfenced Long reads whose
+  handlers run off the owner thread. Discovery declares a 60-second timeout
+  and the mount admits up to eight concurrent Long calls. The handlers preserve
+  Cardo's cancellation outcome, including unknown effect after work starts,
+  because inspection can write shared materialization state. Front-door and
+  upstream logs remain separate. Over a closed drained
   and flushed window, per-op counts satisfy relayed <= Bun total <= relayed +
   upstream_failed; minute buckets carry no equality guarantee. HRC retains
   placement, worker hosting, lifecycle, and routing authority under the existing
   records. Per-node rollout and rollback are coordinated with the HRC owner.
-authority: Lance's 2026-10-26 scoped directive and Daedalus approval of T-11832 r3 at 4cdcd566; amended by Lance's 2026-11-09 consolidation ruling and Daedalus approval of T-13018 r2 on 2026-11-09
+authority: >
+  Lance's 2026-10-26 scoped directive and Daedalus approval of T-11832 r3 at
+  4cdcd566. Amended by Lance's 2026-11-09 consolidation ruling and Daedalus
+  approval of T-13018 r2 on 2026-11-09, and by Daedalus approval of T-15163 r3
+  submitted in EN-69884 on 2026-12-02.
 source:
   - wrkq:T-11832
   - wrkq:T-13018 revision 2
@@ -71,6 +81,9 @@ source:
   - wrkq:EN-49353
   - commit:4cdcd566
   - wrkq:T-11832 attachment ATT-00431
+  - wrkq:T-15163 revision 3
+  - wrkq:EN-69884
+  - architecture/records/invariants/agent-spaces.agent-inspection-authority.yaml
   - architecture/records/invariants/agent-spaces.runtime-declaration-authority.yaml
   - architecture/records/invariants/agent-spaces.aspd-release-worker-hosting.yaml
   - core/config/src/store/snapshot.ts
@@ -83,6 +96,7 @@ required_tests:
   - concurrent Bun global-lock merges retain every entry and two cold snapshot publishers both succeed with red-before and green-after evidence
   - unchanged Bun HRC Rust HRC and avs clients exercise native and forwarded operations through the scratch front door and rollback restores Bun service
   - concurrent slow forwarded work does not stall native hello or health and cardo wire conformance passes against the installed kernel socket
+  - both installed inspection operations answer on the mount and the aspc listener, mount discovery declares Long and the timeout, and mount status answers within one second during a cold inspection
   - drained per-op accounting obeys the stated bounds including a Bun-stopped-mid-run case and neither process shares a log file
   - native reads and live-recipe compiles match the phase-appropriate reference with declared departures and retain hash self-consistency and normalized body and tree comparison
   - real Bun and Rust HRC births use Rust compilation and racing Bun CLI and Rust compiles including a cold shared snapshot both succeed with consistent stores
@@ -104,6 +118,7 @@ reopen_when:
   - activation changes namespace role implicitly or retirement loses its stated topology rollback
   - parity masks unmeasured differences or verifies a reported hash against tokenized rather than actual material
   - cardo mediates the aspc request path or acquires execution authority
+  - a mount inspection runs on the Cardo owner thread or reports no effect after a materialization write
   - logs share a file or relay failure accounting assumes every failed upstream request is absent from Bun
   - ASP gains HRC placement hosting lifecycle or routing authority
 supersedes: []
