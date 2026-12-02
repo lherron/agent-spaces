@@ -47,8 +47,19 @@ predicate: >
   producers for v2. A v2 release must positively bind every driver its catalog
   can select, including Codex, before activation. ASP never silently
   reinterprets incompatible prepared or live state.
-authority: Daedalus APPROVE EN-15959 with Lance's binding clean-cutover, four-harness, agent-harness-default, fail-closed-version, and approval-scope rulings on 2026-09-21; presentation default amended to true by Lance's 2026-09-22 ruling (wrkq:T-08714), amendment APPROVE by Daedalus under EN-25138 on 2026-10-07. Daedalus approved Antigravity selection in T-14980 revision 7 on Lance's 2026-12-01 authority.
+  The per-invocation tools directive is narrowing-only. The ordinary compile
+  door accepts only the value "none". Runtime declaration refuses the key as
+  unsupported_directive. A successful restricted compile emits a Claude
+  invocation with zero tools and zero MCP servers and records the applied
+  policy in the canonical invocation spec. An ordinary compile omits that
+  field. The compiler refuses the directive for unsupported harnesses and
+  publishes support per harness from its catalog. ASP guarantees enforcement
+  for the directive it receives. HRC owns forwarding it into the birth compile
+  and admitting turns against the compiled policy.
+authority: Daedalus APPROVE EN-15959 with Lance's binding clean-cutover, four-harness, agent-harness-default, fail-closed-version, and approval-scope rulings on 2026-09-21; presentation default amended to true by Lance's 2026-09-22 ruling (wrkq:T-08714), amendment APPROVE by Daedalus under EN-25138 on 2026-10-07. Daedalus approved Antigravity selection in T-14980 revision 7 on Lance's 2026-12-01 authority. Daedalus approved the ASP tool-policy boundary in T-15168 revision 4 on 2026-12-02.
 source:
+  - wrkq:T-15168 revision 4
+  - wrkq:EN-69978
   - wrkq:T-14980
   - wrkq:EN-68198
   - wrkq:T-08690 revision 3
@@ -77,6 +88,9 @@ required_tests:
   - ASPC exposes compileHarnessInvocation as the sole public ordinary compile RPC and owns no catalog profile selection or driver mapping
   - repository enforcement rejects driver selection outside the compiler catalog raw selection reads in builders provider-to-harness mappings and catalog builder hosting incoherence
   - real installed aspd calls cover the selectable harnesses both presentation booleans invalid combinations and removed-field rejection
+  - a live Claude launch using the emitted restricted invocation has zero tools and zero MCP servers in its session inventory under seat-equivalent Chrome availability, with an ordinary launch as control
+  - restricted compiles echo the applied tool policy and ordinary compiles omit it, declaration refuses the key as unsupported_directive, and unsupported harnesses and invalid values refuse without launching
+  - published per-harness support agrees with the compiler catalog
 last_verified:
   date: 2026-09-21
   evidence: T-08699 source survey, installed CLI and driver probes, durable real-turn evidence from T-08554 T-08595 T-08601 and T-08680, and approved contract EN-15959; implementation pending
@@ -90,5 +104,6 @@ reopen_when:
   - ordinary compilation becomes plural or carries multiple authoritative start requests
   - a v2 release can succeed without positive selected-driver hosting evidence
   - a selection-bearing legacy contract or TOML is inferred translated or accepted by a compatibility reader
+  - a compile that receives the tools directive silently widens access, misstates the applied policy, or advertises unsupported enforcement
 supersedes: []
 superseded_by: null
