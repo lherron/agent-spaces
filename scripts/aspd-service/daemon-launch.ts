@@ -1,6 +1,16 @@
 /** Generate the common daemon launch script and prepare fixed executables. */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   type ActiveSelection,
@@ -39,8 +49,8 @@ export function prepareActivatedExecutables(
     }
   | undefined {
   if (!supportsFixedExecutableReleaseRoot(config)) return undefined
-  const configured = config.codeSigningIdentity ?? process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY
-  const signingIdentity = process.platform === 'linux' ? null : configured?.trim() || '-'
+  const keychain = nodeSigningKeychain()
+  const signingIdentity = resolveSigningIdentity(config, keychain)
   mkdirSync(p.bin, { recursive: true, mode: 0o700 })
   const executables = {} as Record<StableExecutable, string>
   for (const program of STABLE_EXECUTABLES) {
@@ -51,16 +61,7 @@ export function prepareActivatedExecutables(
       copyFileSync(source, temporary)
       chmodSync(temporary, 0o755)
       if (signingIdentity !== null) {
-        const signed = spawnSync(
-          'codesign',
-          ['-f', '-s', signingIdentity, '-i', `com.praesidium.${program}`, temporary],
-          { encoding: 'utf8' }
-        )
-        if (signed.status !== 0) {
-          fail(
-            `codesign ${program} failed: ${`${signed.stdout ?? ''}${signed.stderr ?? ''}`.trim()}`
-          )
-        }
+        signExecutable(temporary, signingIdentity, `com.praesidium.${program}`, keychain)
       }
       renameSync(temporary, destination)
       executables[program] = destination
@@ -70,6 +71,101 @@ export function prepareActivatedExecutables(
     }
   }
   return { signingIdentity, executables }
+}
+
+/**
+ * The node's code-signing identity, shared by every praesidium daemon on a
+ * macOS node (var/agents/references/macos-code-signing.md). A certificate
+ * signature gives the fixed executable a designated requirement of identifier
+ * plus certificate, so TCC grants such as removable-volume access survive
+ * rebuilds; an ad hoc signature's requirement is the build's cdhash, and every
+ * release asks again at a console nobody watches.
+ */
+const NODE_SIGNING_IDENTITY = 'Praesidium Local Code Signing'
+
+type SigningKeychain = { path: string; passwordFile: string }
+
+function nodeSigningKeychain(): SigningKeychain {
+  return {
+    path:
+      process.env.PRAESIDIUM_CODESIGN_KEYCHAIN ??
+      join(homedir(), 'Library', 'Keychains', 'praesidium-codesign.keychain-db'),
+    passwordFile:
+      process.env.PRAESIDIUM_CODESIGN_KEYCHAIN_PASSWORD_FILE ??
+      join(homedir(), 'praesidium', 'var', 'codesign', 'praesidium-codesign.keychain.password'),
+  }
+}
+
+/**
+ * An explicit identity (config, then env) wins, and `-` forces ad hoc. Otherwise
+ * a node with the signing keychain signs as the node identity, and one without
+ * it signs ad hoc. Linux does not sign.
+ */
+function resolveSigningIdentity(
+  config: Pick<ServiceConfig, 'codeSigningIdentity'>,
+  keychain: SigningKeychain
+): string | null {
+  if (process.platform === 'linux') return null
+  const configured = (
+    config.codeSigningIdentity ?? process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY
+  )?.trim()
+  if (configured) return configured
+  return existsSync(keychain.path) ? NODE_SIGNING_IDENTITY : '-'
+}
+
+/**
+ * Sign the way every praesidium signer does: unlock the signing keychain from
+ * its password file (a seat or ssh session never sees the console's unlocked
+ * keychains, and a locked one raises a dialog), then sign by the certificate's
+ * SHA-1 restricted to that keychain, so a same-named certificate elsewhere is
+ * never picked. An identity the keychain does not hold signs by name.
+ */
+function signExecutable(
+  file: string,
+  identity: string,
+  identifier: string,
+  keychain: SigningKeychain
+): void {
+  let args = ['-f', '-s', identity, '-i', identifier]
+  if (identity !== '-' && existsSync(keychain.path)) {
+    const hash = keychainIdentityHash(identity, keychain)
+    if (hash !== undefined) {
+      args = ['-f', '-s', hash, '--keychain', keychain.path, '-i', identifier, '--timestamp=none']
+    }
+  }
+  const signed = spawnSync('codesign', [...args, file], { encoding: 'utf8' })
+  if (signed.status !== 0) {
+    fail(`codesign ${identifier} as "${identity}" failed: ${commandOutput(signed)}`)
+  }
+  const verified = spawnSync('codesign', ['--verify', '--strict', file], { encoding: 'utf8' })
+  if (verified.status !== 0) {
+    fail(`signed ${identifier} does not verify: ${commandOutput(verified)}`)
+  }
+}
+
+function keychainIdentityHash(identity: string, keychain: SigningKeychain): string | undefined {
+  if (!existsSync(keychain.passwordFile)) {
+    fail(`no keychain password file ${keychain.passwordFile} for ${keychain.path}`)
+  }
+  const password = readFileSync(keychain.passwordFile, 'utf8').replace(/\r?\n$/, '')
+  const unlocked = spawnSync('security', ['unlock-keychain', '-p', password, keychain.path], {
+    encoding: 'utf8',
+  })
+  if (unlocked.status !== 0) {
+    fail(`cannot unlock signing keychain ${keychain.path}: ${commandOutput(unlocked)}`)
+  }
+  const listed = spawnSync('security', ['find-identity', '-p', 'codesigning', keychain.path], {
+    encoding: 'utf8',
+  })
+  for (const line of (listed.stdout ?? '').split('\n')) {
+    const match = /^\s*\d+\)\s+([0-9A-F]{40})\s+"(.*)"/.exec(line)
+    if (match?.[2] === identity) return match[1]
+  }
+  return undefined
+}
+
+function commandOutput(result: { stdout?: string | null; stderr?: string | null }): string {
+  return `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
 }
 
 /**

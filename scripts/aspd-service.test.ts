@@ -24,6 +24,9 @@ import { FIXED_EXECUTABLE_RELEASE_ROOT_CAPABILITY } from './aspd-service/release
 const dirs: string[] = []
 const savedPath = process.env.PATH
 const savedSigningIdentity = process.env.PRAESIDIUM_CODE_SIGNING_IDENTITY
+// Keep the node's real signing keychain out of these tests: without it,
+// activation falls back to ad hoc signing.
+process.env.PRAESIDIUM_CODESIGN_KEYCHAIN = join(tmpdir(), 'aspd-test-no-signing-keychain')
 afterEach(() => {
   process.env.PATH = savedPath
   if (savedSigningIdentity === undefined)
