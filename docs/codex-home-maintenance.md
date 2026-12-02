@@ -45,6 +45,19 @@ local-time LaunchAgent. It runs the same installed CLI and logs volume capacity
 and per-home results in
 `~/praesidium/var/logs/agent-spaces/codex-home-gc.log`.
 
+The runner appends JSON lines. Each run records `gc.started`, before and after
+`capacity.measured` readings, one `home.decided` record per home, a
+`gc.reported` summary with any phase-by-phase capacity data, and `gc.exited`
+with the exit code. Failed runs also record available diagnostics. Per-home
+records include allocation, transcript counts and bytes, rotation and cloning
+bytes, and skipped files.
+
+The loaded job reads the runner from the checkout at each scheduled firing.
+The next calendar run after the checkout update appends the new format to the
+same log. Earlier text records remain available for the footprint review.
+Foundry's `log-format` probe reads the newest line, so the format change needs
+no rewrite of the historical records or reload of the job.
+
 ```sh
 cd ~/praesidium/agent-spaces
 job="$HOME/Library/LaunchAgents/com.praesidium.codex-home-gc.plist"
