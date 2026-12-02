@@ -255,6 +255,20 @@ export function createAspcInspectionAuthority(
               }),
           }
         )
+        if (outcome.ok) {
+          for (const part of outcome.inspection.parts) {
+            if (part.kind !== 'runtime-setting' || part.value.settingId !== 'path-exclude') continue
+            const settings = part.value.value
+            if (settings !== null && typeof settings === 'object' && !Array.isArray(settings)) {
+              const {
+                zdotdir: _zdotdir,
+                claudeEnvFile: _claudeEnvFile,
+                ...publicSettings
+              } = settings
+              part.value.value = publicSettings
+            }
+          }
+        }
         return agentInspectionOutcomeSchema.parse(outcome)
       } catch (error) {
         if (error instanceof AspcInspectionAuthorityError) throw error

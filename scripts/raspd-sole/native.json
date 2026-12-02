@@ -218,18 +218,6 @@
       "reason": "unserved"
     },
     {
-      "id": "unserved--catalogAgentInspection",
-      "reason": "unserved"
-    },
-    {
-      "id": "unserved--catalogAgentInspection-project",
-      "reason": "unserved"
-    },
-    {
-      "id": "unserved--inspectAgentSelection",
-      "reason": "unserved"
-    },
-    {
       "id": "unserved--prepareProcessInvocation",
       "reason": "unserved"
     },
@@ -450,11 +438,6 @@
       "case": "soul_unreadable--inspect",
       "reason": "soul_unreadable",
       "why": "SOUL.md is a directory: Bun inspects an empty replace-mode system prompt; raspd refuses inspection_failed (T-13018 r2)."
-    },
-    {
-      "case": "unserved--catalogAgentInspection",
-      "reason": "catalogAgentInspection",
-      "why": "T-13018 section 3 explicitly refuses this operation in both modes; Bun answers it without a project resolver."
     },
     {
       "case": "unserved--prepareProcessInvocation",

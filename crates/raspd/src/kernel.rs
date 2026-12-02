@@ -1,7 +1,14 @@
-//! aspd's observation-only cardo surface, composed from the lattice parts.
+//! aspd's observation and inspection mount, composed from the lattice parts.
 //! The aspc path only records observations; all kernel work runs on its own
 //! threads. raspd owns signals and may keep serving after this surface stops.
+use crate::compile::inspect::authority;
+use crate::json::J;
+use crate::logs::Log;
+use aspd_domain::declarations::{
+    self, CATALOG_INSPECTION, INSPECT_SELECTION, INSPECTION_TIMEOUT_SECS,
+};
 use aspd_domain::{BINDING, DOCUMENT, OPERATION, Observations, PROVIDER, observations::Observer};
+use cardo_app::Long;
 use cardo_app::parts::{
     self, Args, Durability, Failure, GraphSpec, Health, Limits, Lock, Logger, Openings, Paths,
     Record, Setup, Start,
@@ -11,7 +18,7 @@ use crossbeam_channel::{Sender, bounded};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const WAKE_POLL: Duration = Duration::from_millis(250);
 
@@ -34,6 +41,8 @@ pub fn start(
     observations: Arc<Observations>,
     args: Args,
     watchdog: Duration,
+    authority: Arc<authority::Authority>,
+    request_log: Log,
 ) -> Result<Kernel, String> {
     let runtime = tokio::runtime::Handle::try_current().map_err(|e| e.to_string())?;
     let paths = Paths::new("aspd", &args);
@@ -76,7 +85,91 @@ pub fn start(
     openings.stop_unsupported(
         "aspd is a launchd service; stop it with `just aspd-stop <namespace>` on its node",
     );
-    openings.provider_json(aspd_domain::declarations::declarations());
+    openings.provider_json(declarations::declarations());
+    openings.caller(|request| match request.envelope["op"].as_str() {
+        Some(CATALOG_INSPECTION | INSPECT_SELECTION) => request
+            .envelope
+            .get("caller")
+            .filter(|v| v.is_object())
+            .cloned(),
+        _ => None,
+    });
+    for (name, method) in [
+        (CATALOG_INSPECTION, authority::CATALOG),
+        (INSPECT_SELECTION, authority::INSPECT),
+    ] {
+        let authority = authority.clone();
+        let request_log = request_log.clone();
+        let declaration = serde_json::from_value(declarations::inspection_operation(name))
+            .map_err(|e| fail(&mut record, e.to_string()))?;
+        openings.handler(
+            Long::new(
+                declaration,
+                Duration::from_secs(INSPECTION_TIMEOUT_SECS),
+                move |call| {
+                    let started = Instant::now();
+                    let params = crate::json::parse(call.args.to_string().as_bytes());
+                    let result = authority.call(method, params.as_ref(), |phase| {
+                        if call.cancel.is_cancelled() {
+                            return Err(authority::Error {
+                                code: "cancelled",
+                                status: 499,
+                                message: "The inspection was cancelled".into(),
+                                issues: vec![],
+                            });
+                        }
+                        call.progress(json!({"phase": phase}));
+                        Ok(())
+                    });
+                    let mut data = vec![
+                        ("listener".into(), J::str("aspd")),
+                        ("op".into(), J::str(name)),
+                        ("servedBy".into(), J::str("native")),
+                        (
+                            "durationMs".into(),
+                            J::Num(started.elapsed().as_secs_f64() * 1000.0),
+                        ),
+                        (
+                            "outcome".into(),
+                            J::str(result.as_ref().err().map_or("ok", |e| e.code)),
+                        ),
+                    ];
+                    if let Some(caller) = &call.caller {
+                        data.extend(["principalRef", "via"].into_iter().filter_map(|key| {
+                            caller[key]
+                                .as_str()
+                                .map(|value| (key.into(), J::str(crate::protocol::clip(value))))
+                        }));
+                    }
+                    request_log.event("info", "rpc", "rpc.request", data);
+                    match result {
+                        Ok(value) => serde_json::from_str(&value.to_json()).map_err(|_| {
+                            Failure::new(
+                                "AGENT_INSPECTION_PRODUCER_FAILURE",
+                                "The inspection produced an invalid DTO",
+                                "Retry the inspection.",
+                            )
+                        }),
+                        Err(error) => {
+                            let mut details = json!({"status": error.status});
+                            if !error.issues.is_empty() {
+                                details["issues"] =
+                                    serde_json::from_str(&J::Arr(error.issues).to_json())
+                                        .expect("inspection issues are JSON");
+                            }
+                            Err(Failure::new(
+                                error.code,
+                                error.message,
+                                "Check the inspection request and retry.",
+                            )
+                            .with_details(details))
+                        }
+                    }
+                },
+            )
+            .into(),
+        );
+    }
     openings.graph(
         GraphSpec::new(DOCUMENT, Format::new("aspd", 1))
             .durability(Durability::None)

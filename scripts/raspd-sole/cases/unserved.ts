@@ -89,34 +89,6 @@ const cases: ProbeCase[] = [
   },
   {
     reason: '(unserved)',
-    id: 'unserved--catalogAgentInspection',
-    method: 'aspc.catalogAgentInspection',
-    condition: 'identifier-only catalog, no project',
-    params: () => ({}),
-  },
-  {
-    reason: '(unserved)',
-    id: 'unserved--catalogAgentInspection-project',
-    method: 'aspc.catalogAgentInspection',
-    condition: 'identifier-only catalog for projectId project',
-    params: () => ({ projectId: 'project' }),
-  },
-  {
-    reason: '(unserved)',
-    id: 'unserved--inspectAgentSelection',
-    method: 'aspc.inspectAgentSelection',
-    condition: 'inspect pathmark-dev by selection',
-    params: (c) => ({
-      agentId: 'pathmark-dev',
-      request: {
-        schemaVersion: 'agent-inspection-request/v2',
-        identifiers: ident(c),
-        declaredOverrides: {},
-      },
-    }),
-  },
-  {
-    reason: '(unserved)',
     id: 'unserved--prepareProcessInvocation',
     method: 'aspc.prepareProcessInvocation',
     condition: 'direct claude-code process for pathmark-dev',

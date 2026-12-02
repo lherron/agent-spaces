@@ -3,8 +3,6 @@
  * report the values, as the runner reports version.frontDoor's declared extra.
  */
 export const REFUSED_CAPABILITIES = [
-  'catalogAgentInspection',
-  'inspectAgentSelection',
   'prepareProcessInvocation',
   'prepareProcessInvocationTaskContext',
 ] as const

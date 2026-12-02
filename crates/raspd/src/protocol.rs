@@ -32,6 +32,8 @@ pub struct RequestSource {
     pub client: String,
     /// The envelope's `caller`, normalized for L3 logging only.
     pub caller: String,
+    pub principal_ref: Option<String>,
+    pub via: Option<String>,
 }
 
 fn caller_label(value: Option<&J>) -> &str {
@@ -74,13 +76,22 @@ pub fn classify(line: &[u8]) -> Frame {
             Some(J::Str(c)) if !c.is_empty() => c.clone(),
             _ => "unknown".into(),
         };
+        let caller = value.get("caller");
+        let label = |key| {
+            caller
+                .and_then(|v| v.get(key))
+                .and_then(J::as_str)
+                .map(str::to_owned)
+        };
         return Frame::Request(Request {
             id: id.clone(),
             method: method.clone(),
             params: value.get("params").cloned(),
             source: RequestSource {
                 client,
-                caller: caller_label(value.get("caller")).into(),
+                caller: caller_label(caller).into(),
+                principal_ref: label("principalRef"),
+                via: label("via"),
             },
         });
     }

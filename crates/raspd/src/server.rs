@@ -11,6 +11,7 @@
 mod relay;
 mod telemetry;
 
+use crate::compile::inspect::authority;
 use crate::disposition::{self, Decision, Reason};
 use crate::json::J;
 use crate::logs::Log;
@@ -38,6 +39,7 @@ pub struct Shared {
     pub log: Log,
     pub metrics: Option<Metrics>,
     pub observations: Arc<Observations>,
+    authority: Arc<authority::Authority>,
     admitting: AtomicBool,
     /// Relayed requests not yet answered, plus reply lines not yet written.
     outstanding: AtomicUsize,
@@ -54,6 +56,7 @@ impl Shared {
         log: Log,
         metrics: Option<Metrics>,
         observations: Arc<Observations>,
+        authority: Arc<authority::Authority>,
     ) -> Arc<Shared> {
         Arc::new(Shared {
             release,
@@ -65,6 +68,7 @@ impl Shared {
             log,
             metrics,
             observations,
+            authority,
             admitting: AtomicBool::new(true),
             outstanding: AtomicUsize::new(0),
             drained: Notify::new(),
@@ -339,7 +343,8 @@ impl Connection {
             }
             Frame::Request(request)
                 if reads::is_read(&request.method)
-                    || crate::compile::is_compile(&request.method) =>
+                    || crate::compile::is_compile(&request.method)
+                    || authority::METHODS.contains(&request.method.as_str()) =>
             {
                 self.reading.fetch_add(1, Ordering::AcqRel);
                 self.shared.acquire();
@@ -353,12 +358,6 @@ impl Connection {
             }
             Frame::Request(request) => {
                 let reason = match request.method.as_str() {
-                    "aspc.catalogAgentInspection" => {
-                        crate::reason!("catalog_agent_inspection_unavailable")
-                    }
-                    "aspc.inspectAgentSelection" => {
-                        crate::reason!("inspect_agent_selection_unavailable")
-                    }
                     "aspc.prepareProcessInvocation" => {
                         crate::reason!("prepare_process_invocation_unsupported")
                     }
@@ -444,6 +443,48 @@ impl Connection {
     async fn read_natively(self: &Arc<Self>, request: protocol::Request, line: Vec<u8>) {
         let started = Instant::now();
         let (method, params) = (request.method.clone(), request.params.clone());
+        if authority::METHODS.contains(&method.as_str()) {
+            let inspection = self.shared.authority.clone();
+            let operation = method.clone();
+            let answer = tokio::task::spawn_blocking(move || {
+                inspection.call(&operation, params.as_ref(), |_| Ok(()))
+            })
+            .await;
+            let reply = match answer {
+                Ok(Ok(result)) => protocol::result_line(&request.id, &result),
+                Ok(Err(error)) => {
+                    let (rpc_code, reason, data) = if error.issues.is_empty() {
+                        (
+                            -32603,
+                            "internal_error",
+                            vec![
+                                ("code".into(), J::str(error.code)),
+                                ("status".into(), J::Num(f64::from(error.status))),
+                            ],
+                        )
+                    } else {
+                        (
+                            -32602,
+                            "invalid_params",
+                            vec![("issues".into(), J::Arr(error.issues))],
+                        )
+                    };
+                    let message = if rpc_code == -32602 {
+                        "Invalid params"
+                    } else {
+                        &error.message
+                    };
+                    protocol::error_line(&request.id, rpc_code, message, data, reason, &method)
+                }
+                Err(_) => {
+                    self.dispose(request, line, started, crate::reason!("native_panic"), None)
+                        .await;
+                    return;
+                }
+            };
+            self.answer(&request, reply, started, None, ReplyRoute::Native);
+            return;
+        }
         let release = self.shared.release.clone();
         let answer = tokio::task::spawn_blocking(move || {
             if crate::compile::is_compile(&method) {

@@ -34,7 +34,7 @@ fn identity(v: Option<&J>) -> bool {
                 .all(|n| v.get(n).is_none() || text(v.get(n)))
     })
 }
-fn overrides(v: Option<&J>) -> bool {
+pub(super) fn overrides(v: Option<&J>) -> bool {
     v.is_some_and(|v| {
         only(v, &["modelId", "reasoningEffort", "executionProfileId"])
             && v.js_entries().iter().all(|(k, v)| {
@@ -109,6 +109,20 @@ pub(super) fn catalog(context: &J) -> Result<J, Fwd> {
         .and_then(|p| p.get("agentsRoot"))
         .and_then(J::as_str)
         .ok_or_else(invalid_params)?;
+    let id = context.get("identifiers").ok_or_else(invalid_params)?;
+    catalog_sources(root, Some(id))
+}
+
+pub(super) fn context_summary(id: &J) -> J {
+    J::Obj(
+        ["projectId", "mode", "lane", "harness", "presentation"]
+            .into_iter()
+            .filter_map(|key| id.get(key).cloned().map(|value| (key.into(), value)))
+            .collect(),
+    )
+}
+
+pub(super) fn catalog_sources(root: &str, default: Option<&J>) -> Result<J, Fwd> {
     let mut names: Vec<String> = std::fs::read_dir(root)
         .ok()
         .into_iter()
@@ -145,7 +159,6 @@ pub(super) fn catalog(context: &J) -> Result<J, Fwd> {
             },
             Err(_) => return Err(fwd(crate::reason!("profile_unreadable"))),
         };
-        let id = context.get("identifiers").ok_or_else(invalid_params)?;
         let mut row = J::obj([
             ("agentId", J::str(&name)),
             (
@@ -182,24 +195,13 @@ pub(super) fn catalog(context: &J) -> Result<J, Fwd> {
                     ),
                 ]),
             ),
-            (
-                "defaultContextSummary",
-                J::Obj(
-                    ["projectId", "mode", "lane", "harness", "presentation"]
-                        .iter()
-                        .map(|k| {
-                            id.get(k)
-                                .cloned()
-                                .map(|v| ((*k).into(), v))
-                                .ok_or_else(invalid_params)
-                        })
-                        .collect::<Result<_, _>>()?,
-                ),
-            ),
-            ("warningCount", J::Num(0.0)),
-            ("errorCount", J::Num(diagnostics.len() as f64)),
-            ("diagnostics", J::Arr(diagnostics)),
         ]);
+        if let Some(id) = default {
+            row.set("defaultContextSummary", context_summary(id));
+        }
+        row.set("warningCount", J::Num(0.0));
+        row.set("errorCount", J::Num(diagnostics.len() as f64));
+        row.set("diagnostics", J::Arr(diagnostics));
         if let Some(avatar) = parsed.and_then(|p| p.identity_avatar) {
             row.set("avatarUrl", J::str(avatar));
         }

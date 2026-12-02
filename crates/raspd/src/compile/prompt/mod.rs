@@ -21,6 +21,7 @@
 pub mod discovery;
 mod exec;
 mod probe;
+pub(super) use probe::record_service_probes;
 pub mod refs;
 mod sections;
 pub mod template;
@@ -84,6 +85,7 @@ impl Ctx {
 #[derive(Clone)]
 pub struct Pinned {
     pub context: J,
+    pub report_file_errors: bool,
     /// The `serviceProbeInputs.responses` indexes a probe section has consumed.
     used: RefCell<Vec<usize>>,
 }
@@ -92,6 +94,7 @@ impl Pinned {
     pub fn new(context: J) -> Self {
         Self {
             context,
+            report_file_errors: false,
             used: RefCell::new(vec![]),
         }
     }

@@ -1,7 +1,9 @@
 //! Service-probe sections (service-probe*.ts): endpoint parsing, the connect
 //! probe, an inspection's replayed responses, and the rendered status lines.
 use super::sections::{Failure, Res, as_res, bounded};
+use super::template::{Body, Template};
 use super::vars::interpolate;
+use super::when;
 use super::{Ctx, Pinned};
 use crate::compile::util::utf16_len;
 use crate::compile::{Fwd, fwd};
@@ -154,4 +156,47 @@ pub(super) fn resolve_probe(
         ));
     }
     Ok(as_res(Some(lines.join("\n"))))
+}
+
+/// Record the included probes in template order, before replaying the prompt.
+pub(in crate::compile) fn record_service_probes(
+    template: &Template,
+    ctx: &Ctx,
+) -> Result<Vec<J>, Fwd> {
+    let mut probes = vec![];
+    for section in template.prompt.iter().chain(&template.reminder) {
+        if let Body::Probe {
+            services, timeout, ..
+        } = &section.body
+            && when::matches(section.when.as_ref(), ctx)?
+        {
+            for (name, endpoint) in services {
+                probes.push((name, interpolate(endpoint, ctx)?, timeout.unwrap_or(250.0)));
+            }
+        }
+    }
+    Ok(std::thread::scope(|scope| {
+        let mut occurrences = std::collections::HashMap::new();
+        let handles: Vec<_> = probes
+            .iter()
+            .map(|(name, endpoint, timeout)| {
+                let occurrence = occurrences.entry((*name, endpoint)).or_insert(0);
+                *occurrence += 1;
+                let occurrence = *occurrence;
+                scope.spawn(move || {
+                    let up = parse_endpoint(endpoint).is_some_and(|e| probe(&e, *timeout));
+                    let mut response = J::obj([
+                        ("name", J::str(*name)),
+                        ("endpoint", J::str(endpoint)),
+                        ("up", J::Bool(up)),
+                    ]);
+                    if occurrence > 1 {
+                        response.set("occurrence", J::Num(f64::from(occurrence)));
+                    }
+                    response
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    }))
 }

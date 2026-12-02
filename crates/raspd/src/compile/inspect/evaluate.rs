@@ -5,7 +5,7 @@
 //! from the prompt report and the runtime plan.
 use super::{PromptReport, parts};
 use crate::compile::materialize::materialize_and_emit;
-use crate::compile::plan::classify;
+use crate::compile::plan::{Plan, classify};
 use crate::compile::util::hash;
 use crate::compile::{Fwd, Phases, fwd, fwd_at, invalid_params, s};
 use crate::json::J;
@@ -21,6 +21,19 @@ pub(super) fn evaluate(
     phases: &mut Phases,
     pinned: bool,
 ) -> Result<J, Fwd> {
+    let plan = prepare(request, evaluation_context, first, release, phases, pinned)?;
+    let compiled = materialize_and_emit(plan, release, phases)?;
+    assemble(request, first, &compiled, None, true)
+}
+
+pub(super) fn prepare(
+    request: &J,
+    evaluation_context: &J,
+    first: &PromptReport,
+    release: &Release,
+    phases: &mut Phases,
+    pinned: bool,
+) -> Result<Plan, Fwd> {
     let identifiers = request.get("identifiers").ok_or_else(invalid_params)?;
     let get = |k| s(identifiers.get(k)).unwrap_or_default();
     let (agent_id, scope, lane, harness) =
@@ -80,7 +93,17 @@ pub(super) fn evaluate(
     let mut plan = classify(&compile_params, release, phases)?;
     plan.runtime_home_read_only = true;
     crate::compile::preflight::preflight(&plan)?;
-    let compiled = materialize_and_emit(plan, release, phases)?;
+    Ok(plan)
+}
+
+pub(super) fn assemble(
+    request: &J,
+    first: &PromptReport,
+    compiled: &J,
+    prompt_error: Option<&str>,
+    include_wrapper_paths: bool,
+) -> Result<J, Fwd> {
+    let identifiers = request.get("identifiers").ok_or_else(invalid_params)?;
     let runtime_plan = compiled.get("plan").cloned().unwrap_or(J::Null);
 
     // The parts: every prompt section, then the runtime plan's.
@@ -88,7 +111,40 @@ pub(super) fn evaluate(
         .as_ref()
         .map(|(_, inspected, _)| inspected.reports.iter().map(parts::prompt_part).collect())
         .unwrap_or_default();
-    parts.extend(parts::runtime_plan_parts(&runtime_plan));
+    if let Some(message) = prompt_error {
+        parts.push(J::obj([
+            ("kind", J::str("prompt")),
+            ("partId", J::str("prompt:template:resolution")),
+            (
+                "disposition",
+                J::obj([
+                    ("kind", J::str("failed")),
+                    (
+                        "source",
+                        J::obj([
+                            ("kind", J::str("compiler")),
+                            ("stage", J::str("context-resolution")),
+                        ]),
+                    ),
+                    ("reason", J::str(message)),
+                ]),
+            ),
+            ("provenance", J::obj([("contributions", J::Arr(vec![]))])),
+            (
+                "value",
+                J::obj([
+                    ("zone", J::str("prompt")),
+                    ("name", J::str("template:resolution")),
+                    ("sourceType", J::str("inline")),
+                    ("order", J::Num(0.0)),
+                ]),
+            ),
+        ]));
+    }
+    parts.extend(parts::runtime_plan_parts(
+        &runtime_plan,
+        include_wrapper_paths,
+    ));
     let mut ids: Vec<&str> = parts.iter().filter_map(|p| s(p.get("partId"))).collect();
     ids.sort_unstable();
     if ids.windows(2).any(|w| w[0] == w[1]) {
@@ -119,6 +175,15 @@ pub(super) fn evaluate(
             seen.push(key);
             diagnostics.push(diagnostic);
         }
+    }
+    if let Some(message) = prompt_error {
+        diagnostics.push(J::obj([
+            ("kind", J::str("resolution")),
+            ("severity", J::str("error")),
+            ("code", J::str("prompt_resolution_failed")),
+            ("message", J::str(message)),
+            ("partId", J::str("prompt:template:resolution")),
+        ]));
     }
     // failedResolutionDiagnostic per failed part, then partial completeness.
     let mut missing = vec![];

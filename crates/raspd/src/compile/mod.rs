@@ -31,7 +31,7 @@ mod emit_codex;
 mod finalize;
 mod fs_tree;
 mod iarna;
-mod inspect;
+pub(crate) mod inspect;
 mod lock_schema;
 mod lockfile;
 mod materialize;

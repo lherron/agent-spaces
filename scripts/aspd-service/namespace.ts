@@ -40,6 +40,8 @@ export type ServiceConfig = {
   logDir?: string
   /** Optional node-local signing identity for the stable launchd executables. */
   codeSigningIdentity?: string
+  /** raspd's trusted wrkqd JSON-RPC URL. */
+  wrkqEndpoint?: string
   /** Present once `supervise` has handed the service lifetime to a user supervisor. */
   supervisor?: Supervisor | undefined
   /**

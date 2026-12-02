@@ -8,7 +8,7 @@ use super::vars::interpolate;
 use super::when::matches;
 use super::{Ctx, OBJECT_PROTOTYPE_KEYS};
 use crate::compile::util::{utf16_len, utf16_slice};
-use crate::compile::{Fwd, fwd};
+use crate::compile::{Fwd, fwd, fwd_at};
 use crate::json::J;
 
 /// SectionResolution `failed`: its source and reason, as Bun words them.
@@ -52,7 +52,7 @@ fn resolve_exec(command: &str, timeout: Option<f64>, ctx: &Ctx) -> Res {
     }
 }
 
-fn resolve_file(path: &str, required: bool, ctx: &Ctx) -> Result<Res, Fwd> {
+fn resolve_file(name: &str, path: &str, required: bool, ctx: &Ctx) -> Result<Res, Fwd> {
     let file = match template_ref(path, ctx) {
         Ok(f) => f,
         Err(Some(f)) => return Err(f),
@@ -75,6 +75,10 @@ fn resolve_file(path: &str, required: bool, ctx: &Ctx) -> Result<Res, Fwd> {
     };
     match content {
         Some(c) if !c.is_empty() => Ok(as_res(Some(interpolate(&c, ctx)?))),
+        _ if required && ctx.pinned.as_ref().is_some_and(|p| p.report_file_errors) => Err(fwd_at(
+            crate::reason!("required_context_file_missing"),
+            format!("Required context template file section \"{name}\" is missing: {file}"),
+        )),
         _ if required => Err(fwd(crate::reason!("required_context_file_missing"))),
         _ => Ok(Res::Empty),
     }
@@ -178,7 +182,7 @@ fn resolve_slot(source: &str, ctx: &Ctx) -> Result<Res, Fwd> {
 /// `resolveSection`'s content for one section whose predicate matched.
 pub(super) fn resolve_section(section: &Section, ctx: &Ctx) -> Result<Res, Fwd> {
     match &section.body {
-        Body::File { path, required } => resolve_file(path, *required, ctx),
+        Body::File { path, required } => resolve_file(&section.name, path, *required, ctx),
         Body::Inline(content) => Ok(as_res(Some(interpolate(content, ctx)?))),
         Body::Parts(parts) => {
             let mut included = vec![];

@@ -83,6 +83,20 @@ impl Connection {
             ("outcome".to_owned(), J::str(&c.outcome)),
             ("servedBy".to_owned(), J::str(served_by)),
         ];
+        if let Some(source) = source {
+            data.extend(
+                [
+                    ("principalRef", &source.principal_ref),
+                    ("via", &source.via),
+                ]
+                .into_iter()
+                .filter_map(|(key, value)| {
+                    value
+                        .as_deref()
+                        .map(|v| (key.into(), J::str(protocol::clip(v))))
+                }),
+            );
+        }
         if let Some(relay) = relay {
             data.push(("relay".into(), J::str(relay)));
         }

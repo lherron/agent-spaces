@@ -27,8 +27,8 @@ export async function checkOperations(rig: Rig, binary: string) {
       for (const [op, expected] of [
         ['catalogAgents', true],
         ['inspectAgent', true],
-        ['catalogAgentInspection', false],
-        ['inspectAgentSelection', false],
+        ['catalogAgentInspection', true],
+        ['inspectAgentSelection', true],
         ['prepareProcessInvocation', false],
       ] as const) {
         const surface = discovery[1]?.result?.ops?.find(
@@ -98,27 +98,15 @@ export async function checkOperations(rig: Rig, binary: string) {
       for (const [method, params, code, reason, appCode] of [
         ['catalogAgents', { evaluationContext }, undefined, undefined, undefined],
         ['catalogAgents', {}, -32602, 'invalid_params', undefined],
+        ['catalogAgentInspection', {}, undefined, undefined, undefined],
         [
           'catalogAgentInspection',
-          {},
+          { projectId: 'raspd-sole-nonexistent-project' },
           -32603,
           'internal_error',
-          'AGENT_INSPECTION_PRODUCER_UNAVAILABLE',
+          'AGENT_INSPECTION_PROJECT_NOT_FOUND',
         ],
-        [
-          'catalogAgentInspection',
-          { projectId: 'project' },
-          -32603,
-          'internal_error',
-          'AGENT_INSPECTION_PRODUCER_UNAVAILABLE',
-        ],
-        [
-          'inspectAgentSelection',
-          {},
-          -32603,
-          'internal_error',
-          'AGENT_INSPECTION_PRODUCER_UNAVAILABLE',
-        ],
+        ['inspectAgentSelection', {}, -32602, 'invalid_params', undefined],
         ['prepareProcessInvocation', {}, -32601, 'op_unsupported', undefined],
       ] as const) {
         const [, reply] = await drive(r.socket, [

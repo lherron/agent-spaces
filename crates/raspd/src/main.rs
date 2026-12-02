@@ -6,7 +6,7 @@
 //! Bun aspd on that private socket in the same namespace. Without it (sole
 //! mode, T-13018) there is no Bun: every forward is answered from the
 //! disposition table (`disposition`). It logs every request it receives to
-//! its own files and serves an observation-only cardo kernel on its own
+//! its own files and serves a cardo kernel on its own
 //! socket.
 //!
 //!     raspd serve --socket <abs> [--upstream <abs>] [--log <abs>]
@@ -46,6 +46,7 @@ mod release;
 mod server;
 
 use aspd_domain::{Observations, ServiceInfo};
+use compile::inspect::authority;
 use json::J;
 use logs::{Log, now_iso};
 use std::path::{Path, PathBuf};
@@ -53,7 +54,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-const USAGE: &str = "raspd serve --socket <absolute-path> [--upstream <absolute-path>] [--log <absolute-path>] [--kernel-socket <absolute-path>] [--kernel-root <absolute-path>] [--kernel-instance <name>] [--release-root <dir>] [--metrics-dir <absolute-path>]";
+const USAGE: &str = "raspd serve --socket <absolute-path> [--upstream <absolute-path>] [--log <absolute-path>] [--kernel-socket <absolute-path>] [--kernel-root <absolute-path>] [--kernel-instance <name>] [--release-root <dir>] [--metrics-dir <absolute-path>] [--wrkq-endpoint <http-url>]";
 /// Bun's own retire bound (launchd ExitTimeOut is 180 s).
 const RETIRE_LIMIT: Duration = Duration::from_secs(175);
 
@@ -67,6 +68,7 @@ struct Options {
     kernel_instance: Option<String>,
     release_root: Option<PathBuf>,
     metrics_dir: Option<PathBuf>,
+    wrkq_endpoint: reqwest::Url,
 }
 
 /// A supervised daemon: even a refused invocation is an L2 line on stderr.
@@ -101,8 +103,17 @@ fn parse(args: &[String]) -> Options {
     let mut kernel_instance = None;
     let mut release_root = None;
     let mut metrics_dir = None;
+    let mut wrkq_endpoint = authority::DEFAULT_ENDPOINT.parse().expect("wrkq endpoint");
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
+        if flag == "--wrkq-endpoint" {
+            wrkq_endpoint = it
+                .next()
+                .and_then(|value| reqwest::Url::parse(value).ok())
+                .filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
+                .unwrap_or_else(|| refuse_usage(args));
+            continue;
+        }
         if flag == "--kernel-instance" {
             let Some(value) = it.next() else {
                 refuse_usage(args)
@@ -141,6 +152,7 @@ fn parse(args: &[String]) -> Options {
         log,
         release_root,
         metrics_dir,
+        wrkq_endpoint,
     }
 }
 
@@ -275,7 +287,15 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
     let mut int = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|e| e.to_string())?;
 
-    // The kernel is observation only: if it can't start, aspc still serves.
+    let authority = Arc::new(authority::Authority::new(
+        release.clone(),
+        options.wrkq_endpoint,
+        log.clone(),
+    )?);
+    let kernel_authority = authority.clone();
+    let kernel_log = log.clone();
+
+    // If the mount cannot start, the aspc listener still serves.
     // The parts install no signal handlers. All blocking kernel work lives
     // outside tokio's async workers; this runtime owns both retire paths.
     let kernel_observations = observations.clone();
@@ -286,7 +306,13 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
         ..Default::default()
     };
     let kernel = match tokio::task::spawn_blocking(move || {
-        kernel::start(kernel_observations, kernel_args, RETIRE_LIMIT)
+        kernel::start(
+            kernel_observations,
+            kernel_args,
+            RETIRE_LIMIT,
+            kernel_authority,
+            kernel_log,
+        )
     })
     .await
     .unwrap_or_else(|e| Err(format!("kernel startup task: {e}")))
@@ -314,6 +340,7 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
         log.clone(),
         Some(metrics.clone()),
         observations,
+        authority,
     );
     let stop = Arc::new(Notify::new());
     let accept = tokio::spawn(server::serve(shared.clone(), listener, stop.clone()));

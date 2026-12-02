@@ -22,6 +22,49 @@ fn observation(name: &str, key: &[&str], payload: Value, title: &str) -> Value {
     })
 }
 
+pub const CATALOG_INSPECTION: &str = "aspd.catalogAgentInspection";
+pub const INSPECT_SELECTION: &str = "aspd.inspectAgentSelection";
+pub const INSPECTION_TIMEOUT_SECS: u64 = 60;
+
+pub fn inspection_operation(name: &str) -> Value {
+    let (description, example) = if name == CATALOG_INSPECTION {
+        (
+            "List agent inspection selections for an optional project.",
+            json!({}),
+        )
+    } else {
+        (
+            "Inspect a producer-listed agent selection.",
+            json!({
+                "agentId": "cody",
+                "request": {
+                    "schemaVersion": "agent-inspection-request/v2",
+                    "identifiers": {
+                        "agentId": "cody", "projectId": "agent-spaces",
+                        "mode": "task", "scope": "agent:cody:project:agent-spaces",
+                        "lane": "main", "harness": "codex-hrcpty", "presentation": false
+                    },
+                    "declaredOverrides": {}
+                }
+            }),
+        )
+    };
+    // Both transports run the ASPC boundary validator to produce matching
+    // refusals, including forbidden fields nested in the selection.
+    json!({
+        "name": name,
+        "description": description,
+        "fences": "none",
+        "effect": "read",
+        "long": true,
+        "holds": true,
+        "timeout": INSPECTION_TIMEOUT_SECS,
+        "examples": [{"args": example}],
+        "input": {"kind": "json"},
+        "output": {"kind": "json"},
+    })
+}
+
 pub fn declarations() -> Value {
     let service = payload(
         &[
@@ -118,6 +161,9 @@ pub fn declarations() -> Value {
             "reports_catch_up": true,
             "input": {"kind": "object", "fields": {}},
             "output": {"kind": "object", "fields": {}},
-        }],
+        },
+            inspection_operation(CATALOG_INSPECTION),
+            inspection_operation(INSPECT_SELECTION),
+        ],
     })
 }

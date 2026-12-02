@@ -188,12 +188,30 @@ per op, `relayed <= Bun's count <= relayed + upstream_failed`. Its cardo
 kernel serves protocol 3 and the observation graph `aspd` on
 `<ns>/run/raspd-kernel.sock` (`graph.inspect {graph: "aspd"}`):
 service and release, Bun upstream health, per-op native, relayed and
-upstream_failed counts, and the recent compiles. That kernel is never on the
-request path. It registers as the cardo app `aspd`; the unnamed instance at
+upstream_failed counts, and the recent compiles. The aspc listener runs
+independently of the mount. It registers as the cardo app `aspd`; the unnamed instance at
 cardo's standard root is addressed as `cardo aspd …`. Private kernels can set
 `--kernel-root <absolute-path>` and `--kernel-instance <name>`; the existing
 `--kernel-socket` path is unchanged. `kernel.stop` refuses `stop_unsupported`
 with the namespace stop recipe; SIGTERM or SIGINT retires both surfaces.
+
+### Agent inspection authority
+
+`aspc.catalogAgentInspection` and `aspc.inspectAgentSelection` serve the
+identifier-only catalog and inspection in fronted and sole mode. The same
+implementation serves `aspd.catalogAgentInspection` and
+`aspd.inspectAgentSelection` on the cardo mount. Both mount operations are
+unfenced Long reads with a 60-second timeout. Use `cardo aspd describe` with the
+operation name to read its declaration. raspd logs `principalRef` and `via`
+when the caller supplies them.
+
+For project-scoped requests, raspd reads `wrkq.project.listView` from wrkqd.
+Set `wrkqEndpoint` in the namespace service config or pass `--wrkq-endpoint` to a
+standalone raspd. The default is `http://mini:7171/v1/rpc`. raspd reads the node
+token from `~/.config/wrkq/node-token`, caches successful lists for 30 seconds,
+and keeps the last good list during an outage. The registered root must name a
+canonical checkout. When the registry has no root, raspd checks the identifier
+and registry path under `~/praesidium`.
 
 ### Roles: direct, fronted, sole
 

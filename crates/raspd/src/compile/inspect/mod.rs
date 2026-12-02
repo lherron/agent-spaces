@@ -12,12 +12,14 @@
 //! compile (evaluate.rs), so it writes exactly what Bun writes, under the same
 //! lock protocol. Unsupported inputs follow the same disposition rows as
 //! placement inspection.
+pub(crate) mod authority;
 mod caller_context;
 mod caller_input;
 mod evaluate;
 mod parts;
 mod placement;
 mod preparation;
+mod projects;
 
 use super::prompt::zones;
 use super::{Compiled, Phases, invalid_params};

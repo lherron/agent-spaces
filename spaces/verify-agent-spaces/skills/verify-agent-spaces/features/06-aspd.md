@@ -74,12 +74,13 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   moves Bun to `run/aspd-bun.sock`, starts raspd on `run/aspd.sock` (plus `run/raspd.json`, `run/raspd-kernel.sock`,
   `<logDir>/raspd{,.err}.log`) and records `frontDoor {bunSocketPath, label}` in the config; the label is used only
   when supervised. Status then reads `mode: "fronted"`, `bunAnswering`, `raspd.executablePath`, `raspdLaunchdPid`,
-  `publicFrontDoor.native` (the 11 ops raspd answers itself: `aspc.hello`, `health`, `version`, `surface`,
+  `publicFrontDoor.native` (the 13 ops raspd answers itself: `aspc.hello`, `health`, `version`, `surface`,
   `catalogAgents`, `inspectAgent` (333d21e7, T-13054: never relayed), `resolveRuntimeDeclaration`,
-  `observeRuntimeCapability`, `observeContinuationArtifact`, `compileHarnessInvocation`, `inspectRuntimePlacement`)
-  and both releases; `raspd.log` lines carry `servedBy: native|bun` and `relay`. raspd refuses `catalogAgentInspection`,
-  `inspectAgentSelection` (-32603 `AGENT_INSPECTION_PRODUCER_UNAVAILABLE`) and `prepareProcessInvocation` (-32601
-  `op_unsupported`) itself in every role (`servedBy: native`, `relay: refused`; hello reports them false). Only unknown
+  `observeRuntimeCapability`, `observeContinuationArtifact`, `compileHarnessInvocation`, `inspectRuntimePlacement`,
+  `catalogAgentInspection`, `inspectAgentSelection`) and both releases. `raspd.log` lines carry `servedBy: native|bun`
+  and `relay`. The two identifier-only inspection operations also appear as unfenced 60-second Long reads on
+  `cardo aspd`. raspd refuses `prepareProcessInvocation` (-32601 `op_unsupported`) in fronted and sole mode.
+  Only unknown
   methods and compile fallbacks still reach Bun when fronted (`servedBy: bun`, `relay: relayed`). Disable stops raspd
   and puts Bun back on the public socket (`mode: "direct"`); it refuses while sole.
 - **Roles: direct, fronted, sole (a7bc2bf7/a17fa694, T-13055/T-13039).** `status.role` and the activate result's
@@ -115,7 +116,7 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   `<kernel root>/run/cardo/kernels/aspd.json`, removed when raspd stops. raspd takes `--kernel-root`/`--kernel-instance`,
   but aspd-service passes neither, so the root is cardo's default `$HOME/praesidium/var`: the system record is
   `~/praesidium/var/run/cardo/kernels/aspd.json` (pid = `raspdLaunchdPid`), and its kernel log is the shared
-  `$HOME/praesidium/var/logs/aspd/kernel.log`. The kernel is observation only; aspc serves if it fails. On 2026-11-23
+  `$HOME/praesidium/var/logs/aspd/kernel.log`. The aspc listener serves independently of mount startup. On 2026-11-23
   the system record was **absent** while raspd 40019 served; the 2026-11-29 activation wrote it again (pid 22798 =
   `raspdLaunchdPid`, protocol 3.11, cardo 98881e9) (Gotchas, T-13646). `just conform-aspd` grades it on a built release (feature 7).
 - `aspc manifest|verify-release` (the compiler CLI) produces and checks the frozen release manifest.
@@ -133,9 +134,9 @@ which posts no wrkp fact) and `avs aspc ~/praesidium/var/aspd/run/aspd.sock <met
 
 ```bash
 just aspd-status ~/praesidium/var/aspd                     # role fronted; runningEqualsSelected; executablePath <ns>/bin/aspd
-avs aspc ~/praesidium/var/aspd/run/aspd.sock version       # frontDoor.sourceCommit == release.sourceCommit, role front, 11 native ops
+avs aspc ~/praesidium/var/aspd/run/aspd.sock version       # frontDoor.sourceCommit == release.sourceCommit, role front, 13 native ops
 codesign -dvv ~/praesidium/var/aspd/bin/aspd               # Identifier=com.praesidium.aspd, Authority=Praesidium Local Code Signing
-avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.hello    # catalogAgentInspection/inspectAgentSelection/prepareProcessInvocation false
+avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.hello    # catalogAgentInspection and inspectAgentSelection true
 avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.catalogAgents "{\"evaluationContext\": $(cat $CTX)}"
 grep '"aspc.catalogAgents"' ~/praesidium/var/logs/agent-spaces/raspd.log | tail -1   # listener raspd, servedBy native
 avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.noSuchMethod          # -32601 op_unknown; raspd.log servedBy bun, relay relayed
@@ -146,7 +147,7 @@ just install-asp-release ~/praesidium/var/aspd/releases/<sole-capable id> $NS/re
 just aspd-init $NS; just aspd-status $NS                  # serving unavailable, selectedRelease null
 just aspd-activate $NS <sole-capable id>                   # role direct, executableMode fixed, retention
 just aspd-sole-enable $NS                                  # refuses: namespace is direct
-just aspd-front-door-enable $NS; just aspd-front-door-status $NS   # fronted, 11 native; scratch record under <scratch>/khome
+just aspd-front-door-enable $NS; just aspd-front-door-status $NS   # fronted, 13 native; scratch record under <scratch>/khome
 avs aspc $NS/run/aspd.sock aspc.catalogAgents "{\"evaluationContext\": $(cat $CTX)}"   # $NS/logs/raspd.log servedBy native
 just aspd-activate $NS <pre-sole id>; just aspd-sole-enable $NS    # activates while fronted; sole-enable refuses (no raspd.sole/v1)
 just aspd-activate $NS <sole-capable id>; just aspd-sole-enable $NS   # mode sole; status role sole, runningProcess null
@@ -258,7 +259,7 @@ inherits no seat variables and its kernel record stays in the scratch; `T-14890/
 
 ## Proven when
 
-The system status shows `role: fronted`, `runningEqualsSelected: true`, `frontDoor.mode: "fronted"` with 11 native
+The system status shows `role: fronted`, `runningEqualsSelected: true`, `frontDoor.mode: "fronted"` with 13 native
 ops, a `serving.release.sourceCommit` that `git log` resolves and equals `version.frontDoor.sourceCommit`, and
 `runningProcess.executablePath` under `<ns>/bin`; hello and catalog answer over the socket, the refusals carry their
 codes, and `raspd.log` shows the catalog call `servedBy: native` and the unknown method `servedBy: bun` (the only

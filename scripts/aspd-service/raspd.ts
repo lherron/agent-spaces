@@ -103,6 +103,7 @@ export async function startRaspd(
   const logs = serviceLogPaths(p.ns, config)
   mkdirSync(logs.dir, { recursive: true, mode: 0o700 })
   const args = sole ? [] : ['--upstream', front.bunSocketPath]
+  if (config.wrkqEndpoint !== undefined) args.push('--wrkq-endpoint', config.wrkqEndpoint)
 
   if (supervisor !== undefined) {
     writeLaunchScript(
