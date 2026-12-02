@@ -7,6 +7,7 @@ import { classifyCodexRolloutLine } from '../codex-rollout/native'
 import type { ApplyInputResult, CancelInputResult, DriverContext } from '../driver'
 import { withDeliveryEvidence } from '../driver'
 import { getString } from '../hook-json'
+import { createHostWake } from './host-wake'
 import {
   type CodexDesktopNativeAttempt,
   type CodexDesktopNativeAttemptStore,
@@ -44,7 +45,31 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
   let attemptStore: CodexDesktopNativeAttemptStore | undefined
   let installationKey = ''
   let deliveryReason: string | undefined
+  let wakeEnabled = false
+  let queuedInputId: string | undefined
   const ownedInputIds = new Set<string>()
+  const hostWake = createHostWake((reason) =>
+    deps.ctx().emit('diagnostic', {
+      level: 'warn',
+      source: 'driver',
+      message: `Codex desktop host wake: ${reason}`,
+    })
+  )
+
+  function clearWake(): void {
+    hostWake.stop()
+    queuedInputId = undefined
+  }
+
+  function syncWake(row: CodexDesktopNativeAttempt): void {
+    if (!wakeEnabled) return
+    if (row.state === 'queued') {
+      queuedInputId = row.inputId
+      hostWake.start(deps.spec())
+    } else if (queuedInputId === row.inputId) {
+      clearWake()
+    }
+  }
 
   function requireAttemptStore(): CodexDesktopNativeAttemptStore {
     if (attemptStore === undefined) {
@@ -91,6 +116,7 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
   ): CodexDesktopNativeAttempt {
     const row = requireAttemptStore().update(installationKey, inputId, patch)
     if (code !== undefined && message !== undefined) emitAttempt(row, code, message)
+    syncWake(row)
     return row
   }
 
@@ -146,11 +172,14 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
     }
     const afterRollout = requireAttemptStore().get(installationKey, attempt.inputId) ?? attempt
     if (afterRollout.state === 'executed') return afterRollout
+    syncWake(afterRollout)
     let helper: CodexDesktopQueueHelper | undefined
     try {
       helper = await deps.openQueueHelper(deps.spec())
       const entries = await listAllQueued(helper, deps.spec().threadId)
       deliveryReason = undefined
+      const latest = currentAttempt(attempt.inputId)
+      if (!isUnresolvedCodexDesktopAttempt(latest)) return latest
       const queued = entries.find(
         (entry) => queueEntryClientId(entry) === attempt.clientUserMessageId
       )
@@ -167,13 +196,13 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
           'Codex desktop native queued input recovered without a second add'
         )
       }
-      if (attempt.state === 'writing' || attempt.state === 'indeterminate') {
+      if (latest.state === 'writing' || latest.state === 'indeterminate') {
         return updateAttempt(attempt.inputId, {
           state: 'indeterminate',
           detail: 'possibly-written attempt absent from queue and committed rollout',
         })
       }
-      return requireAttemptStore().get(installationKey, attempt.inputId) ?? attempt
+      return latest
     } catch (error) {
       deliveryReason = `desktop queue helper unavailable: ${errorMessage(error)}`
       deps.ctx().emit('driver.notice', {
@@ -189,6 +218,11 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
 
   return {
     deliveryReason: () => deliveryReason,
+
+    stopWake(): void {
+      wakeEnabled = false
+      clearWake()
+    },
 
     harnessLocalQueueDepth(): number {
       return attemptStore?.unresolved(installationKey) === undefined ? 0 : 1
@@ -206,12 +240,15 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
             : join(durableStateDir, 'codex-desktop-native-attempts.db'))
       )
       installationKey = desktopInstallationKey(spec)
+      wakeEnabled = true
       for (const attempt of attemptStore.list(installationKey)) {
         ownedInputIds.add(attempt.clientUserMessageId)
       }
     },
 
     close(): void {
+      wakeEnabled = false
+      clearWake()
       attemptStore?.close()
       attemptStore = undefined
     },
@@ -324,6 +361,7 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
           throw new Error('Codex thread/queue/add response did not carry queuedSubmission.id')
         }
         deliveryReason = undefined
+        if (currentAttempt(inputId).state === 'executed') return {}
         updateAttempt(
           inputId,
           { state: 'queued', queuedSubmissionId, detail: 'native queue add acknowledged' },

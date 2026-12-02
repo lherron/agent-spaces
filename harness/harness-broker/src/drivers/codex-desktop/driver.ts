@@ -208,6 +208,7 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
 
   function cleanup(): void {
     stopped = true
+    delivery.stopWake()
     watcher?.close()
     watcher = undefined
     if (poller !== undefined) clearInterval(poller)
