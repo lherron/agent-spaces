@@ -14,7 +14,6 @@ import {
   validateAspcInspectAgentSelectionRequest,
 } from 'spaces-aspc-protocol'
 import type {
-  AspcAgentCatalogRow,
   AspcAgentInspectionCatalogResponse,
   AspcAgentInspectionContextOption,
   AspcCatalogAgentInspectionRequest,
@@ -82,6 +81,8 @@ type CatalogAssembly = {
   projectRoot?: string | undefined
 }
 
+type CatalogRow = AspcAgentInspectionCatalogResponse['agents'][number]
+
 export function createAspcInspectionAuthority(
   compiler: AspcCompiler,
   options: AspcInspectionAuthorityOptions = {}
@@ -93,9 +94,12 @@ export function createAspcInspectionAuthority(
   const now = options.now ?? (() => new Date().toISOString())
   const scaffoldPackets = options.scaffoldPackets ?? (() => [])
 
-  async function assembleCatalog(projectId?: string): Promise<CatalogAssembly> {
+  async function assembleCatalog({
+    projectId,
+    includeThreadCapability,
+  }: AspcCatalogAgentInspectionRequest): Promise<CatalogAssembly> {
     const agentsRoot = requireAgentsRoot(configuredAgentsRoot)
-    const sourceCatalog = await catalogAgentSources({ agentsRoot })
+    const sourceCatalog = await catalogAgentSources({ agentsRoot, includeThreadCapability })
     if (projectId === undefined) {
       return {
         response: agentCatalogResponseSchema.parse({
@@ -110,7 +114,7 @@ export function createAspcInspectionAuthority(
     const projectRoot = await resolveTrustedProjectRoot(projectId, options.resolveProjectRoot)
     const contexts: Record<string, AspcAgentInspectionContextOption[]> = {}
     const profiles = new Map<string, Record<string, unknown>>()
-    const agents: AspcAgentCatalogRow[] = sourceCatalog.agents.map((sourceRow) => {
+    const agents: CatalogRow[] = sourceCatalog.agents.map((sourceRow) => {
       const profilePath = join(agentsRoot, sourceRow.agentId, 'agent-profile.toml')
       let optionsForAgent: AspcAgentInspectionContextOption[] = []
       let profile: Record<string, unknown> | undefined
@@ -164,7 +168,7 @@ export function createAspcInspectionAuthority(
       raw: AspcCatalogAgentInspectionRequest
     ): Promise<AspcAgentInspectionCatalogResponse> {
       const req = validateAspcCatalogAgentInspectionRequest(raw)
-      return (await assembleCatalog(req.projectId)).response
+      return (await assembleCatalog(req)).response
     },
 
     async inspectAgentSelection(
@@ -179,7 +183,7 @@ export function createAspcInspectionAuthority(
         )
       }
 
-      const assembly = await assembleCatalog(req.request.identifiers.projectId)
+      const assembly = await assembleCatalog({ projectId: req.request.identifiers.projectId })
       const row = assembly.response.agents.find(({ agentId }) => agentId === req.agentId)
       if (row === undefined) {
         throw authorityError(
@@ -334,7 +338,7 @@ function sameRecord(left: Record<string, unknown>, right: Record<string, unknown
   )
 }
 
-function withoutDefaultContext(row: AspcAgentCatalogRow): AspcAgentCatalogRow {
+function withoutDefaultContext(row: CatalogRow): CatalogRow {
   const { defaultContextSummary: _ignored, ...neutral } = row
   return neutral
 }

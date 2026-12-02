@@ -155,6 +155,7 @@ function validateCatalogRow(value: unknown, basePath: string, issues: Validation
       'displayName',
       'avatarUrl',
       'role',
+      'threadCapable',
       'sourceAvailability',
       'defaultContextSummary',
       'diagnostics',
@@ -182,6 +183,9 @@ function validateCatalogRow(value: unknown, basePath: string, issues: Validation
     issues.push(
       issue(`${basePath}.role`, 'invalid_type', `${basePath}.role must be a string or null`)
     )
+  }
+  if (row['threadCapable'] !== undefined) {
+    bool(row['threadCapable'], `${basePath}.threadCapable`, issues)
   }
 
   const availability = asRecord(row['sourceAvailability'], `${basePath}.sourceAvailability`, issues)

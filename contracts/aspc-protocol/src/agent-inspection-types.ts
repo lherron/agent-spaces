@@ -6,6 +6,7 @@ import type {
 /** Identifier-only consumer boundary for live agent roster discovery. */
 export interface AspcCatalogAgentInspectionRequest {
   projectId?: string | undefined
+  includeThreadCapability?: boolean | undefined
 }
 
 /** Identifier-only consumer boundary for a producer-listed agent selection. */
@@ -58,7 +59,7 @@ export type AspcAgentInspectionContextOption = {
 /** Shared public catalog returned to ACP, Taskboard, and native plugins. */
 export type AspcAgentInspectionCatalogResponse = {
   projectId: string | null
-  agents: AspcAgentCatalogRow[]
+  agents: (AspcAgentCatalogRow & { threadCapable?: boolean | undefined })[]
   contexts: Record<string, AspcAgentInspectionContextOption[]>
 }
 

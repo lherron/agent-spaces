@@ -110,7 +110,7 @@ pub(super) fn catalog(context: &J) -> Result<J, Fwd> {
         .and_then(J::as_str)
         .ok_or_else(invalid_params)?;
     let id = context.get("identifiers").ok_or_else(invalid_params)?;
-    catalog_sources(root, Some(id))
+    catalog_sources(root, Some(id), false)
 }
 
 pub(super) fn context_summary(id: &J) -> J {
@@ -122,7 +122,11 @@ pub(super) fn context_summary(id: &J) -> J {
     )
 }
 
-pub(super) fn catalog_sources(root: &str, default: Option<&J>) -> Result<J, Fwd> {
+pub(super) fn catalog_sources(
+    root: &str,
+    default: Option<&J>,
+    include_thread_capability: bool,
+) -> Result<J, Fwd> {
     let mut names: Vec<String> = std::fs::read_dir(root)
         .ok()
         .into_iter()
@@ -198,6 +202,12 @@ pub(super) fn catalog_sources(root: &str, default: Option<&J>) -> Result<J, Fwd>
         ]);
         if let Some(id) = default {
             row.set("defaultContextSummary", context_summary(id));
+        }
+        if include_thread_capability {
+            row.set(
+                "threadCapable",
+                J::Bool(parsed.as_ref().is_some_and(|p| p.thread_capable)),
+            );
         }
         row.set("warningCount", J::Num(0.0));
         row.set("errorCount", J::Num(diagnostics.len() as f64));

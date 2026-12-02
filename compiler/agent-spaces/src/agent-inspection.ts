@@ -57,6 +57,7 @@ export type AgentCatalogRow = {
   displayName: string
   avatarUrl?: string | undefined
   role: string | null
+  threadCapable?: boolean | undefined
   sourceAvailability: {
     profile: boolean
     soul: boolean
@@ -387,10 +388,11 @@ export async function catalogAgentsForContext(input: {
  */
 export async function catalogAgentSources(input: {
   agentsRoot: string
+  includeThreadCapability?: boolean | undefined
 }): Promise<AgentCatalogResult> {
   return {
     agents: listAgentDirectories(input.agentsRoot).map((agentId) =>
-      catalogRow(agentId, input.agentsRoot)
+      catalogRow(agentId, input.agentsRoot, input.includeThreadCapability)
     ),
   }
 }
@@ -535,7 +537,8 @@ export async function inspectAgentForContext(
 
 function catalogRow(
   agentId: string,
-  context: AgentInspectionEvaluationContext | string
+  context: AgentInspectionEvaluationContext | string,
+  includeThreadCapability = false
 ): AgentCatalogRow {
   const agentsRoot = typeof context === 'string' ? context : context.paths.agentsRoot
   const root = join(agentsRoot, agentId)
@@ -544,6 +547,7 @@ function catalogRow(
   let avatarUrl: string | undefined
   let displayName = agentId
   let role: string | null = null
+  let threadCapable = false
   if (!existsSync(profilePath)) {
     diagnostics.push({
       severity: 'error',
@@ -556,6 +560,7 @@ function catalogRow(
       avatarUrl = profile.identity?.avatar
       displayName = profile.identity?.display ?? agentId
       role = profile.identity?.role ?? null
+      threadCapable = profile.seats?.thread === true
     } catch (error) {
       diagnostics.push({
         severity: 'error',
@@ -579,6 +584,7 @@ function catalogRow(
     displayName,
     ...(avatarUrl !== undefined ? { avatarUrl } : {}),
     role,
+    ...(includeThreadCapability === true ? { threadCapable } : {}),
     sourceAvailability: {
       profile: existsSync(profilePath),
       soul: existsSync(join(root, 'SOUL.md')),

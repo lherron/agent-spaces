@@ -45,6 +45,7 @@ pub struct Placement {
 #[derive(Default)]
 pub struct Profile {
     pub operator: Option<bool>,
+    pub thread_capable: bool,
     pub placement: Option<Placement>,
     /// The `[provisioning]` scalars, by key.
     pub provisioning: Option<Vec<(String, J)>>,
@@ -521,6 +522,7 @@ pub fn parse(content: &str) -> R<Profile> {
         &[
             "version",
             "operator",
+            "seats",
             "placement",
             "provisioning",
             "identity",
@@ -545,6 +547,18 @@ pub fn parse(content: &str) -> R<Profile> {
             return fail("/operator", "must be a boolean");
         };
         profile.operator = Some(*b);
+    }
+    if let Some(seats) = parsed.get("seats") {
+        if !seats.is_record() {
+            return fail("/seats", "must be a table");
+        }
+        assert_only_keys(seats, &["thread"], "/seats")?;
+        if let Some(thread) = seats.get("thread") {
+            let J::Bool(thread) = thread else {
+                return fail("/seats/thread", "must be a boolean");
+            };
+            profile.thread_capable = *thread;
+        }
     }
     profile.placement = placement(parsed.get("placement"), "/placement")?;
     profile.provisioning = provisioning(parsed.get("provisioning"), "/provisioning")?;

@@ -63,6 +63,8 @@ export interface AgentRuntimeProfile {
   version: 4
   /** Declares that this agent may exercise operator-only host capabilities. */
   operator?: boolean | undefined
+  /** Base profile declarations for the inspection roster. */
+  seats?: { thread?: boolean | undefined } | undefined
   placement?: AgentProfilePlacement | undefined
   provisioning?: ProvisioningSettings | undefined
   identity?: AgentIdentity | undefined

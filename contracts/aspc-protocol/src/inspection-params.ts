@@ -64,7 +64,12 @@ export function validateCatalogAgentInspection(
   const params = requireRecord(value, basePath, issues)
   if (params === undefined) return
   validateOptionalInspectionIdentifier(params['projectId'], path(basePath, 'projectId'), issues)
-  rejectUnknownParams(params, new Set(['projectId']), basePath, issues)
+  const includeThreadCapability = params['includeThreadCapability']
+  if (includeThreadCapability !== undefined && typeof includeThreadCapability !== 'boolean') {
+    const flagPath = path(basePath, 'includeThreadCapability')
+    issues.push(issue(flagPath, ISSUE_CODE.invalidType, `${flagPath} must be a boolean`))
+  }
+  rejectUnknownParams(params, new Set(['projectId', 'includeThreadCapability']), basePath, issues)
 }
 
 export function validateInspectAgentSelection(

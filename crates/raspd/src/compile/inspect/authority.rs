@@ -127,7 +127,10 @@ impl Authority {
                     "The canonical ASP agents root is unavailable",
                 )
             })?;
-        let catalog = self.assemble_catalog(root, project_id, &checkpoint)?;
+        let include_thread_capability = method == CATALOG
+            && matches!(params.get("includeThreadCapability"), Some(J::Bool(true)));
+        let catalog =
+            self.assemble_catalog(root, project_id, include_thread_capability, &checkpoint)?;
         let (Some(agent_id), Some(request)) = (agent_id, request) else {
             return Ok(catalog.response);
         };
@@ -195,9 +198,11 @@ impl Authority {
         &self,
         root: &str,
         project_id: Option<&str>,
+        include_thread_capability: bool,
         checkpoint: &impl Fn(&str) -> Result<(), Error>,
     ) -> Result<Catalog, Error> {
-        let mut source = caller_input::catalog_sources(root, None).map_err(native_failure)?;
+        let mut source = caller_input::catalog_sources(root, None, include_thread_capability)
+            .map_err(native_failure)?;
         let J::Arr(mut agents) = source.remove("agents").expect("source catalog") else {
             unreachable!("catalog agents are an array");
         };
@@ -414,9 +419,14 @@ fn validate<'a>(method: &str, params: Option<&'a J>) -> Result<&'a J, Error> {
         Ok(object)
     };
     if method == CATALOG {
-        let params = record(params, "params", &["projectId"])?;
+        let params = record(params, "params", &["projectId", "includeThreadCapability"])?;
         if let Some(id) = params.get("projectId") {
             require_id(Some(id), "params.projectId")?;
+        }
+        if let Some(value) = params.get("includeThreadCapability")
+            && !matches!(value, J::Bool(_))
+        {
+            return Err(invalid("params.includeThreadCapability", "a boolean"));
         }
         return Ok(params);
     }

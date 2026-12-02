@@ -543,6 +543,7 @@ export function parseAgentProfile(content: string, filePath?: string): AgentRunt
     [
       'version',
       'operator',
+      'seats',
       'placement',
       'provisioning',
       'identity',
@@ -576,6 +577,18 @@ export function parseAgentProfile(content: string, filePath?: string): AgentRunt
       fail(source, '/operator', 'must be a boolean', 'type')
     }
     profile.operator = parsed['operator']
+  }
+  const seats = parsed['seats']
+  if (seats !== undefined) {
+    if (!isPlainObject(seats) || seats instanceof Date) {
+      fail(source, '/seats', 'must be a table', 'type')
+    }
+    assertOnlyKeys(seats, ['thread'], source, '/seats')
+    const thread = seats['thread']
+    if (thread !== undefined && typeof thread !== 'boolean') {
+      fail(source, '/seats/thread', 'must be a boolean', 'type')
+    }
+    profile.seats = thread === undefined ? {} : { thread }
   }
   const placement = parsePlacement(parsed['placement'], source, '/placement')
   if (placement !== undefined) {
