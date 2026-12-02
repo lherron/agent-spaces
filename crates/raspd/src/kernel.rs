@@ -86,12 +86,16 @@ pub fn start(
         "aspd is a launchd service; stop it with `just aspd-stop <namespace>` on its node",
     );
     openings.provider_json(declarations::declarations());
+    // The inspection handlers log their own L3 line, so they keep the
+    // envelope's raw `client` and `caller`; other ops admit no caller.
     openings.caller(|request| match request.envelope["op"].as_str() {
-        Some(CATALOG_INSPECTION | INSPECT_SELECTION) => request
-            .envelope
-            .get("caller")
-            .filter(|v| v.is_object())
-            .cloned(),
+        Some(CATALOG_INSPECTION | INSPECT_SELECTION) => Some(
+            ["client", "caller"]
+                .into_iter()
+                .filter_map(|key| Some((key.to_owned(), request.envelope.get(key)?.clone())))
+                .collect::<serde_json::Map<_, _>>()
+                .into(),
+        ),
         _ => None,
     });
     for (name, method) in [
@@ -121,9 +125,19 @@ pub fn start(
                         call.progress(json!({"phase": phase}));
                         Ok(())
                     });
+                    let envelope = call
+                        .caller
+                        .as_ref()
+                        .and_then(|v| crate::json::parse(v.to_string().as_bytes()));
+                    let source = crate::protocol::RequestSource::from_envelope(
+                        envelope.as_ref().and_then(|e| e.get("client")),
+                        envelope.as_ref().and_then(|e| e.get("caller")),
+                    );
                     let mut data = vec![
                         ("listener".into(), J::str("aspd")),
                         ("op".into(), J::str(name)),
+                        ("client".into(), J::str(&source.client)),
+                        ("caller".into(), J::str(&source.caller)),
                         ("servedBy".into(), J::str("native")),
                         (
                             "durationMs".into(),
@@ -134,13 +148,15 @@ pub fn start(
                             J::str(result.as_ref().err().map_or("ok", |e| e.code)),
                         ),
                     ];
-                    if let Some(caller) = &call.caller {
-                        data.extend(["principalRef", "via"].into_iter().filter_map(|key| {
-                            caller[key]
-                                .as_str()
-                                .map(|value| (key.into(), J::str(crate::protocol::clip(value))))
-                        }));
-                    }
+                    data.extend(
+                        [("principalRef", &source.principal_ref), ("via", &source.via)]
+                            .into_iter()
+                            .filter_map(|(key, value)| {
+                                value
+                                    .as_deref()
+                                    .map(|v| (key.into(), J::str(crate::protocol::clip(v))))
+                            }),
+                    );
                     request_log.event("info", "rpc", "rpc.request", data);
                     match result {
                         Ok(value) => serde_json::from_str(&value.to_json()).map_err(|_| {

@@ -36,6 +36,28 @@ pub struct RequestSource {
     pub via: Option<String>,
 }
 
+impl RequestSource {
+    /// L3 attribution from a request envelope's `client` and `caller`, for
+    /// every listener raspd logs requests on (aspc and the kernel mount).
+    pub fn from_envelope(client: Option<&J>, caller: Option<&J>) -> Self {
+        let label = |key| {
+            caller
+                .and_then(|v| v.get(key))
+                .and_then(J::as_str)
+                .map(str::to_owned)
+        };
+        Self {
+            client: match client {
+                Some(J::Str(c)) if !c.is_empty() => c.clone(),
+                _ => "unknown".into(),
+            },
+            caller: caller_label(caller).into(),
+            principal_ref: label("principalRef"),
+            via: label("via"),
+        }
+    }
+}
+
 fn caller_label(value: Option<&J>) -> &str {
     match value {
         None => "unknown",
@@ -72,27 +94,11 @@ pub fn classify(line: &[u8]) -> Frame {
         && !has_result
         && !has_error
     {
-        let client = match value.get("client") {
-            Some(J::Str(c)) if !c.is_empty() => c.clone(),
-            _ => "unknown".into(),
-        };
-        let caller = value.get("caller");
-        let label = |key| {
-            caller
-                .and_then(|v| v.get(key))
-                .and_then(J::as_str)
-                .map(str::to_owned)
-        };
         return Frame::Request(Request {
             id: id.clone(),
             method: method.clone(),
             params: value.get("params").cloned(),
-            source: RequestSource {
-                client,
-                caller: caller_label(caller).into(),
-                principal_ref: label("principalRef"),
-                via: label("via"),
-            },
+            source: RequestSource::from_envelope(value.get("client"), value.get("caller")),
         });
     }
     if matches!(method, Some(J::Str(_))) && id.is_none() && !has_result && !has_error {
