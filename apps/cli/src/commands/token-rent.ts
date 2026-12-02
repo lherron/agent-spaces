@@ -6,7 +6,6 @@ import { promisify } from 'node:util'
 import { parseScopeRef } from 'agent-scope'
 import chalk from 'chalk'
 import type { Command } from 'commander'
-import type { HarnessInvocationSpec } from 'spaces-harness-broker-protocol'
 import { readPraesidiumContextBlock } from 'spaces-harness-codex'
 
 import { exitWithAspError } from '../helpers.js'
@@ -134,12 +133,11 @@ interface RunsRow {
 interface InvocationRow {
   invocation_id?: string | undefined
   created_at?: string | undefined
-  spec_projection_json?: string | null | undefined
+  scope_ref: string | null
+  system_prompt_file: string | null
+  frontend: string | null
+  codex_home: string | null
 }
-
-type InvocationPromptSpec = Partial<
-  Pick<HarnessInvocationSpec, 'harness' | 'process' | 'launch' | 'correlation'>
->
 
 function estimateTokens(text: string): number {
   if (text.length === 0) return 0
@@ -306,14 +304,13 @@ async function hasTable(dbPath: string, table: string): Promise<boolean> {
  * the codex home's AGENTS.md (CODEX_HOME in the spec's locked env).
  */
 function invocationPrompt(
-  spec: InvocationPromptSpec
+  row: InvocationRow
 ): { systemPromptFile: string; prompt: string } | undefined {
-  const systemPromptFile = spec.launch?.systemPromptFile
+  const { system_prompt_file: systemPromptFile, frontend, codex_home: codexHome } = row
   if (systemPromptFile && existsSync(systemPromptFile)) {
     return { systemPromptFile, prompt: readFileSync(systemPromptFile, 'utf8') }
   }
-  const codexHome = spec.process?.lockedEnv?.['CODEX_HOME']
-  if (spec.harness?.frontend === 'codex' && codexHome) {
+  if (frontend === 'codex' && codexHome) {
     const agentsFile = join(codexHome, 'AGENTS.md')
     if (!existsSync(agentsFile)) return undefined
     const prompt = readPraesidiumContextBlock(readFileSync(agentsFile, 'utf8'))
@@ -342,10 +339,15 @@ async function loadLatestInvocationPrompts(
 ): Promise<Map<string, PlanArtifact>> {
   const plans = new Map<string, PlanArtifact>()
   if (!(await hasTable(dbPath, 'broker_invocations'))) return plans
-  // Newest invocation per scope keeps the row set small; agents fold below.
+  // Carry only prompt metadata through the window and stdout. Keep one
+  // candidate per scope so an agent can fall back if its newest prompt is gone.
   const sql = [
-    'select invocation_id, created_at, spec_projection_json from (',
-    'select invocation_id, created_at, spec_projection_json,',
+    'select invocation_id, created_at, scope_ref, system_prompt_file, frontend, codex_home from (',
+    'select invocation_id, created_at,',
+    "json_extract(spec_projection_json, '$.correlation.scopeRef') as scope_ref,",
+    "json_extract(spec_projection_json, '$.launch.systemPromptFile') as system_prompt_file,",
+    "json_extract(spec_projection_json, '$.harness.frontend') as frontend,",
+    "json_extract(spec_projection_json, '$.process.lockedEnv.CODEX_HOME') as codex_home,",
     "row_number() over (partition by json_extract(spec_projection_json, '$.correlation.scopeRef') order by created_at desc) as rn",
     'from broker_invocations where spec_projection_json is not null',
     ') where rn = 1 order by created_at desc',
@@ -353,21 +355,19 @@ async function loadLatestInvocationPrompts(
   const rows = await sqliteJson<InvocationRow>(dbPath, sql)
 
   for (const row of rows) {
-    if (!row.spec_projection_json || !row.created_at || !row.invocation_id) continue
-    const spec = JSON.parse(row.spec_projection_json) as InvocationPromptSpec
-    const scopeRef = spec.correlation?.['scopeRef']
-    if (typeof scopeRef !== 'string') continue
+    const scopeRef = row.scope_ref
+    if (typeof scopeRef !== 'string' || !row.created_at || !row.invocation_id) continue
     const agent = agentIdOf(scopeRef)
     if (!agent) continue
     if (plans.has(agent) || (agentFilter && agent !== agentFilter)) continue
-    const resident = invocationPrompt(spec)
+    const resident = invocationPrompt(row)
     if (!resident) continue
     plans.set(agent, {
       agent,
       scopeRef,
       createdAt: row.created_at,
       ...resident,
-      harness: spec.harness?.frontend,
+      harness: row.frontend ?? undefined,
       invocationId: row.invocation_id,
     })
   }

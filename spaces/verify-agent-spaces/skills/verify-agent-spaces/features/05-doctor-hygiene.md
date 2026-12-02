@@ -32,12 +32,9 @@ the agent-hygiene lint over skills and agent roots (`asp lint --hygiene`), and t
   with `missingPromptArtifact: no broker invocation whose resident prompt is still on disk`. `--json` rows carry
   `invocationId`, `harness` and `systemPromptFile`; `harness` is the spec's frontend (`claude-code`, `codex`,
   `muse-cli`, `antigravity-cli`, or null when unpriced), not the `broker_driver` the HRC DB groups by.
-  **Broken on the live HRC DB since 2026-11-30 (product gap T-14891):** its newest-per-scope window carries every
-  `spec_projection_json` through the sort (`apps/cli/src/commands/token-rent.ts#loadLatestInvocationPrompts`).
-  With 7,526 rows /
-  1,093 MB of specs (5,781 `codex-app-server` rows, 1,204 on 2026-11-23) both drive calls ran about 12 min and failed
-  `asp: stdout maxBuffer length exceeded` (`--json`: `{"error":{"message":"stdout maxBuffer length exceeded"}}`), no
-  report. The same window over ids alone answers in 0.8 s (`T-14890/05-doctor-hygiene/{drive,query-timing}.txt`).
+  Since T-14891, SQLite extracts the scope, prompt path, frontend and Codex home before sorting. On 2026-11-30,
+  sorting and exporting full invocation specs took about 12 minutes and exceeded the CLI's SQLite output buffer
+  (`T-14890/05-doctor-hygiene/drive.txt`).
 
 ## How to get to it
 
@@ -54,7 +51,7 @@ asp lint --hygiene $AVS_PROJECT/spaces/avs-demo/skills/avs-probe # Scanned 1 uni
 asp lint --hygiene $AVS_PROJECT/spaces/avs-demo --strict; echo $? # Scanned 0 units, exit 0
 asp lint --judge ~/praesidium/var/agents/clod                     # resolves to 4 units, exit 1 (no model run)
 asp token-rent --agent clod --now 2026-11-02T09:30:00Z
-asp token-rent --json --now 2026-11-02T09:30:00Z > $OUT          # 31 agents, 27 priced on 2026-11-23 (arris, blaze, foundry, stella unpriced); maxBuffer failure after ~12 min on 2026-11-30 (T-14891)
+asp token-rent --json --now 2026-11-02T09:30:00Z > $OUT
 python3 ~/praesidium/var/wrkq-artifacts/T-12323/05-doctor-hygiene/rent-check.py $OUT <agent>   # reported == computed
 sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
   "select broker_driver, count(*), sum(json_extract(spec_projection_json, '$.launch.systemPromptFile') is not null)
@@ -103,6 +100,7 @@ context block only). `asp harnesses --json` lists `gpt-6.1-terra` for agent-harn
 
 Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
 `var/wrkq-artifacts/T-14890/05-doctor-hygiene/drive.txt` (doctor, harnesses 7/7 with claude 2.1.332 and codex 0.172.0,
-hygiene, baseline and judge refusals as on 2026-11-23; T-11378 reproduces; **the token-rent clause is red**: both
-calls failed on stdout maxBuffer after ~12 min, product gap T-14891, so `rent-check.py` had no report to check). Last
-green token-rent: 2026-11-23, `T-14445/05-doctor-hygiene/drive.txt` (clod, mable, cody, larry and neon matched exactly).
+hygiene, baseline and judge refusals as on 2026-11-23; T-11378 reproduced).
+Token rent was verified again on the live HRC DB on 2026-12-02 for T-14891. Clod and neon matched the independent
+arithmetic check, and the complete reports from the old and new CLI matched on captured HRC report inputs.
+See `var/wrkq-artifacts/T-14891/05-doctor-hygiene/`.
