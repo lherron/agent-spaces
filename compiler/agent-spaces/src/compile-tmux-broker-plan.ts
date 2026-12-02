@@ -166,6 +166,17 @@ export async function compileTerminalBrokerPlan(
           )
         )
       : prepared.lockedEnv
+  if (resolved.toolPolicy === 'none') {
+    // Apply after the caller and bundle env have been composed.
+    Object.assign(lockedEnv, {
+      CLAUDE_CODE_AUTO_CONNECT_IDE: 'false',
+      ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+      CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS: '1',
+      CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS_EXCEPT: '',
+      ENABLE_LSP_TOOL: 'false',
+      ENABLE_TOOL_SEARCH: 'false',
+    })
+  }
   const { bundleIdentity, lockHash } = bundleIdentityAndLockHash(prepared.resolvedBundle)
   // pty is the PROCESS TRANSPORT; tmux is the broker terminal surface/host. The
   // tmux driver carries terminalHost so the validator can assert the surface

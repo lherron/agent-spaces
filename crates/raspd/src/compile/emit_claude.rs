@@ -56,6 +56,8 @@ pub(super) fn emit_claude(
             "--tools".into(),
             String::new(),
             "--strict-mcp-config".into(),
+            "--no-chrome".into(),
+            "--disable-slash-commands".into(),
         ]
     } else {
         vec!["--chrome".into()]
@@ -116,6 +118,10 @@ pub(super) fn emit_claude(
         args.extend(["--permission-mode".into(), mode]);
     }
     let mut disallowed = disallowed_request.clone();
+    if tool_free {
+        // Also remove tools introduced outside the initial built-in list.
+        disallowed.push("*".into());
+    }
     if claude.ask_user_question != Some(true) {
         disallowed.push("AskUserQuestion".into());
     }
@@ -144,7 +150,19 @@ pub(super) fn emit_claude(
     if let Some(p) = prompt.as_deref().filter(|p| !p.is_empty()) {
         adapter_env.push(("ASP_PRIMING_PROMPT".into(), p.to_owned()));
     }
-    let locked = locked_env(plan, adapter_env, tool_env);
+    let mut locked = locked_env(plan, adapter_env, tool_env);
+    if tool_free {
+        let restrictions = [
+            ("CLAUDE_CODE_AUTO_CONNECT_IDE", "false"),
+            ("ENABLE_CLAUDEAI_MCP_SERVERS", "false"),
+            ("CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS", "1"),
+            ("CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS_EXCEPT", ""),
+            ("ENABLE_LSP_TOOL", "false"),
+            ("ENABLE_TOOL_SEARCH", "false"),
+        ];
+        locked.retain(|(key, _)| !restrictions.iter().any(|(name, _)| key == name));
+        locked.extend(restrictions.map(|(key, value)| (key.into(), value.into())));
+    }
 
     // The start request (compileTmuxBrokerPlan).
     let mut launch = J::Obj(vec![]);

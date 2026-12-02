@@ -480,7 +480,9 @@ export class ClaudeAdapter implements HarnessAdapter {
     const needsSeparator = promptArgs.length === 1 && promptArgs[0] !== '-p'
     const toolFree = options.toolPolicy === 'none'
     const extraArgs = [
-      ...(toolFree ? ['--tools', '', '--strict-mcp-config'] : ['--chrome']),
+      ...(toolFree
+        ? ['--tools', '', '--strict-mcp-config', '--no-chrome', '--disable-slash-commands']
+        : ['--chrome']),
       ...(options.yolo ? ['--dangerously-skip-permissions'] : []),
       ...(options.remoteControl ? buildRemoteControlArgs(bundle, options) : []),
       ...(options.modelReasoningEffort ? ['--effort', options.modelReasoningEffort] : []),
@@ -499,6 +501,8 @@ export class ClaudeAdapter implements HarnessAdapter {
       permissionMode,
       disallowedTools: [
         ...(options.disallowedTools ?? []),
+        // Also remove tools introduced outside the initial built-in list.
+        ...(toolFree ? ['*'] : []),
         ...(options.askUserQuestion === true ? [] : ['AskUserQuestion']),
       ],
       settingSources,
