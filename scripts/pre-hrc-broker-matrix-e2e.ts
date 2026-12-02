@@ -235,7 +235,7 @@ export function matrixRowSelection(row: RowName): {
       return {
         harness: 'claude',
         modelProvider: 'anthropic',
-        model: 'claude-sonnet-4-5',
+        model: 'sonnet',
         presentation: true,
       }
     case 'real-muse-serve':

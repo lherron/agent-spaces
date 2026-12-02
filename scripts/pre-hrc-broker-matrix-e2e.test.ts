@@ -117,7 +117,7 @@ describe('pre-HRC broker matrix v2 catalog', () => {
     ['unix-jsonrpc-ndjson', 'codex', 'openai-codex', 'gpt-5.6-terra', false],
     ['real-codex', 'codex', 'openai-codex', 'gpt-5.6-terra', false],
     ['codex-tui', 'codex', 'openai-codex', 'gpt-5.6-terra', true],
-    ['real-claude-tmux', 'claude', 'anthropic', 'claude-sonnet-4-5', true],
+    ['real-claude-tmux', 'claude', 'anthropic', 'sonnet', true],
     ['real-muse-serve', 'muse', 'meta', 'muse-spark-1.3-contributor', false],
     ['muse-tmux', 'muse', 'meta', 'muse-spark-1.3-contributor', true],
   ] as const)(
