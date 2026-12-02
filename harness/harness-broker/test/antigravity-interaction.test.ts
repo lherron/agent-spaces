@@ -1,18 +1,39 @@
 import { expect, test } from 'bun:test'
-import type { InputId, TurnId } from 'spaces-harness-broker-protocol'
+import type {
+  InputId,
+  InvocationEvent,
+  InvocationEventEnvelope,
+  InvocationEventFor,
+  InvocationEventType,
+  TurnId,
+} from 'spaces-harness-broker-protocol'
 import { createAntigravityInteraction } from '../src/drivers/antigravity-shared/interaction'
 import {
   type DriverContext,
   deliveryEvidenceOf,
   steerRequiresOwnTurnOf,
 } from '../src/drivers/driver'
+import { invocationIdFrom } from './ids'
 
 function fixture(event: string) {
   const turn = { id: 'turn_test' as TurnId, latestHook: { event, startedAt: 1 } }
-  const emitted: Array<{ type: string; payload: unknown }> = []
-  const ctx = {
-    emit: (type: string, payload: unknown) => emitted.push({ type, payload }),
-  } as unknown as DriverContext
+  const invocationId = invocationIdFrom('inv_antigravity_interaction')
+  const emitted: InvocationEvent[] = []
+
+  function emitEvent<K extends InvocationEventType>(
+    event: InvocationEventFor<K>
+  ): InvocationEventEnvelope<K>
+  function emitEvent(event: InvocationEvent): InvocationEventEnvelope {
+    emitted.push(event)
+    return { invocationId, seq: emitted.length, time: new Date(0).toISOString(), ...event }
+  }
+
+  const ctx: DriverContext = {
+    invocationId,
+    clientCapabilities: {},
+    emit: (type, payload) => emitEvent({ type, payload }),
+    emitEvent,
+  }
   const interaction = createAntigravityInteraction({
     ctx,
     env: {},
