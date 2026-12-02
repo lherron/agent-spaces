@@ -39,13 +39,20 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   catalog collation and its `catalog_collation_init` refusal) are Linux-node facts.
 - **Stable executables (T-12225, d6e8c923/c9f35e8f).** Activating a release whose `release.json` `capabilities` lists
   `aspd.fixed-executable-release-root/v1` (built at or after c9f35e8f) stops the daemons, copies
-  `<release>/libexec/{aspd,raspd}` to `<ns>/bin/`, re-signs them `codesign -i com.praesidium.{aspd,raspd}` (ad hoc
-  unless `config.codeSigningIdentity` or `PRAESIDIUM_CODE_SIGNING_IDENTITY`), and runs them as `serve --socket …
+  `<release>/libexec/{aspd,raspd}` to `<ns>/bin/`, re-signs them `codesign -i com.praesidium.{aspd,raspd}`, and runs them as `serve --socket …
   --release-root <releasePath>`: `executableMode: "fixed"`. Any older release runs in place from its own launcher
   (`<release>/libexec/aspd serve --socket …`, no `--release-root`, no `executablePath`): `executableMode:
   "legacy-release"` and one `{"event":"stable-exec.legacy-fallback",…}` line in `activations.ndjson`. Rolling back to
   a pre-c9f35e8f release takes that path. The release top-level `aspd`/`raspd` are now small launcher scripts
   (`--release-info`, then `exec libexec/<name>`), so `cmp <release>/aspd <ns>/bin/aspd` always differs.
+- **Signing identity (f0b6e255).** `config.codeSigningIdentity`, then `PRAESIDIUM_CODE_SIGNING_IDENTITY`, wins, and
+  `-` forces ad hoc. Otherwise a node whose signing keychain exists
+  (`~/Library/Keychains/praesidium-codesign.keychain-db`, or `PRAESIDIUM_CODESIGN_KEYCHAIN`) signs as
+  "Praesidium Local Code Signing": activation unlocks it from the password file under `var/codesign/` and signs by
+  certificate SHA-1 restricted to that keychain. A node without the keychain signs ad hoc, and Linux does not sign
+  (`resolveSigningIdentity` in `scripts/aspd-service/daemon-launch.ts`). A stable identity keeps macOS TCC grants
+  across releases; an ad hoc cdhash changes every build and re-prompts. max3, hrcdev and mini were re-signed this way
+  on 2026-12-01.
 - **Release retention at activation (21f205f3, R-00600).** After a successful activation, `<ns>/releases` is pruned
   to the active release, the previous selection, the newest 3 by release-id timestamp, and any release whose path a
   running process names on its command line (`ps -Ao command`; `scripts/aspd-service/release-retention.ts`). The
@@ -127,7 +134,7 @@ which posts no wrkp fact) and `avs aspc ~/praesidium/var/aspd/run/aspd.sock <met
 ```bash
 just aspd-status ~/praesidium/var/aspd                     # role fronted; runningEqualsSelected; executablePath <ns>/bin/aspd
 avs aspc ~/praesidium/var/aspd/run/aspd.sock version       # frontDoor.sourceCommit == release.sourceCommit, role front, 11 native ops
-codesign -dv ~/praesidium/var/aspd/bin/aspd                # Identifier=com.praesidium.aspd, Signature=adhoc
+codesign -dvv ~/praesidium/var/aspd/bin/aspd               # Identifier=com.praesidium.aspd, Authority=Praesidium Local Code Signing
 avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.hello    # catalogAgentInspection/inspectAgentSelection/prepareProcessInvocation false
 avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.catalogAgents "{\"evaluationContext\": $(cat $CTX)}"
 grep '"aspc.catalogAgents"' ~/praesidium/var/logs/agent-spaces/raspd.log | tail -1   # listener raspd, servedBy native
@@ -226,8 +233,10 @@ inherits no seat variables and its kernel record stays in the scratch; `T-14890/
   the legacy one while a sleeper held af8c8306 removed 2336a218 and 356f3344 and kept af8c8306 as `inUse`; the next
   fixed activation then removed af8c8306 (2026-11-09, `T-12763/06-aspd/activate-{legacy,fixed}.json`). Detach any such
   sleeper (`>/dev/null 2>&1 &`) or `avs rec` waits on it.
-- A scratch activation in fixed mode writes and ad-hoc signs `<ns>/bin/*` inside the scratch: no keychain, no system
-  write (2026-11-02, `T-12323/06-aspd/drive.txt`).
+- A scratch activation in fixed mode writes and signs `<ns>/bin/*` inside the scratch, with no system write
+  (2026-11-02, `T-12323/06-aspd/drive.txt`, when it signed ad hoc). It picks the signing identity like any activation,
+  so on a node with the signing keychain it now signs as the node identity; set `codeSigningIdentity: "-"` to keep a
+  scratch ad hoc.
 - An unsupervised namespace logs to `<logDir>/aspd-<releaseId>-<startedAt>.log`, not `aspd.log`; `logDir` is
   `config.logDir` (`aspd-service.ts log-dir`), default `<ns>/logs`. The system namespace's is `~/praesidium/var/logs/agent-spaces`: `raspd.log` is the public listener's
   request log (`listener: raspd`, `servedBy: native|bun`, `relay`, `fallback`, `phases`) and `aspd.log`
