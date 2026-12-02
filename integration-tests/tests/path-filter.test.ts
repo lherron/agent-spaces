@@ -45,7 +45,9 @@ test('shell PATH filter survives rc reconstruction, nested shells, refresh and c
         "zsh -c 'command -v wrkq'; bash -c 'command -v wrkq'; sh -c 'command -v wrkq'; true"
       )
     ).toBe('')
+    const resolved = (await run('-c', 'command -v allowed')).trim()
     await preparePathFilter(root, ['wrkq'], true)
+    expect(Bun.spawnSync(['/bin/sh', '-c', '"$1"', 'sh', resolved]).exitCode).toBe(0)
     await Promise.all(Array.from({ length: 8 }, () => run('-c', check)))
     expect(await run('-c', 'command -v .stamp; command -v .source')).toContain('/farm/')
     await writeFile(join(bin, 'new-command'), '#!/bin/sh\nexit 0\n')

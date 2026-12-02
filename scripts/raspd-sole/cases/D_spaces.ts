@@ -364,18 +364,21 @@ const cases: ProbeCase[] = [
   },
   {
     reason: 'path_filter_reset',
-    id: 'path_filter_reset--farm-unremovable',
+    id: 'path_filter_reset--stamp-unlink-fails',
     method: C,
-    condition:
-      'the zdotdir/farm holds a mode-555 generation dir with an entry (rm -rf cannot unlink it)',
+    condition: 'the zdotdir/farm holds a directory named .build.x.stamp that cannot be unlinked',
     setup: (c) => {
       c.agent('p-pfu-agent', prof(['space:pm-path@dev']))
       const home = join(c.dir, 'asp-home')
-      const gen = join(home, 'codex-homes', 'project_p-pfu-agent', 'zdotdir', 'farm', '.build.x')
-      unlock(gen)
-      mkdirSync(gen, { recursive: true })
-      writeFileSync(join(gen, 'entry'), 'x\n')
-      chmodSync(gen, 0o555)
+      const stamp = join(
+        home,
+        'codex-homes',
+        'project_p-pfu-agent',
+        'zdotdir',
+        'farm',
+        '.build.x.stamp'
+      )
+      mkdirSync(stamp, { recursive: true })
     },
     params: (c) => ({ ...c.compileFor('p-pfu-agent'), aspHome: join(c.dir, 'asp-home') }),
   },

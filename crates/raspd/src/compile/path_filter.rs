@@ -2,6 +2,11 @@
 use super::materialize::atomic_write;
 use super::{Fwd, fwd, fwd_at};
 use crate::reads::jspath::join;
+use std::collections::HashSet;
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 const BODY: &str = r#"
 () {
@@ -95,22 +100,86 @@ pub fn prepare(scope_root: &str, exclude: &[String], materialize: bool) -> Resul
         return Ok(());
     }
     let zdotdir = join(&[scope_root, "zdotdir"]);
-    std::fs::create_dir_all(&zdotdir).map_err(|_| fwd(crate::reason!("path_filter_mkdir")))?;
-    // Bun's rm(farm, { recursive: true, force: true }): a farm that is a file
-    // or a symlink is unlinked; only one rm -rf cannot remove refuses.
-    let farm = join(&[&zdotdir, "farm"]);
-    let removed = match std::fs::symlink_metadata(&farm) {
-        Ok(m) if m.is_dir() => std::fs::remove_dir_all(&farm),
-        Ok(_) => std::fs::remove_file(&farm),
-        Err(e) => Err(e),
-    };
-    match removed {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(fwd_at(crate::reason!("path_filter_reset"), e.to_string())),
-    }
+    fs::create_dir_all(&zdotdir).map_err(|_| fwd(crate::reason!("path_filter_mkdir")))?;
+    reset_farm(&Path::new(&zdotdir).join("farm"))
+        .map_err(|e| fwd_at(crate::reason!("path_filter_reset"), e.to_string()))?;
     for (name, content) in files(exclude) {
         atomic_write(&join(&[&zdotdir, &name]), &content)?;
+    }
+    Ok(())
+}
+
+fn reset_farm(farm: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(farm) {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => return unlink_if_present(farm),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    }
+    let entries = fs::read_dir(farm)?.collect::<io::Result<Vec<_>>>()?;
+    // Keep the published paths usable. Missing stamps make the next shell rebuild.
+    for entry in &entries {
+        if entry.file_name().as_encoded_bytes().ends_with(b".stamp") {
+            unlink_if_present(&entry.path())?;
+        }
+    }
+    let _ = prune_farm(farm, &entries);
+    Ok(())
+}
+
+fn unlink_if_present(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+fn prune_farm(farm: &Path, entries: &[fs::DirEntry]) -> io::Result<()> {
+    let cutoff = SystemTime::now() - Duration::from_secs(60 * 60);
+    let mut targets = HashSet::new();
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        if name.ends_with(b".stamp") || (name.starts_with(b".build.") && name.ends_with(b".link")) {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(kind) if kind.is_symlink() => {}
+            Ok(_) => continue,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        }
+        match entry.path().canonicalize() {
+            Ok(path) => {
+                targets.insert(path);
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let farm = farm.canonicalize()?;
+    for entry in entries {
+        let name = entry.file_name();
+        if !name.as_encoded_bytes().starts_with(b".build.") {
+            continue;
+        }
+        let generation = farm.join(name);
+        if targets.contains(&generation) {
+            continue;
+        }
+        let Ok(metadata) = generation.symlink_metadata() else {
+            continue;
+        };
+        if metadata.is_dir()
+            && metadata.modified().is_ok_and(|mtime| mtime < cutoff)
+            && fs::remove_dir_all(&generation).is_ok()
+        {
+            for suffix in [".stamp", ".link"] {
+                let mut sibling = generation.clone();
+                sibling.as_mut_os_string().push(suffix);
+                let _ = unlink_if_present(&sibling);
+            }
+        }
     }
     Ok(())
 }

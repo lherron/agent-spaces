@@ -1,4 +1,5 @@
-import { mkdir, rm } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
+import { lstat, mkdir, readdir, realpath, rm, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { atomicWrite } from 'spaces-config'
 
@@ -79,6 +80,54 @@ export function pathFilterFiles(exclude: readonly string[]): Record<string, stri
   return files
 }
 
+async function resetPathFilterFarm(farm: string): Promise<void> {
+  const metadata = await lstat(farm).catch(ignoreMissing)
+  if (!metadata) return
+  if (!metadata.isDirectory()) {
+    await unlink(farm).catch(ignoreMissing)
+    return
+  }
+
+  const entries = await readdir(farm, { withFileTypes: true })
+  // Keep the published paths usable. Missing stamps make the next shell rebuild.
+  for (const entry of entries) {
+    if (entry.name.endsWith('.stamp')) await unlink(join(farm, entry.name)).catch(ignoreMissing)
+  }
+
+  await prunePathFilterFarm(farm, entries).catch(() => {})
+}
+
+function ignoreMissing(error: NodeJS.ErrnoException): undefined {
+  if (error.code !== 'ENOENT') throw error
+  return undefined
+}
+
+async function prunePathFilterFarm(farm: string, entries: Dirent[]): Promise<void> {
+  const cutoff = Date.now() - 60 * 60 * 1000
+  const targets = new Set<string>()
+  for (const entry of entries) {
+    if (!entry.isSymbolicLink() || entry.name.endsWith('.stamp')) continue
+    if (entry.name.startsWith('.build.') && entry.name.endsWith('.link')) continue
+    const target = await realpath(join(farm, entry.name)).catch(ignoreMissing)
+    if (target !== undefined) targets.add(target)
+  }
+  const canonicalFarm = await realpath(farm)
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith('.build.')) continue
+    const generation = join(canonicalFarm, entry.name)
+    if (targets.has(generation)) continue
+    const metadata = await lstat(generation).catch(() => undefined)
+    if (!metadata?.isDirectory() || metadata.mtimeMs >= cutoff) continue
+    try {
+      await rm(generation, { recursive: true, force: true })
+      await unlink(`${generation}.stamp`).catch(() => {})
+      await unlink(`${generation}.link`).catch(() => {})
+    } catch {
+      // Cleanup is best-effort.
+    }
+  }
+}
+
 /** Preview computes the same path and bytes but performs no writes. */
 export async function preparePathFilter(
   scopeRoot: string,
@@ -89,8 +138,7 @@ export async function preparePathFilter(
   const files = pathFilterFiles(exclude)
   if (materialize && exclude.length > 0) {
     await mkdir(zdotdir, { recursive: true })
-    // Every birth discards stale farm state. Shells build from their real PATH.
-    await rm(join(zdotdir, 'farm'), { recursive: true, force: true })
+    await resetPathFilterFarm(join(zdotdir, 'farm'))
     for (const [name, content] of Object.entries(files)) {
       await atomicWrite(join(zdotdir, name), content)
     }
