@@ -12,6 +12,7 @@
  * --project-only declares the loaded locks the whole root set.
  */
 
+import { readFile } from 'node:fs/promises'
 import chalk from 'chalk'
 import type { Command } from 'commander'
 
@@ -20,7 +21,7 @@ import {
   type GCOptions,
   type GCRootLock,
   OTHER_PROJECT_LOCKS_NONE_REASON,
-  type ScopeRootDecision,
+  type ScopeRootGCResult,
   loadGCRoots,
   retireScopeRoots,
   runGC,
@@ -46,10 +47,39 @@ function parseMinAgeDays(value: string): number {
   return days
 }
 
-function scopeRootLine(decision: ScopeRootDecision, dryRun: boolean): string {
-  const verb = decision.retire ? (dryRun ? 'would retire' : 'retired') : `kept (${decision.reason})`
-  const error = decision.error ? ` FAILED: ${decision.error}` : ''
-  return `  ${verb.padEnd(26)} ${formatBytes(decision.bytes).padStart(10)}  ${decision.name}  ${decision.detail}${error}`
+function printScopeRoots(result: ScopeRootGCResult, dryRun: boolean): void {
+  for (const entry of result.decisions) {
+    const action = entry.retired ? 'retired' : entry.retire ? 'would retire' : 'keep'
+    console.log(
+      `  ${entry.name}	${action}	${entry.reason}	home=${entry.bytes}	sessions=${entry.sessionFiles}/${entry.sessionBytes}B	logs=${entry.logBytes}B	rotate=${dryRun ? entry.rotateBytes : entry.rotatedBytes}B	cache=${entry.cacheBytes}B	clone=${dryRun ? entry.cloneBytes : entry.clonedBytes}B${entry.error ? `	FAILED: ${entry.error}` : ''}`
+    )
+    for (const path of entry.skippedOpen) console.log(`    open, skipped ${path}`)
+    for (const path of entry.skippedChanged) console.log(`    changed, skipped ${path}`)
+  }
+  const homes = result.decisions.filter((entry) => (dryRun ? entry.retire : entry.retired))
+  const retiredBytes = homes.reduce((sum, entry) => sum + entry.bytes, 0)
+  const archivedBytes = homes.reduce((sum, entry) => sum + entry.sessionAllocatedBytes, 0)
+  const logBytes = result.decisions.reduce(
+    (sum, entry) => sum + (dryRun ? entry.rotateBytes : entry.rotatedBytes),
+    0
+  )
+  const cloneBytes = result.decisions.reduce(
+    (sum, entry) => sum + (dryRun ? entry.cloneBytes : entry.clonedBytes),
+    0
+  )
+  console.log(
+    `Scope roots scanned: ${result.decisions.length}. ${dryRun ? 'Would retire' : 'Retired'}: ${homes.length}`
+  )
+  console.log(
+    `Home bytes: ${retiredBytes}. Archive bytes: ${archivedBytes}. Log bytes: ${logBytes}. Cache bytes ${dryRun ? 'eligible for cloning' : 'cloned'}: ${cloneBytes}`
+  )
+  const total = result.decisions.reduce((sum, entry) => sum + entry.bytes, 0)
+  console.log(`Scanned home bytes (shared blocks counted per file): ${total}`)
+  if (result.volumeAvailableBytes) {
+    console.log(`Volume available bytes: ${JSON.stringify(result.volumeAvailableBytes)}`)
+  }
+  if (result.stoppedPhase) console.error(`Stopped during ${result.stoppedPhase}`)
+  if (result.errors) console.error(`Homes with errors: ${result.errors}`)
 }
 
 /**
@@ -68,7 +98,9 @@ export function registerGcCommand(program: Command): void {
       '--project-only',
       'Collect snapshots and cache entries against the project and global locks alone, deleting what other projects reference'
     )
-    .option('--scope-roots', 'Also retire unused scope roots under codex-homes')
+    .option('--scope-roots', 'Maintain Codex homes without running store garbage collection')
+    .option('--approved-plan <path>', 'Restrict Codex maintenance to a prior scope-root dry run')
+    .option('--json', 'Output the Codex scope-root maintenance report as JSON')
     .option(
       '--min-age-days <days>',
       'Scope roots newer than this are kept',
@@ -79,12 +111,33 @@ export function registerGcCommand(program: Command): void {
       const { paths } = resolvePaths(options)
       const dryRun = Boolean(options.dryRun)
 
-      console.log(chalk.blue('Running garbage collection...'))
-      console.log(`  Store: ${paths.snapshots}`)
-      console.log(`  Cache: ${paths.cache}`)
-      console.log('')
-
       try {
+        if (options.scopeRoots) {
+          if (options.projectOnly)
+            throw new Error('--scope-roots cannot be combined with --project-only')
+          const approved = options.approvedPlan
+            ? (JSON.parse(await readFile(options.approvedPlan, 'utf8')) as ScopeRootGCResult)
+            : undefined
+          const result = await retireScopeRoots({
+            aspHome: paths.aspHome,
+            minAgeDays: options.minAgeDays,
+            dryRun,
+            ...(options.project ? { projectPath: options.project } : {}),
+            ...(approved ? { approved } : {}),
+          })
+          if (options.json) console.log(JSON.stringify(result, null, 2))
+          else printScopeRoots(result, dryRun)
+          if (result.errors) process.exitCode = 1
+          return
+        }
+        if (options.approvedPlan || options.json) {
+          throw new Error('--approved-plan and --json require --scope-roots')
+        }
+        console.log(chalk.blue('Running garbage collection...'))
+        console.log(`  Store: ${paths.snapshots}`)
+        console.log(`  Cache: ${paths.cache}
+`)
+
         const projectPath = options.project ?? (await findProjectRoot())
         // Refuses, before anything is deleted, when a lock exists but cannot be read.
         const roots = await loadGCRoots({ paths, projectPath })
@@ -114,22 +167,6 @@ export function registerGcCommand(program: Command): void {
 
         const result = await runGC(roots.lockFiles, gcOptions)
 
-        const scopeRoots = options.scopeRoots
-          ? await retireScopeRoots({
-              aspHome: paths.aspHome,
-              minAgeDays: options.minAgeDays,
-              dryRun,
-            })
-          : undefined
-
-        if (scopeRoots) {
-          console.log(`Scope roots (${paths.aspHome}/codex-homes, min age ${options.minAgeDays}d):`)
-          for (const decision of scopeRoots.decisions) {
-            console.log(scopeRootLine(decision, dryRun))
-          }
-          console.log('')
-        }
-
         if (dryRun) {
           console.log(chalk.yellow('Dry run - no files deleted'))
           console.log('')
@@ -140,20 +177,6 @@ export function registerGcCommand(program: Command): void {
         console.log(`  Cache entries removed: ${result.cacheEntriesDeleted}`)
         console.log(`  Bundle versions removed: ${result.bundleVersionsDeleted}`)
         console.log(`  Space freed: ${formatBytes(result.bytesFreed)}`)
-        if (scopeRoots) {
-          const verb = dryRun ? 'would retire' : 'retired'
-          const bucket = (reason: keyof typeof scopeRoots.counts) =>
-            `${scopeRoots.counts[reason]} (${formatBytes(scopeRoots.bytes[reason])})`
-          console.log(`  Scope roots scanned: ${scopeRoots.decisions.length}`)
-          console.log(`    kept by live reference: ${bucket('live')}`)
-          console.log(`    kept by age: ${bucket('age')}`)
-          console.log(`    kept by session history: ${bucket('history')}`)
-          console.log(`    kept not a scope root: ${bucket('not-scope-root')}`)
-          console.log(`    ${verb}: ${bucket('retire')}`)
-          if (scopeRoots.errors)
-            console.log(chalk.red(`    failed to retire: ${scopeRoots.errors}`))
-          if (scopeRoots.errors) process.exitCode = 1
-        }
       } catch (error) {
         exitWithAspError(error, options)
       }

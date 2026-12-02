@@ -42,16 +42,13 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   `ASP_HOME/cache/<hash>`, `--output` gets `settings.json`. With no lock it installs first and warns `[W101] Lock file
   was missing and has been auto-generated`; `--no-install` refuses instead: `No lock file found. Run install first or
   set autoInstall: true`, exit 1 (2026-11-23, `T-14445/02-install-build/drive.txt`).
-- `asp gc [--dry-run] [--project-only] [--scope-roots [--min-age-days N]]`: prints its root locks under `Roots:`
-  (project `asp-lock.json`, `ASP_HOME/global-lock.json`), keeps snapshots and cache entries unless `--project-only`,
-  prunes stale bundle versions (keep 3, 15 min: `core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_RETAIN_RECENT` and `core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_MIN_AGE_MS`), and with `--scope-roots` retires unused
-  `codex-homes/<scope>` roots. An unreadable or unparseable lock refuses `gc refused: <kind> lock <path> exists but
-  cannot be read: …`, exit 1. Per scope root the first rule that keeps it wins (`core/config/src/store/scope-root-gc.ts#retireScopeRoots`):
-  `kept (not-scope-root)` (name not `<project>_<agent>` or a runtime key), live reference (a running process's argv/env names a path under it; summary bucket `kept by live
-  reference`), `kept (age)` (newest bundle version younger than `--min-age-days`, default 30), `kept
-  (history)` (non-empty `sessions/`, 480d69ec), else `would retire` / `retired` (rename to `.retiring-*`, then rm). A
-  negative `--min-age-days` refuses `must be a non-negative number`, exit 1. A root the project lock still names but no
-  process uses is retired; the next `install` recreates it (2026-11-16, `T-13644/02-install-build/drive.txt`).
+- `asp gc [--dry-run] [--project-only]` prints the project and global root locks and prunes stale bundle versions
+  (keep 3, 15 min). Snapshots and cache entries are kept unless `--project-only` is set. An unreadable or unparseable
+  root lock refuses the run.
+- `asp gc --scope-roots [--dry-run] [--json] [--approved-plan FILE] [--min-age-days N]` maintains Codex
+  homes. Old unreachable homes are archived and verified before retirement, while reachable and ambiguous homes
+  are kept. Closed oversized log families can rotate in place and matching closed cache files can share APFS
+  blocks. For reachability rules, per-home output and the daily launch job, see [Codex home maintenance](../../../../../docs/codex-home-maintenance.md).
 - `asp init [-t name] [--force]`: a new `asp-targets.toml` with one target composing `space:defaults@dev`.
 - `asp add <ref> --target t [--no-install]` / `asp remove <id> --target t [--no-install]`: edit only the target's
   compose list (comments kept), then install that target; other targets keep their lock entries. `add` validates
@@ -126,8 +123,8 @@ mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat asp-targets.t
 `asp install` writes a lock naming both targets and the probe skill appears in each harness layout; the claude
 `settings.json` has `idleCompaction: false`; `build --output` writes `settings.json` (and, until T-11377, empty
 project-space plugins); `gc --dry-run` deletes nothing and prints both locks under `Roots:`, a broken lock refuses
-it, and `--scope-roots` keeps by age, history and not-a-scope-root and retires the rest; `upgrade` updates both targets; the add/remove legs keep
-the other target locked, leave the file unchanged on failure and keep its comments.
+it, and `--scope-roots` keeps reachable homes and verifies archives before retiring unreachable ones. `upgrade` updates
+both targets. The add/remove legs keep the other target locked, leave the file unchanged on failure and keep its comments.
 
 Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
 `var/wrkq-artifacts/T-14890/02-install-build/drive.txt` (every T-13644/T-14445 leg rerun: roots, both refusals, every
