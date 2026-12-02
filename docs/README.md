@@ -27,6 +27,7 @@ read and verify the repository's active architecture records.
 | [Materialization and install](materialization-install-flow.md) | guide | | |
 | [aspd compile and release hosting](aspd.md) | guide | | |
 | [Standalone ASP releases](standalone-asp-releases.md) | guide | | |
+| [Codex home maintenance](codex-home-maintenance.md) | guide | | |
 | [Codex Desktop self-join](codex-desktop-join.md) | guide | | |
 | [Claude Desktop self-join](claude-desktop-join.md) | guide | | |
 | [Agent hygiene lint policy](agent-hygiene/lint-rules.md) | guide | | |
