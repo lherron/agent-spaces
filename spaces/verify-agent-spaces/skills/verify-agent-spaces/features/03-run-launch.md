@@ -43,7 +43,7 @@ pointer to it).
   `claims_task` refuses `/claims_task: unknown property "claims_task"`, exit 1 (scratch `--agent-root` copy of cody).
 - **Agent-local tools (abddce66 doc).** When `<agentRoot>/tools/bin` exists, a direct launch sets
   `ASP_AGENT_TOOLS_DIR`/`ASP_AGENT_TOOLS_BIN` and puts `tools/bin` first on `PATH`
-  (`core/runtime/src/agent-local-runtime.ts:117-136`); `--print-command` shows all three. No canonical agent has a
+  (`core/runtime/src/agent-local-runtime.ts#prepareAgentToolRuntime`); `--print-command` shows all three. No canonical agent has a
   `tools/bin` today; drive it on a scratch `ASP_AGENTS_ROOT` copy, which also moves the spaces root, so link
   `spaces/` in (2026-11-30, `T-14890/03-run-launch/drive.txt`).
 - Models follow the catalog: `gpt-6.1-terra` (e3bb1213) is accepted on codex, codex-hrcpty and agent-harness and

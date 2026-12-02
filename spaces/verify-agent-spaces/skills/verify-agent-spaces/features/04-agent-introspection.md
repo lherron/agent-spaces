@@ -103,8 +103,10 @@ asp agents inspect --request $REQ --context $CTX --json
   `agent-root:///DESKTOP_SESSION.md` and it has no SOUL.md, which matters only if something compiles its prompt
   (2026-11-30, `T-14890/04-agent-introspection/{request,context}-vega.json`).
 - **A joined Claude Desktop Bash is a vega identity.** `desktop-join --harness claude-desktop` writes `caller-env.sh`
-  (`harness/harness-broker/src/desktop-join-claude-env.ts:31-39`: `ASP_AGENT_ID=vega`, `ASP_PROJECT`, `ASP_SCOPE_REF`,
-  `ASP_TASK_ID=claude-<session>`, `AGENT_LANE`, `HRC_SESSION_REF`, `HRC_RUNTIME_ID`), and `asp self inspect` reads it
+  via `harness/harness-broker/src/desktop-join-claude-env.ts#writeClaudeCallerEnv`. The file exports
+  `ASP_AGENT_ID=vega`, `ASP_PROJECT`, `ASP_SCOPE_REF`,
+  `ASP_TASK_ID=claude-<session>`, `AGENT_LANE`, `HRC_SESSION_REF`, and `HRC_RUNTIME_ID` while the joiner is live.
+  `asp self inspect` reads it
   as `agent: vega (compatibility: ASP_AGENT_ID)`, task `claude-<session>`. Simulate it with those variables and every
   seat `AGENT_*`/`ASP_HANDLE` variable unset; a leftover `AGENT_SESSION_REF` or `AGENT_TASK` wins session and task
   (2026-11-30, `T-14890/04-agent-introspection/drive.txt`).

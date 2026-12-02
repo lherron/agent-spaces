@@ -114,7 +114,7 @@ mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat asp-targets.t
 - The project id in bundle paths and `ASP_PROJECT` is the project directory's basename (`project` on a scratch).
 - **Install halts only on E208.** After populating the store, install lints and stops on `E208` alone (a SKILL.md with
   no frontmatter): `✘ Skill lint errors found:` then the `[E208]` row, exit 1, lock unchanged. A W204 `hooks/` dir and
-  other error-severity rows install with exit 0 (`core/config/src/orchestration/install.ts:365-392`; 2026-11-30,
+  other error-severity rows install with exit 0 (`core/config/src/orchestration/install.ts#install`; 2026-11-30,
   scratch copy, `T-14890/02-install-build/drive.txt`).
 - **`install --asp-home` also creates `$HOME/.asp`** (product gap T-13647, same shape as doctor's T-11378): with
   `ASP_HOME` unset, bundles land in the flag dir but `cache projects repo snapshots sources tmp` appear under

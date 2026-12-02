@@ -11,17 +11,19 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
 
 - `harness-broker run --transport stdio|unix`; `broker.hello` answers `brokerInfo`, `protocolVersion`,
   `capabilities` (transports, inspection) and `drivers[]` (`kind`: `codex-app-server`, `codex-desktop`, `muse-serve`,
-  `muse-cli-tmux`, `arris-resident`, `claude-code-tmux`, `claude-code-hrcpty`, `antigravity-cli-hrcpty`) each with
-  `version`, `available`, `capabilities` and `evidenceAuthority` (14 families; `turn-bracket` is `hook` for both Claude
-  drivers and for `antigravity-cli-hrcpty`, `native` for the rest; 2026-11-30, `T-14890/08-harness-broker/drive.txt`).
-  A ninth kind, `claude-desktop` (2173896b…71dfe13f, T-14465..T-14467), exists only inside a `desktop-join --harness
-  claude-desktop` process, whose unix broker hands it the desktop slot (`desktop-join.ts:446`) in place of
-  `codex-desktop`; `drivers` and `run`'s hello stay at eight (steer-only admission, transcript landing evidence,
-  interrupt unsupported; source `drivers/claude-desktop/driver.ts:46-61`).
+  `muse-cli-tmux`, `arris-resident`, `claude-code-tmux`, `claude-code-hrcpty`, `antigravity-acp`,
+  `antigravity-cli-hrcpty`) each with `version`, `available`, `capabilities` and `evidenceAuthority`.
+  `turn-bracket` is `hook` for both Claude and both Antigravity drivers, and `native` for the other five.
+  `claude-desktop` (2173896b…71dfe13f, T-14465..T-14467) exists only inside a `desktop-join --harness
+  claude-desktop` process. Its Unix broker gives it the desktop slot in place of `codex-desktop`
+  (`harness/harness-broker/src/desktop-join.ts#runDesktopJoin`). It supports steer-only admission with transcript
+  landing evidence and has no interrupt support
+  (`harness/harness-broker/src/drivers/claude-desktop/driver.ts#capabilities`).
 - **Codex startup is timed per stage (cec2af93, T-14825).** A stalled `codex-app-server` start fails `Startup timed out
   in <initialize|initialized|hook-trust|thread-start|thread-resume> after N ms` (-32006, `invocation.failed` payload
   `{stage, elapsedMs, timeoutMs}`); both compilers default `startupTimeoutMs` to 60 000 per stage
-  (`compiler/agent-spaces/src/broker-invocation.ts:69`, `crates/raspd/src/compile/broker_spec.rs:146`). Driven
+  (`compiler/agent-spaces/src/broker-invocation.ts#DEFAULT_BROKER_STARTUP_TIMEOUT_MS`,
+  `crates/raspd/src/compile/broker_spec.rs#default_limits`). Driven
   in-process with a fake codex that stalls at thread/start and a 400 ms budget: `thread-start after 402 ms`
   (2026-11-30, `T-14890/08-harness-broker/stage-timeout/`). The codex TUI now starts on the seat's model and effort
   (`-m <model> -c model_reasoning_effort=…`, d8034288), and a codex-tui seat's tmp files are touched every 10 min
@@ -38,7 +40,7 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   a real harness (source, `sources/08.md` in T-12323).
 - Operator verbs against a unix socket: `capture status`, `submission withdraw`, and `capture release`, which is
   retained on the wire but a no-op since T-07883 (every release is refused). `harness-broker drivers [--json]` lists
-  the eight drivers (a JSON array) without a socket. `run --transport unix` needs `--socket <path>`.
+  the nine drivers (a JSON array) without a socket. `run --transport unix` needs `--socket <path>`.
 - The other `cli.ts` verbs are not operator-facing: `run-once` and `validate-start-request` are developer/test debug
   (`validate-start-request --file <json>` refuses an invalid start request, exit 1); `evidence-read` (HRC),
   `desktop-join` (the Codex overlay's discovery hook and, with `--harness claude-desktop`, the Claude Desktop
@@ -86,8 +88,8 @@ rows belong to a harness-broker change's own acceptance; a verification pass dri
 ## Driving it
 
 ```bash
-avs broker-hello                                            # harness-broker/0.3, eight drivers available
-harness-broker drivers --json                               # the same eight, available: true
+avs broker-hello                                            # harness-broker/0.3, nine drivers available
+harness-broker drivers --json                               # the same nine, available: true
 env -u CLAUDECODE … bun run smoke:matrix --config fake-codex --json
 env -u CLAUDECODE … bun run smoke:matrix --config unix-jsonrpc-ndjson --compile-transport aspc-rpc --json   # flag redundant: the row forces aspc-rpc
 harness-broker capture status --socket /tmp/avs-no-such.sock --invocation inv-none --json   # one-line error naming the path, exit 1

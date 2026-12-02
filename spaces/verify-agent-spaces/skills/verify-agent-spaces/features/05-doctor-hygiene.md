@@ -33,7 +33,8 @@ the agent-hygiene lint over skills and agent roots (`asp lint --hygiene`), and t
   `invocationId`, `harness` and `systemPromptFile`; `harness` is the spec's frontend (`claude-code`, `codex`,
   `muse-cli`, `antigravity-cli`, or null when unpriced), not the `broker_driver` the HRC DB groups by.
   **Broken on the live HRC DB since 2026-11-30 (product gap T-14891):** its newest-per-scope window carries every
-  `spec_projection_json` through the sort (`apps/cli/src/commands/token-rent.ts:345-351`), and with 7,526 rows /
+  `spec_projection_json` through the sort (`apps/cli/src/commands/token-rent.ts#loadLatestInvocationPrompts`).
+  With 7,526 rows /
   1,093 MB of specs (5,781 `codex-app-server` rows, 1,204 on 2026-11-23) both drive calls ran about 12 min and failed
   `asp: stdout maxBuffer length exceeded` (`--json`: `{"error":{"message":"stdout maxBuffer length exceeded"}}`), no
   report. The same window over ids alone answers in 0.8 s (`T-14890/05-doctor-hygiene/{drive,query-timing}.txt`).

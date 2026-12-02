@@ -237,8 +237,8 @@ inherits no seat variables and its kernel record stays in the scratch; `T-14890/
   T-11719. A fronted namespace adds `raspd.log` and `raspd.err.log` in the same `logDir`.
 - An unknown method is answered `-32601` and has a canonical `rpc.request` line, but no legacy `request.answered`.
   Params refusals have both; legacy outcome remains `error:INVALID_ASPC_COMMAND`.
-- Grep the request log a moment after the call: both sinks flush every 250 ms (`harness/aspc-facade/src/aspd.ts:813`,
-  `crates/raspd/src/logs.rs:3`; `docs/aspd.md` no longer says so since abddce66), so a grep in
+- Grep the request log a moment after the call. Both sinks flush every 250 ms by default
+  (`harness/aspc-facade/src/aspd.ts#createAspdFileLog`, `crates/raspd/src/logs.rs#Log.open`), so a grep in
   the same second can miss the refusal's `error:INVALID_ASPC_COMMAND` line (2026-10-05, `T-10364/06-aspd/drive.txt`).
   The system `aspd.log` and `raspd.log` held 0 non-JSON lines on 2026-11-02 (the prefixed pre-T-11829 lines have
   rotated out).

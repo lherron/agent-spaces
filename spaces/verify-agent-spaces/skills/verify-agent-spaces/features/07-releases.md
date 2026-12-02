@@ -27,7 +27,8 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   with local cargo. A Linux build is a supported shape since dfa8e838 (`release.json` `platform: linux`; raspd pulls the
   Linux-only `icu_collator` crates that `Cargo.lock` pins, never compiled into a darwin build). `platform` and
   `architecture` are recorded only: nothing in install or activation compares them with the host (source,
-  `scripts/asp-release.ts:801-802`; 2026-11-30). The commit reaches raspd through `--config env.RASPD_SOURCE_COMMIT`, and a rebuild at another commit
+  `scripts/asp-release.ts#buildRelease`; 2026-11-30). The commit reaches raspd through
+  `--config env.RASPD_SOURCE_COMMIT`, and a rebuild at another commit
   on the reused build1 target dir recompiles it (`raspd --version` named fefcf61c after a 93d96239 build in the same
   clone, 2026-11-09). With neither rbuild nor cargo on PATH it refuses `cargo is not on PATH; building raspd needs it…`,
   exit 1, after the Bun compiles.

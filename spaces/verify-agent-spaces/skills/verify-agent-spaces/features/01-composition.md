@@ -76,7 +76,8 @@ cd ~/praesidium/agent-spaces && asp lint --json
   `muse` and `mux` targets that `asp-targets.toml` no longer has (`T-13644/01-composition/drive.txt`). On 2026-11-30 it
   lacked animata, animan and foundry and held a `stella` target the targets file never had: a pass's `asp run stella
   --dry-run` writes one (`T-14890/01-composition/drive.txt`).
-- `lint` and `explain` walk the **lock's** targets (`explain.ts:330`), not `asp-targets.toml`: a lock-only target
+- `lint` and `explain` walk the **lock's** targets
+  (`core/config/src/orchestration/explain/explain.ts#explain`): a lock-only target
   (stella) is linted and explains, and a targets-file entry missing from the lock is skipped by `lint` (2026-11-30).
 - A `deps.spaces` cycle between project spaces refuses at `install`: `✘ Cyclic dependency detected: avs-a@project ->
   avs-b@project -> avs-a@project` (2026-11-23, scratch copy, `T-14445/01-composition/drive.txt`).
@@ -84,7 +85,8 @@ cd ~/praesidium/agent-spaces && asp lint --json
   (clod, cody and the lock-only stella, all from `console-defaults`); 2 on 2026-11-23 (clod's and cody's;
   `prae-console-defaults` is gone); 3 `W204` errors on 2026-11-02. The W204 text says `Neither hooks.toml nor
   hooks.json found`, but `console-defaults/hooks/hooks.json` exists: it is a Claude module manifest (`{"modules":
-  [...]}`), which parses to zero hooks (`W204-invalid-hooks-config.ts:42-48`). Don't "fix" it by adding a hooks.json
+  [...]}`), which parses to zero hooks
+  (`core/config/src/lint/rules/W204-invalid-hooks-config.ts#validateHooksConfig`). Don't "fix" it by adding a hooks.json
   (2026-11-30). On 2026-11-16 clod's comes from
   `prae-console-defaults`, muse's and cody's from `console-defaults`), `[]` on 2026-10-26. During T-12326's pre-landing
   work it failed `{"error":{"message":"File not found"}}` exit 1; fixed before aa3bb12d (`T-12323/01-composition/drive.txt`).
