@@ -19,7 +19,8 @@
  *
  * Usage: bun scripts/raspd-sole-role-e2e.ts [--out <dir>] [--commit <sha>]
  *          [--release <built release dir>] [--old-release <pre-sole release dir>]
- *          [--task <T-id>] (scratch and default evidence owner; default T-13055)
+ *          [--task <T-id>] (scratch owner when $SCRATCH is unset; default T-13055)
+ * --out defaults to <scratch>/e2e/<stamp>.
  */
 import { spawnSync } from 'node:child_process'
 import {
@@ -71,11 +72,12 @@ const stamp = new Date()
   .toISOString()
   .replace(/[-:]/g, '')
   .replace(/\.\d+Z$/, 'Z')
-const out = resolve(arg('--out') ?? join(repo, '..', 'var', 'wrkq-artifacts', TASK, 'e2e', stamp))
-mkdirSync(out, { recursive: true })
 // Unix socket paths are limited to 104 bytes on macOS; the scratch root stays short.
 const scratchParent =
   process.env.SCRATCH || join(repo, '..', 'var', 'scratch', 'agent-spaces', TASK)
+// Evidence defaults to scratch; pass --out to keep a run in a task's artifact dir.
+const out = resolve(arg('--out') ?? join(scratchParent, 'e2e', stamp))
+mkdirSync(out, { recursive: true })
 mkdirSync(scratchParent, { recursive: true })
 const scratch = mkdtempSync(join(resolve(scratchParent), 'sr-'))
 const ns = join(scratch, 'ns')

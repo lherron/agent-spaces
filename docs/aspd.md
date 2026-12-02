@@ -251,9 +251,10 @@ systemd it is a separate user unit (default `praesidium-raspd.service`, script
 `just aspd-front-door-enable` for an isolated namespace. Clients keep using
 the same public socket without an HRC restart. Go-live on a real node is plan R4. The
 scratch proofs are `bun scripts/raspd-front-door-e2e.ts` (direct, fronted and
-back; artifacts under `var/wrkq-artifacts/T-11835/e2e/`) and
-`bun scripts/raspd-sole-role-e2e.ts` (fronted, sole and back, unsupervised;
-artifacts under `var/wrkq-artifacts/T-13055/e2e/`).
+back) and `bun scripts/raspd-sole-role-e2e.ts` (fronted, sole and back,
+unsupervised). Both write evidence to scratch unless `--out` names a task's
+artifact dir; the front-door run records bounded summaries (counts,
+percentiles, log head and tail), never the full raspd log of its load phases.
 `bun scripts/raspd-sole-supervised-e2e.ts --release <artifact> --out <evidence>`
 walks scratch launchd supervision, fronted-to-supervised, sole activation,
 crash recovery, restart and rollback. It records `launchctl print` beside each

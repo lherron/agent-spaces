@@ -27,6 +27,11 @@
  *          [--release <built release dir>] [--rusthrc <binary>]
  *          [--scratch-parent <dir>]
  * rusthrc defaults to ~/.bun/bin/rusthrc (the installed release).
+ * --out defaults to $SCRATCH (or the system temp dir)/raspd-front-door-e2e/<stamp>.
+ * It holds small evidence only: the load phases log ~130k raspd lines, so
+ * served-by.json, concurrency.json and log-raspd*.log are bounded summaries
+ * (counts, percentiles, head and tail). The full raspd logs stay in the
+ * scratch namespace, which a failing run keeps (summary.json names it).
  */
 import { spawn, spawnSync } from 'node:child_process'
 import {
@@ -39,7 +44,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { type Server, type Socket, connect, createServer } from 'node:net'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { AspcUnixClient } from 'spaces-aspc-protocol/unix-client'
 import { isolateUsageMetrics } from './lib/usage-metrics-isolation.ts'
@@ -80,7 +85,7 @@ const stamp = new Date()
   .replace(/[-:]/g, '')
   .replace(/\.\d+Z$/, 'Z')
 const out = resolve(
-  arg('--out') ?? join(repo, '..', 'var', 'wrkq-artifacts', 'T-11835', 'e2e', stamp)
+  arg('--out') ?? join(process.env['SCRATCH'] ?? tmpdir(), 'raspd-front-door-e2e', stamp)
 )
 mkdirSync(out, { recursive: true })
 // Unix socket paths are limited to 104 bytes on macOS; keep the scratch root short.
@@ -111,6 +116,22 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 }
 const record = (name: string, value: unknown) =>
   writeFileSync(join(out, name), `${JSON.stringify(value, null, 2)}\n`)
+// Evidence stays small: samples become percentiles, logs become head and tail.
+const SAMPLE_LIMIT = 20
+const LOG_HEAD_LINES = 100
+const LOG_TAIL_LINES = 400
+const latencySummary = (samples: number[]) => {
+  const sorted = [...samples].sort((a, b) => a - b)
+  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
+  return {
+    count: sorted.length,
+    minMs: sorted[0],
+    p50Ms: at(0.5),
+    p95Ms: at(0.95),
+    p99Ms: at(0.99),
+    maxMs: sorted[sorted.length - 1],
+  }
+}
 
 // -- release --------------------------------------------------------------------
 
@@ -409,7 +430,11 @@ const compileLatencies = await Promise.all(burst)
 const sameReplies = await sameConnection
 const compileAt = sameReplies.find((r) => r.id === 'compile')?.at ?? 0
 const nativesAt = sameReplies.filter((r) => r.id !== 'compile').map((r) => r.at)
-record('concurrency.json', { nativeLatencies, compileLatencies, sameReplies })
+record('concurrency.json', {
+  native: latencySummary(nativeLatencies),
+  compile: latencySummary(compileLatencies),
+  sameReplies,
+})
 const maxNative = Math.max(...nativeLatencies)
 check(
   'natives answer promptly on new connections while forwarded compiles are in flight',
@@ -663,10 +688,22 @@ const misrouted = window1Log.filter((l) => {
   const native = NATIVE.has(op) || (NATIVE_READS.has(op) && data['fallback'] === undefined)
   return native !== (data['servedBy'] === 'native')
 })
-record(
-  'served-by.json',
-  window1Log.map((l) => l['data'])
-)
+const servedBy: Record<string, Record<string, number>> = {}
+for (const line of window1Log) {
+  const data = line['data'] as Record<string, unknown>
+  const op = String(data['op'])
+  const key = `${data['servedBy']}${data['fallback'] === undefined ? '' : `:fallback=${data['fallback']}`}`
+  servedBy[op] ??= {}
+  const row = servedBy[op]
+  row[key] = (row[key] ?? 0) + 1
+}
+record('served-by.json', {
+  lines: window1Log.length,
+  servedBy,
+  misrouted: misrouted.length,
+  misroutedSample: misrouted.slice(0, SAMPLE_LIMIT).map((l) => l['data']),
+  firstLines: window1Log.slice(0, SAMPLE_LIMIT).map((l) => l['data']),
+})
 check(
   'raspd.log: hello/health/version/surface and the R2 reads native, every other op served by Bun',
   misrouted.length === 0 && window1Log.length > 0,
@@ -757,9 +794,29 @@ service('stop', ns)
 
 // -- artifacts --------------------------------------------------------------------
 
+const logs: Record<string, unknown> = {}
 for (const name of readdirSync(logDir)) {
-  if (name.startsWith('raspd'))
-    writeFileSync(join(out, `log-${name}`), readFileSync(join(logDir, name)))
+  if (!name.startsWith('raspd')) continue
+  const text = readFileSync(join(logDir, name), 'utf8')
+  const lines = text.split('\n').filter((l) => l !== '')
+  const events: Record<string, number> = {}
+  for (const line of lines) {
+    let event = 'unparsed'
+    try {
+      event = String((JSON.parse(line) as Record<string, unknown>)['event'])
+    } catch {}
+    events[event] = (events[event] ?? 0) + 1
+  }
+  const bounded = lines.length <= LOG_HEAD_LINES + LOG_TAIL_LINES
+  const kept = bounded
+    ? lines
+    : [
+        ...lines.slice(0, LOG_HEAD_LINES),
+        `... ${lines.length - LOG_HEAD_LINES - LOG_TAIL_LINES} lines omitted; full log ${join(logDir, name)} (kept only when a check fails)`,
+        ...lines.slice(-LOG_TAIL_LINES),
+      ]
+  writeFileSync(join(out, `log-${name}`), `${kept.join('\n')}\n`)
+  logs[name] = { bytes: Buffer.byteLength(text), lines: lines.length, truncated: !bounded, events }
 }
 const failed = checks.filter((c) => !c.ok)
 record('summary.json', {
@@ -768,6 +825,7 @@ record('summary.json', {
   releaseId,
   sourceCommit: manifest.sourceCommit,
   scratch,
+  logs,
   passed: checks.length - failed.length,
   failed: failed.length,
   checks,
