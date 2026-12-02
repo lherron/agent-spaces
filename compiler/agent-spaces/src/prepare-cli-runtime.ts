@@ -24,6 +24,7 @@ import {
 } from './broker-invocation.js'
 import { type MaterializedSpec, materializeSpec } from './client-materialization.js'
 import { CodedError, formatDisplayCommand } from './client-support.js'
+import { UnsafeClaudeToolPolicyArgumentsError } from './compile-diagnostics.js'
 import { timeCompilePhase } from './compile-phases.js'
 import { composeAgentLocalEnv } from './compose-agent-local-env.js'
 import { catalogProcessImplementationForFrontend } from './harness-selection/catalog-projections.js'
@@ -93,6 +94,7 @@ export interface PreparePlacementCliRuntimeRequest {
   modelReasoningEffort?: string | undefined
   yolo?: boolean | undefined
   disallowedTools?: string[] | undefined
+  toolPolicy?: 'none' | undefined
   continuation?: HarnessContinuationRef | undefined
   prompt?: string | undefined
   omitPriming?: boolean | undefined
@@ -298,6 +300,19 @@ export async function preparePlacementCliRuntime(
   }
 
   // Get adapter from registry and detect binary
+  if (req.toolPolicy === 'none') {
+    // Free-form arguments could override the tool/MCP flags or load other settings.
+    const args = (runtimePlan.runOptions.extraArgs ?? [])[Symbol.iterator]()
+    for (const arg of args) {
+      if (arg === '-p' || arg === '--print' || arg === '--verbose') continue
+      if (arg === '--output-format') {
+        const format = args.next().value
+        if (format === 'text' || format === 'json' || format === 'stream-json') continue
+      }
+      throw new UnsafeClaudeToolPolicyArgumentsError()
+    }
+  }
+
   const adapter = runtime.getHarnessAdapter(runtimePlan.harnessId)
   const detection = await timeCompilePhase('harness-detect', () => adapter.detect())
   if (!detection.available) {
@@ -446,6 +461,7 @@ export async function preparePlacementCliRuntime(
     ...(launchPrompt !== undefined ? { prompt: launchPrompt } : {}),
     ...(runtimePlan.yolo !== undefined ? { yolo: runtimePlan.yolo } : {}),
     ...(req.disallowedTools ? { disallowedTools: req.disallowedTools } : {}),
+    ...(req.toolPolicy !== undefined ? { toolPolicy: req.toolPolicy } : {}),
     ...(handleParts.taskId !== undefined ? { taskId: handleParts.taskId } : {}),
     ...(handleParts.projectId !== undefined ? { projectId: handleParts.projectId } : {}),
     ...(imageAttachmentPaths.length > 0 ? { imageAttachments: imageAttachmentPaths } : {}),

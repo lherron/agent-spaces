@@ -93,6 +93,20 @@ pub(super) fn compose(raw: &J, run_mode: Option<&str>, target: Option<&J>) -> Ve
     }
 }
 
+/// Free-form Claude args can override the tool and MCP flags or load another
+/// settings file. Only allow output options whose operands cannot add tools.
+pub(super) fn tool_free_claude_args(args: &[String]) -> bool {
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        match arg {
+            "-p" | "--print" | "--verbose" => {}
+            "--output-format" if matches!(args.next(), Some("text" | "json" | "stream-json")) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// Merged provisioning: target scalars over profile scalars.
 fn scalar(profile: &Profile, target: Option<&J>, k: &str) -> Option<J> {
     target

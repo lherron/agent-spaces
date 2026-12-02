@@ -70,9 +70,12 @@ function validateSelection(
   selection: SchemaRecord,
   keys: SelectionKeys,
   basePath: string,
-  issues: ValidationIssue[]
+  issues: ValidationIssue[],
+  hasToolPolicy: boolean,
+  summonDirectives = false
 ): void {
-  optionalEnum(selection[keys.harness], HARNESS_IDS, path(basePath, keys.harness), issues)
+  const harnesses = hasToolPolicy ? [...HARNESS_IDS, 'pi', 'pi-sdk'] : HARNESS_IDS
+  optionalEnum(selection[keys.harness], harnesses, path(basePath, keys.harness), issues)
   optionalString(selection[keys.modelProvider], path(basePath, keys.modelProvider), issues)
   optionalString(selection[keys.model], path(basePath, keys.model), issues)
   optionalEnum(
@@ -82,7 +85,10 @@ function validateSelection(
     issues
   )
   optionalBoolean(selection[keys.presentation], path(basePath, keys.presentation), issues)
-  rejectUnknownParams(selection, new Set(Object.values(keys)), basePath, issues)
+  const acceptedKeys = new Set(Object.values(keys))
+  // The compiler returns a typed refusal for unsupported policy values.
+  if (summonDirectives) acceptedKeys.add('tools')
+  rejectUnknownParams(selection, acceptedKeys, basePath, issues)
 }
 
 function validateCompileEnvelope(
@@ -160,17 +166,25 @@ function validateRuntimeCompileRequest(
     requireString(agent['id'], path(basePath, 'agent.id'), issues)
     rejectUnknownParams(agent, new Set(['id']), path(basePath, 'agent'), issues)
   }
-  const requested = requireRecord(request['requested'], path(basePath, 'requested'), issues)
-  if (requested !== undefined) {
-    validateSelection(requested, REQUESTED_KEYS, path(basePath, 'requested'), issues)
-  }
   const selectionContextPath = path(basePath, 'selectionContext')
   const selectionContext = optionalRecord(request['selectionContext'], selectionContextPath, issues)
+  const directivesPath = path(selectionContextPath, 'summonDirectives')
+  const directives = optionalRecord(selectionContext?.['summonDirectives'], directivesPath, issues)
+  const hasToolPolicy = directives !== undefined && Object.hasOwn(directives, 'tools')
+  const requested = requireRecord(request['requested'], path(basePath, 'requested'), issues)
+  if (requested !== undefined) {
+    validateSelection(requested, REQUESTED_KEYS, path(basePath, 'requested'), issues, hasToolPolicy)
+  }
   if (selectionContext !== undefined) {
-    const directivesPath = path(selectionContextPath, 'summonDirectives')
-    const directives = optionalRecord(selectionContext['summonDirectives'], directivesPath, issues)
     if (directives !== undefined) {
-      validateSelection(directives, SUMMON_DIRECTIVE_KEYS, directivesPath, issues)
+      validateSelection(
+        directives,
+        SUMMON_DIRECTIVE_KEYS,
+        directivesPath,
+        issues,
+        hasToolPolicy,
+        true
+      )
     }
     rejectUnknownParams(
       selectionContext,

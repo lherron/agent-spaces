@@ -11,8 +11,8 @@ use super::scope::{Handle, agent_session_env, handle_parts, parse_scope_ref};
 use super::selection::{self, Harness, Selection};
 use super::util::{self, hash};
 use super::{
-    Fwd, Phases, agent_tools, claude_bundle, codex, fwd, fwd_at, profile_target, release_binding,
-    s, space_plan, spaces, stage,
+    CompileError, Fwd, Phases, ToolPolicyRefusal, agent_tools, claude_bundle, codex, fwd, fwd_at,
+    profile_target, release_binding, s, space_plan, spaces, stage,
 };
 use crate::json::J;
 use crate::reads::Env;
@@ -143,6 +143,18 @@ struct Preparation {
 }
 
 pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Result<Plan, Fwd> {
+    classify_compile(params, release, phases).map_err(|error| match error {
+        CompileError::Forward(forward) => forward,
+        // Inspection constructs its own compile request without tool policy.
+        CompileError::ToolPolicy(_) => super::invalid_params(),
+    })
+}
+
+pub(super) fn classify_compile(
+    params: &J,
+    release: &Release,
+    phases: &mut Phases,
+) -> Result<Plan, CompileError> {
     let src = Sources::read(params)?;
     let agent_root = src.agent_root.clone();
 
@@ -154,7 +166,7 @@ pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Re
         .as_ref()
         .and_then(|p| p.launch.as_deref())
     {
-        return Err(fwd(crate::reason!("agent_participant_only")));
+        return Err(fwd(crate::reason!("agent_participant_only")).into());
     }
     let scoped = handle_parts(
         &{
@@ -169,7 +181,7 @@ pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Re
         && let Some(scoped_task) = &scoped.task_id
         && s(tc.get("taskId")) != Some(scoped_task.as_str())
     {
-        return Err(fwd(crate::reason!("configured_context_mismatch")));
+        return Err(fwd(crate::reason!("configured_context_mismatch")).into());
     }
 
     // resolveCompileSources: the target comes from bundle.projectRoot.
@@ -187,13 +199,14 @@ pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Re
     let defaults = match selection.harness {
         Harness::Antigravity => {
             if !super::antigravity::bypass_enabled(&src.req, claude.yolo) {
-                return Err(fwd(crate::reason!(
-                    "antigravity_permission_mode_unsupported"
-                )));
+                return Err(fwd(crate::reason!("antigravity_permission_mode_unsupported")).into());
             }
             LaunchDefaults::Antigravity
         }
         Harness::Claude => {
+            if selection.tool_free && !provisioning::tool_free_claude_args(&claude.extra_args) {
+                return Err(ToolPolicyRefusal::UnsafeClaudeArguments.into());
+            }
             // Placement validates Codex options for Claude compiles too.
             provisioning::codex_defaults(&profile, project_target, claude.yolo)?;
             LaunchDefaults::Claude(claude)

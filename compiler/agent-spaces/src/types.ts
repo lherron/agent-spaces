@@ -178,6 +178,7 @@ export interface HarnessCapabilities {
     provider: ProviderDomain
     frontends: HarnessFrontend[]
     models: string[]
+    supportsToolPolicyNone: boolean
   }>
 }
 

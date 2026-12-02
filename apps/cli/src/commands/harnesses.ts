@@ -23,6 +23,7 @@ interface HarnessInfo {
   id: string
   name: string
   detection: HarnessDetection
+  supportsToolPolicyNone: boolean
   modelProviders: Array<{
     id: string
     defaultModel: string
@@ -83,6 +84,7 @@ function formatHarnessText(harness: HarnessInfo, isDefault: boolean): void {
       console.log(`    Reason: ${chalk.gray(harness.detection.error)}`)
     }
   }
+  console.log(`    Supports tools = "none": ${harness.supportsToolPolicyNone ? 'yes' : 'no'}`)
   console.log('')
 }
 
@@ -129,6 +131,7 @@ export function registerHarnessesCommand(program: Command): void {
               error: 'Detection not run',
             },
             modelProviders: capability.modelProviders,
+            supportsToolPolicyNone: capability.supportsToolPolicyNone,
             experimental: EXPERIMENTAL_HARNESS_IDS.has(capability.id),
           }
         })

@@ -79,7 +79,7 @@ export type RuntimeCompileRequest = {
   identity: RuntimeIdentityAllocation
   placement: RuntimePlacement
   selectionContext?: {
-    summonDirectives?: HarnessSelectionDirectives | undefined
+    summonDirectives?: (HarnessSelectionDirectives & { tools?: 'none' | undefined }) | undefined
   }
   requested: HarnessSelectionRequest
   materialization: {

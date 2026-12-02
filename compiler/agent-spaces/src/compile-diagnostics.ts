@@ -17,6 +17,12 @@ export function compileError(code: string, message: string, details?: unknown): 
   }
 }
 
+export class UnsafeClaudeToolPolicyArgumentsError extends Error {
+  constructor() {
+    super('The configured Claude arguments cannot be used with tools = "none".')
+  }
+}
+
 /**
  * Stable diagnostic code for a compose-time hygiene cache-admission finding —
  * carried on the normal ASPC diagnostics channel by BOTH the blocking (error) and

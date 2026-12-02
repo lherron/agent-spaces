@@ -5,7 +5,11 @@ import { parseAgentProfile } from 'spaces-config'
 import { pathMarker, pathMarkerTimer } from 'spaces-config/path-markers'
 import type { RuntimeCompileRequest, RuntimeCompileResponse } from 'spaces-runtime-contracts'
 
-import { compileError, hygieneBlockResponse } from './compile-diagnostics.js'
+import {
+  UnsafeClaudeToolPolicyArgumentsError,
+  compileError,
+  hygieneBlockResponse,
+} from './compile-diagnostics.js'
 import { timeCompilePhase, timeCompilePhaseSync } from './compile-phases.js'
 import type { CompilePlacement, CompileRuntimePlanOptions } from './compile-plan-types.js'
 import { BUILDER_REGISTRY } from './harness-selection/builders.js'
@@ -96,6 +100,7 @@ async function compileResolvedRuntimePlan(
         agent: req.agent,
         requested: req.requested,
         provisioningLayers,
+        requestedToolPolicy: req.selectionContext?.summonDirectives?.tools,
         consistency: { agentIds: consistencyAgentIds },
       })
     )
@@ -139,6 +144,17 @@ async function compileResolvedRuntimePlan(
         schemaVersion: 'agent-runtime-compile-response/v2',
         ok: false,
         diagnostics: [compileError(error.code, error.message, error.details)],
+      }
+    }
+    if (error instanceof UnsafeClaudeToolPolicyArgumentsError) {
+      return {
+        schemaVersion: 'agent-runtime-compile-response/v2',
+        ok: false,
+        diagnostics: [
+          compileError('incompatible', error.message, {
+            reason: 'unsafe_claude_arguments',
+          }),
+        ],
       }
     }
     const blocked = hygieneBlockResponse(error)

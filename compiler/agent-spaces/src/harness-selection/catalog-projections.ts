@@ -27,6 +27,7 @@ export function catalogCapabilities() {
         })
       ),
       presentationDefault: definition.presentationDefault,
+      supportsToolPolicyNone: definition.supportsToolPolicyNone === true,
     }
   })
 }

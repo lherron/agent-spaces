@@ -525,6 +525,7 @@ export function validateSpec(value: unknown, issues: ValidationIssue[], prefix =
   } else {
     requireString(harness['frontend'], joinPath(prefix, 'harness.frontend'), issues)
     requireString(harness['driver'], joinPath(prefix, 'harness.driver'), issues)
+    optionalEnum(harness['toolPolicy'], ['none'], joinPath(prefix, 'harness.toolPolicy'), issues)
     if (harness['provider'] !== undefined && typeof harness['provider'] !== 'string') {
       issues.push(
         makeIssue(joinPath(prefix, 'harness.provider'), 'invalid_type', 'provider must be a string')

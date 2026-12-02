@@ -115,6 +115,7 @@ export async function compileTerminalBrokerPlan(
       provider,
       frontend,
       interactionMode: 'interactive',
+      toolPolicy: resolved.toolPolicy,
       model: resolved.selection.model,
       ...(resolved.selection.reasoningEffort !== undefined
         ? { modelReasoningEffort: resolved.selection.reasoningEffort }
@@ -178,6 +179,7 @@ export async function compileTerminalBrokerPlan(
       frontend,
       provider,
       driver: driverKind,
+      ...(resolved.toolPolicy !== undefined ? { toolPolicy: resolved.toolPolicy } : {}),
     },
     process: {
       command: prepared.commandPath,

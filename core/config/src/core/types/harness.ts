@@ -318,6 +318,8 @@ export interface HarnessRunOptions {
   permissionMode?: string | undefined
   /** Claude tool deny-list (`--disallowedTools <tools...>`) */
   disallowedTools?: string[] | undefined
+  /** Claude compile policy for disabling the tool inventory. */
+  toolPolicy?: 'none' | undefined
   /** Path to settings JSON file or JSON string (--settings flag) */
   settings?: string | undefined
   /** Debug mode - enable hook debugging (--debug hooks) */

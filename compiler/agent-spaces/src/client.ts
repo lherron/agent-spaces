@@ -378,6 +378,7 @@ export function createAgentSpacesClient(
             return implementation === undefined ? [] : [implementation.frontend]
           })(),
           models: capability.modelProviders.flatMap((provider) => provider.supportedModels),
+          supportsToolPolicyNone: capability.supportsToolPolicyNone,
         })),
       }
     },

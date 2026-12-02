@@ -2,7 +2,7 @@
 //! over the native recipes of the catalog (catalog.ts), with each scalar's
 //! provenance layer.
 use super::profile_target::Profile;
-use super::{Fwd, fwd, fwd_at};
+use super::{CompileError, ToolPolicyRefusal, fwd, fwd_at};
 use crate::json::J;
 use crate::reads::jspath::basename;
 
@@ -29,6 +29,7 @@ pub struct Selection {
     pub reasoning_effort: Option<String>,
     pub harness: Harness,
     pub presentation: bool,
+    pub tool_free: bool,
     /// The catalog's hrcpty variant (claude-hrcpty, codex-hrcpty): the same
     /// recipe hosted by hrc-pty's supervisor (catalog.ts).
     pub hrcpty: bool,
@@ -46,7 +47,7 @@ impl Selection {
     }
 }
 
-/// The two recipes raspd compiles natively.
+/// Harness families with native recipes.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Harness {
     Antigravity,
@@ -106,9 +107,13 @@ fn picked(key: &str, value: &str, from: &Option<(J, &str)>) -> String {
     format!("selection.{key}:{value}@{source}")
 }
 
-/// `resolveHarnessExecution` for the claude-code and codex-app-server
-/// recipes; any other recipe or any refusal is relayed to Bun.
-pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Result<Selection, Fwd> {
+/// Resolve selection for native recipes. Tool policy refusals are answered
+/// by raspd even when a Bun upstream is configured.
+pub(super) fn resolve_selection(
+    req: &J,
+    profile: &Profile,
+    target: Option<&J>,
+) -> Result<Selection, CompileError> {
     let agent_id = req
         .get("agent")
         .and_then(|a| a.get("id"))
@@ -126,18 +131,17 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
         .and_then(|b| b.get("agentName"))
         .and_then(J::as_str);
     if basename(agent_root) != agent_id || agent_name.is_some_and(|n| n != agent_id) {
-        return Err(fwd(crate::reason!("configured_context_mismatch")));
+        return Err(fwd(crate::reason!("configured_context_mismatch")).into());
     }
     let profile_layer: Vec<(String, J)> = {
         let scalars = J::Obj(profile.typed.provisioning.clone().unwrap_or_default());
         wire_layer(profile.typed.provisioning.as_ref().map(|_| &scalars), true)
     };
     let target_layer = wire_layer(target.and_then(|t| t.get("provisioning")), true);
-    let summon_layer = wire_layer(
-        req.get("selectionContext")
-            .and_then(|s| s.get("summonDirectives")),
-        true,
-    );
+    let directives = req
+        .get("selectionContext")
+        .and_then(|s| s.get("summonDirectives"));
+    let summon_layer = wire_layer(directives, true);
     let requested: Vec<(String, J)> = match req.get("requested") {
         Some(J::Obj(f)) => f.clone(),
         _ => vec![],
@@ -161,6 +165,11 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
         .as_ref()
         .and_then(|(v, _)| v.as_str())
         .unwrap_or("agent-harness");
+    let tool_free = match directives.and_then(|d| d.get("tools")) {
+        None => false,
+        Some(v) if v.as_str() == Some("none") => true,
+        Some(_) => return Err(ToolPolicyRefusal::Invalid.into()),
+    };
     let hrcpty = matches!(
         harness_id,
         "claude-hrcpty" | "codex-hrcpty" | "antigravity-hrcpty"
@@ -182,13 +191,18 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
                 "gpt-5.6-terra",
                 &CODEX_MODELS,
             ),
+            _ if tool_free => return Err(ToolPolicyRefusal::Unsupported(harness_id.into()).into()),
             _ => {
                 return Err(fwd_at(
                     crate::reason!("recipe_not_native"),
                     picked("harness", harness_id, &harness),
-                ));
+                )
+                .into());
             }
         };
+    if tool_free && kind != Harness::Claude {
+        return Err(ToolPolicyRefusal::Unsupported(harness_id.into()).into());
+    }
     let provider = scalar("modelProvider");
     let provider_id = provider
         .as_ref()
@@ -198,19 +212,21 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
         return Err(fwd_at(
             crate::reason!("unsupported_model_provider"),
             picked("modelProvider", provider_id, &provider),
-        ));
+        )
+        .into());
     }
     let model = scalar("model");
     let model_id = match &model {
         Some((J::Str(m), _)) => m.clone(),
-        Some(_) => return Err(fwd(crate::reason!("model_shape"))),
+        Some(_) => return Err(fwd(crate::reason!("model_shape")).into()),
         None => default_model.into(),
     };
     if !models.contains(&model_id.as_str()) {
         return Err(fwd_at(
             crate::reason!("unsupported_model"),
             picked("model", &model_id, &model),
-        ));
+        )
+        .into());
     }
     let presentation = layers.iter().find_map(|(source, layer)| {
         layer
@@ -221,7 +237,7 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
     let effort = scalar("reasoningEffort");
     let effort_id = match &effort {
         Some((J::Str(e), _)) => Some(e.clone()),
-        Some(_) => return Err(fwd(crate::reason!("reasoning_effort_shape"))),
+        Some(_) => return Err(fwd(crate::reason!("reasoning_effort_shape")).into()),
         None => None,
     };
     let source =
@@ -254,6 +270,7 @@ pub fn resolve_selection(req: &J, profile: &Profile, target: Option<&J>) -> Resu
         reasoning_effort: effort_id,
         harness: kind,
         presentation: presented,
+        tool_free,
         hrcpty: hrcpty || (harness_id == "antigravity" && presented),
     })
 }
@@ -288,9 +305,12 @@ mod tests {
         };
         let target = parse(r#"{"provisioning":{"model":"gpt-9"}}"#);
         let fail = |req: &J, target: Option<&J>| {
-            resolve_selection(req, &profile, target)
-                .err()
-                .map(|f| (f.reason.as_str(), f.detail.unwrap_or_default()))
+            resolve_selection(req, &profile, target).err().map(|error| {
+                let CompileError::Forward(f) = error else {
+                    panic!("expected a forward")
+                };
+                (f.reason.as_str(), f.detail.unwrap_or_default())
+            })
         };
         assert_eq!(
             fail(&requesting("muse"), None),

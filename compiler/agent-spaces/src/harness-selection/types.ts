@@ -56,6 +56,7 @@ export type HarnessDefinition = {
   defaultModelProvider: string
   supportedModelProviders: readonly ProviderDefinition[]
   presentationDefault: boolean
+  supportsToolPolicyNone?: true
   executionVariants: {
     withoutPresentation: ExecutionRecipe
     withPresentation: ExecutionRecipe | ExplicitRefusal
@@ -80,6 +81,7 @@ export type ResolveHarnessExecutionInput = {
   agent: { id: string }
   provisioningLayers?: ProvisioningLayers | undefined
   requested?: ProvisioningLayer | undefined
+  requestedToolPolicy?: unknown
   /** Reserved for capability admission; it never changes catalog selection. */
   runtimeCapabilities?: unknown
   consistency?: SelectionConsistencyInputs | undefined
@@ -87,6 +89,7 @@ export type ResolveHarnessExecutionInput = {
 
 export type CompileRefusalCode =
   | 'configured_context_mismatch'
+  | 'incompatible'
   | 'unsupported_harness'
   | 'unsupported_model_provider'
   | 'unsupported_model'
@@ -102,6 +105,7 @@ export type CompileRefusal = {
 export type ResolvedHarnessExecution = {
   ok: true
   selection: ResolvedHarnessSelection
+  toolPolicy?: 'none' | undefined
   recipe: ExecutionRecipe
 }
 

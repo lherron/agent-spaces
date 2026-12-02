@@ -50,7 +50,16 @@ pub(super) fn emit_claude(
         Some(k) if !k.is_empty() => vec!["--resume".into(), k.to_owned()],
         _ => vec!["--session-id".into(), util::random_uuid()],
     };
-    let mut extra: Vec<String> = vec!["--chrome".into()];
+    let tool_free = plan.selection.tool_free;
+    let mut extra: Vec<String> = if tool_free {
+        vec![
+            "--tools".into(),
+            String::new(),
+            "--strict-mcp-config".into(),
+        ]
+    } else {
+        vec!["--chrome".into()]
+    };
     if yolo {
         extra.push("--dangerously-skip-permissions".into());
     }
@@ -95,10 +104,11 @@ pub(super) fn emit_claude(
         .map(|a| a.iter().filter_map(J::as_str).map(str::to_owned).collect())
         .unwrap_or_default();
     let mut args: Vec<String> = vec![];
+    // Keep plugin hooks. Strict MCP mode excludes their servers.
     for dir in &bundle.plugin_dirs {
         args.extend(["--plugin-dir".into(), dir.clone()]);
     }
-    if let Some(mcp) = &bundle.mcp_config_path {
+    if !tool_free && let Some(mcp) = &bundle.mcp_config_path {
         args.extend(["--mcp-config".into(), mcp.clone()]);
     }
     args.extend(["--model".into(), plan.selection.model.clone()]);
@@ -156,14 +166,15 @@ pub(super) fn emit_claude(
     }
     let hrcpty = plan.selection.hrcpty;
     let mut spec = spec_header(req)?;
-    spec.set(
-        "harness",
-        J::obj([
-            ("frontend", J::str("claude-code")),
-            ("provider", J::str("anthropic")),
-            ("driver", J::str(claude_driver(hrcpty))),
-        ]),
-    );
+    let mut harness = J::obj([
+        ("frontend", J::str("claude-code")),
+        ("provider", J::str("anthropic")),
+        ("driver", J::str(claude_driver(hrcpty))),
+    ]);
+    if tool_free {
+        harness.set("toolPolicy", J::str("none"));
+    }
+    spec.set("harness", harness);
     spec.set("process", process);
     spec.set(
         "interaction",

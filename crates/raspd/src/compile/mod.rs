@@ -128,6 +128,72 @@ pub struct Compiled {
     pub phases: Option<J>,
 }
 
+pub(super) enum CompileError {
+    Forward(Fwd),
+    ToolPolicy(ToolPolicyRefusal),
+}
+
+impl From<Fwd> for CompileError {
+    fn from(forward: Fwd) -> Self {
+        Self::Forward(forward)
+    }
+}
+
+pub(super) enum ToolPolicyRefusal {
+    Invalid,
+    Unsupported(String),
+    UnsafeClaudeArguments,
+}
+
+impl From<ToolPolicyRefusal> for CompileError {
+    fn from(refusal: ToolPolicyRefusal) -> Self {
+        Self::ToolPolicy(refusal)
+    }
+}
+
+impl ToolPolicyRefusal {
+    fn response(self) -> J {
+        let (reason, message, harness) = match self {
+            Self::Invalid => (
+                "invalid_tool_policy",
+                "The tools directive only accepts \"none\".".into(),
+                None,
+            ),
+            Self::Unsupported(harness) => (
+                "unsupported_tool_policy",
+                format!("Harness {harness} does not support tools = \"none\"."),
+                Some(harness),
+            ),
+            Self::UnsafeClaudeArguments => (
+                "unsafe_claude_arguments",
+                "The configured Claude arguments cannot be used with tools = \"none\".".into(),
+                None,
+            ),
+        };
+        let mut details = J::obj([("reason", J::str(reason))]);
+        if let Some(harness) = harness {
+            details.set("harness", J::str(harness));
+        }
+        J::obj([
+            (
+                "schemaVersion",
+                J::str("aspc-compile-harness-invocation-response/v2"),
+            ),
+            ("ok", J::Bool(false)),
+            (
+                "diagnostics",
+                J::Arr(vec![J::obj([
+                    ("level", J::str("error")),
+                    ("code", J::str("incompatible")),
+                    ("message", J::str(message)),
+                    ("plane", J::str("asp-compiler")),
+                    ("details", details),
+                ])]),
+            ),
+        ])
+    }
+}
+
 impl Compiled {
     /// A native answer with its phases, or the forward it refused with.
     fn from_result(result: Result<J, Fwd>, phases: Phases) -> Self {
@@ -160,7 +226,11 @@ pub fn handle(params: Option<&J>, release: &Release) -> Compiled {
     let Some(params) = params.filter(|p| params::params_valid(Some(*p))) else {
         return Compiled::unstaged(Answer::Forward(crate::reason!("invalid_params")));
     };
-    let result = compile(params, release, &mut phases);
+    let result = match compile(params, release, &mut phases) {
+        Ok(result) => Ok(result),
+        Err(CompileError::Forward(forward)) => Err(forward),
+        Err(CompileError::ToolPolicy(refusal)) => Ok(refusal.response()),
+    };
     Compiled::from_result(result, phases)
 }
 
@@ -214,10 +284,10 @@ fn s(v: Option<&J>) -> Option<&str> {
     v.and_then(J::as_str)
 }
 
-fn compile(params: &J, release: &Release, phases: &mut Phases) -> Result<J, Fwd> {
+fn compile(params: &J, release: &Release, phases: &mut Phases) -> Result<J, CompileError> {
     native_shape::shape_supported(params)?;
     phases.lap("gate");
-    let plan = plan::classify(params, release, phases)?;
+    let plan = plan::classify_compile(params, release, phases)?;
     preflight::preflight(&plan)?;
-    materialize::materialize_and_emit(plan, release, phases)
+    Ok(materialize::materialize_and_emit(plan, release, phases)?)
 }

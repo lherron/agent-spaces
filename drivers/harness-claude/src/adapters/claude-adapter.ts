@@ -478,8 +478,9 @@ export class ClaudeAdapter implements HarnessAdapter {
     // Insert '--' before a bare positional prompt to prevent boolean flags
     // (e.g. --remote-control) from consuming it as their value.
     const needsSeparator = promptArgs.length === 1 && promptArgs[0] !== '-p'
+    const toolFree = options.toolPolicy === 'none'
     const extraArgs = [
-      '--chrome',
+      ...(toolFree ? ['--tools', '', '--strict-mcp-config'] : ['--chrome']),
       ...(options.yolo ? ['--dangerously-skip-permissions'] : []),
       ...(options.remoteControl ? buildRemoteControlArgs(bundle, options) : []),
       ...(options.modelReasoningEffort ? ['--effort', options.modelReasoningEffort] : []),
@@ -491,8 +492,9 @@ export class ClaudeAdapter implements HarnessAdapter {
 
     // Delegate to the existing buildClaudeArgs function
     return buildClaudeArgs({
+      // Keep plugin hooks. Strict MCP mode excludes their servers.
       pluginDirs: bundle.pluginDirs,
-      mcpConfig: bundle.mcpConfigPath,
+      mcpConfig: toolFree ? undefined : bundle.mcpConfigPath,
       settings: options.settings ?? bundle.settingsPath,
       permissionMode,
       disallowedTools: [

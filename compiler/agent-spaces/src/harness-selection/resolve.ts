@@ -79,6 +79,18 @@ export function resolveHarnessExecution(input: ResolveHarnessExecutionInput): Ha
   const harnessResolved = resolveScalar(input, 'harness')
   const harness = (harnessResolved?.value ?? DEFAULT_HARNESS_ID) as HarnessId
   const definition = HARNESS_CATALOG[harness]
+  const toolPolicy = input.requestedToolPolicy
+  if (toolPolicy !== undefined && toolPolicy !== 'none') {
+    return refusal('incompatible', 'The tools directive only accepts "none".', {
+      reason: 'invalid_tool_policy',
+    })
+  }
+  if (toolPolicy === 'none' && definition?.supportsToolPolicyNone !== true) {
+    return refusal('incompatible', `Harness ${harness} does not support tools = "none".`, {
+      reason: 'unsupported_tool_policy',
+      harness,
+    })
+  }
   if (definition === undefined)
     return refusal('unsupported_harness', `Unsupported harness ${String(harness)}`, { harness })
 
@@ -131,5 +143,6 @@ export function resolveHarnessExecution(input: ResolveHarnessExecutionInput): Ha
       },
     },
     recipe: recipe as ExecutionRecipe,
+    ...(toolPolicy === 'none' ? { toolPolicy } : {}),
   }
 }

@@ -321,6 +321,8 @@ export interface HarnessDescriptor {
   frontend: string
   provider?: string | undefined
   driver: 'codex-app-server' | 'muse-serve' | string
+  /** Applied tool policy of the compiled invocation. */
+  toolPolicy?: 'none' | undefined
 }
 
 /** A process HRC/the broker launches as a child for this invocation. */

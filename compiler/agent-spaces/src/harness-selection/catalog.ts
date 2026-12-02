@@ -111,6 +111,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
   },
   claude: {
     id: 'claude',
+    supportsToolPolicyNone: true,
     defaultModelProvider: 'anthropic',
     supportedModelProviders: [
       {
@@ -152,6 +153,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
   },
   'claude-hrcpty': {
     id: 'claude-hrcpty',
+    supportsToolPolicyNone: true,
     defaultModelProvider: 'anthropic',
     supportedModelProviders: [
       {
