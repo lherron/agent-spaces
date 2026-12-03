@@ -21,7 +21,7 @@ use crate::protocol::{self, DRIVER, Dispatch, VERSION};
 
 pub struct Codex {
     child: Child,
-    input: ChildStdin,
+    input: Option<ChildStdin>,
     pub stdout: Lines<BufReader<ChildStdout>>,
     pub stderr: Lines<BufReader<ChildStderr>>,
 }
@@ -69,7 +69,7 @@ impl Codex {
         let stderr = BufReader::new(child.stderr.take().expect("piped stderr")).lines();
         Ok(Self {
             child,
-            input,
+            input: Some(input),
             stdout,
             stderr,
         })
@@ -82,7 +82,11 @@ impl Codex {
     pub async fn send(&mut self, value: Value) -> io::Result<()> {
         let mut frame = serde_json::to_vec(&value)?;
         frame.push(b'\n');
-        self.input.write_all(&frame).await
+        self.input
+            .as_mut()
+            .expect("active Codex input")
+            .write_all(&frame)
+            .await
     }
 
     /// stdout may close before the OS reports the process exit.
@@ -93,6 +97,14 @@ impl Codex {
                 self.child.kill().await?;
                 self.child.wait().await
             }
+        }
+    }
+
+    pub async fn stop(&mut self, grace: Duration) -> io::Result<ExitStatus> {
+        drop(self.input.take());
+        match timeout(grace, self.child.wait()).await {
+            Ok(status) => status,
+            Err(_) => self.terminate().await,
         }
     }
 

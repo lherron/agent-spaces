@@ -57,7 +57,7 @@ export const ASPD_WORKER_ARGV_PREFIX = ['run', '--transport', 'unix'] as const
 export interface AspdReleaseBinding {
   identity: AspReleaseIdentity
   releaseRoot: string
-  workers: Record<string, { executable: string; hostedDrivers: string[] }>
+  workers: Record<string, { executable: string; hostedDrivers: string[]; headlessOnly?: boolean }>
   claudeStatuslineSource: { path: string; sha256: string; required: true }
 }
 
@@ -90,6 +90,7 @@ export function resolveAspdReleaseBinding(
     sourceCommit?: unknown
     executables?: Record<string, { launcher?: unknown } | undefined>
     workerBindings?: Record<string, unknown> | undefined
+    workerPresentation?: Record<string, unknown> | undefined
     assets?: Record<string, { path?: unknown; sha256?: unknown } | undefined> | undefined
   }
   if (
@@ -124,6 +125,24 @@ export function resolveAspdReleaseBinding(
     hostedDrivers.push(driver)
     hostedByExecutable.set(workerExecutable, hostedDrivers)
     workers[driver] = { executable: workerExecutable, hostedDrivers }
+  }
+  if (manifest.workerPresentation !== undefined) {
+    if (
+      typeof manifest.workerPresentation !== 'object' ||
+      manifest.workerPresentation === null ||
+      Array.isArray(manifest.workerPresentation)
+    ) {
+      throw new Error(`release ${identity.releaseId} has invalid worker presentation restrictions`)
+    }
+    for (const [driver, restriction] of Object.entries(manifest.workerPresentation)) {
+      const worker = workers[driver]
+      if (restriction !== 'headless-only' || worker === undefined) {
+        throw new Error(
+          `release ${identity.releaseId} has invalid worker presentation for ${driver}`
+        )
+      }
+      worker.headlessOnly = true
+    }
   }
   for (const hostedDrivers of hostedByExecutable.values()) hostedDrivers.sort()
 
@@ -173,7 +192,18 @@ export function createReleaseBoundAspcService(
       if (!response.ok) return response
       const brokerDriver = response.plan.execution.driver
       const worker = binding.workers[brokerDriver]
-      if (worker === undefined) {
+      const execution = response.plan.execution
+      const spec = execution.dispatchRequest.startRequest.spec
+      const presented =
+        response.plan.selection.presentation ||
+        execution.hosting.terminalRequired ||
+        execution.presentationSurface !== undefined ||
+        spec.interaction?.mode !== 'headless' ||
+        ('presentation' in spec.driver &&
+          spec.driver.presentation !== undefined &&
+          spec.driver.presentation !== 'none') ||
+        ('transport' in spec.driver && spec.driver.transport === 'websocket-unix')
+      if (worker === undefined || (worker.headlessOnly && presented)) {
         const diagnostic = {
           level: 'error' as const,
           code: 'release_worker_driver_unavailable',

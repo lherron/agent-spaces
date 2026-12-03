@@ -29,7 +29,7 @@ pub(super) fn release_statusline(release: &Release) -> Result<claude_bundle::Sta
 
 /// The static hook command resolves to the same packaged broker as the worker.
 pub(super) fn antigravity_hook_bin_dir(release: &Release, driver: &str) -> Result<String, Fwd> {
-    let binding = execution_release(release, "harness-broker/0.2", driver)?;
+    let binding = execution_release(release, "harness-broker/0.2", driver, false)?;
     let executable = s(binding
         .get("worker")
         .and_then(|worker| worker.get("executable")))
@@ -45,8 +45,28 @@ fn release_manifest(release: &Release) -> Result<J, Fwd> {
 
 /// `executionRelease` for the selected driver's worker, from release.json's
 /// worker bindings (aspd.ts `resolveAspdReleaseBinding`).
-pub(super) fn execution_release(release: &Release, protocol: &str, driver: &str) -> Result<J, Fwd> {
+pub(super) fn execution_release(
+    release: &Release,
+    protocol: &str,
+    driver: &str,
+    presented: bool,
+) -> Result<J, Fwd> {
     let manifest = release_manifest(release)?;
+    if let Some(restrictions) = manifest.get("workerPresentation") {
+        if !restrictions.is_record() {
+            return Err(fwd(crate::reason!("release_workers")));
+        }
+        match s(restrictions.get(driver)) {
+            Some("headless-only") if presented => {
+                return Err(fwd(crate::reason!("release_worker_driver_unavailable")));
+            }
+            Some("headless-only") => {}
+            _ if restrictions.get(driver).is_some() => {
+                return Err(fwd(crate::reason!("release_workers")));
+            }
+            _ => {}
+        }
+    }
     let root = release.root.to_string_lossy().into_owned();
     let bindings = manifest
         .get("workerBindings")

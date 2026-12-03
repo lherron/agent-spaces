@@ -56,6 +56,10 @@ const EXECUTABLES = {
  */
 const NATIVE_EXECUTABLES = {
   raspd: { manifest: 'crates/Cargo.toml', package: 'raspd' },
+  'harness-broker-experimental': {
+    manifest: 'crates/Cargo.toml',
+    package: 'harness-broker-experimental',
+  },
 } as const
 
 type BunExecutableName = keyof typeof EXECUTABLES
@@ -78,6 +82,7 @@ const REQUIRED_EXECUTABLES: readonly ExecutableName[] = ['aspc-facade', 'harness
 const IDENTITY_BOUND_EXECUTABLES: ReadonlySet<ExecutableName> = new Set([
   'aspd',
   'harness-broker',
+  'harness-broker-experimental',
   'agent-harness',
 ])
 
@@ -132,6 +137,7 @@ export type AspReleaseManifest = {
   executables: Partial<Record<ExecutableName, ReleaseExecutable>>
   /** Additive in v1. Historical releases omit this and retain their compiled semantics. */
   workerBindings?: Record<string, ExecutableName> | undefined
+  workerPresentation?: Record<string, 'headless-only'> | undefined
   /** Additive in v1. Historical releases may not carry release-owned assets. */
   assets?: Partial<Record<ReleaseAssetName, ReleaseAsset>> | undefined
 }
@@ -159,6 +165,7 @@ export type ReleaseInspection = {
     >
   >
   workerBindings?: Record<string, ExecutableName> | undefined
+  workerPresentation?: Record<string, 'headless-only'> | undefined
   assetResolution?: Partial<Record<ReleaseAssetName, { path: string; sha256: string }>> | undefined
   runtimeClosure: 'bun-compiled'
   mutableCheckoutReferences: false
@@ -286,7 +293,8 @@ export async function compileReleaseExecutable(
 export function buildNativeExecutable(
   name: NativeExecutableName,
   payload: string,
-  sourceCommit: string
+  sourceCommit: string,
+  embeddedIdentity: string
 ): void {
   const { manifest, package: crate } = NATIVE_EXECUTABLES[name]
   const macTarget = process.platform === 'darwin' && process.arch === 'arm64'
@@ -315,6 +323,9 @@ export function buildNativeExecutable(
     targetDir,
     '--config',
     `env.RASPD_SOURCE_COMMIT=${JSON.stringify(sourceCommit)}`,
+    ...(name === 'harness-broker-experimental'
+      ? ['--config', `env.RUST_BROKER_RELEASE_INFO=${JSON.stringify(embeddedIdentity)}`]
+      : []),
     '--config',
     `build.rustflags=${JSON.stringify([`--remap-path-prefix=${REPO_ROOT}=agent-spaces`])}`,
   ]
@@ -573,6 +584,25 @@ function inspectWorkerBindings(
   releasePath: string
 ): void {
   const workerBindings = manifest.workerBindings
+  if (manifest.workerPresentation !== undefined) {
+    const presentation = manifest.workerPresentation
+    if (
+      typeof presentation !== 'object' ||
+      presentation === null ||
+      Array.isArray(presentation) ||
+      Object.entries(presentation).some(
+        ([driver, restriction]) => restriction !== 'headless-only' || !workerBindings?.[driver]
+      )
+    ) {
+      fail('invalid worker presentation restrictions')
+    }
+  }
+  if (
+    workerBindings?.['codex-app-server'] === 'harness-broker-experimental' &&
+    manifest.workerPresentation?.['codex-app-server'] !== 'headless-only'
+  ) {
+    fail('Rust Codex worker requires a headless-only binding')
+  }
   if (workerBindings === undefined) return
   if (
     typeof workerBindings !== 'object' ||
@@ -586,7 +616,7 @@ function inspectWorkerBindings(
     if (
       driver.length === 0 ||
       typeof executableName !== 'string' ||
-      !(executableName in EXECUTABLES)
+      !isExecutableName(executableName)
     ) {
       fail(`invalid worker binding: ${driver}`)
     }
@@ -602,6 +632,12 @@ function inspectWorkerBindings(
     const inventory = inventories.get(name) ?? readDriverInventory(launcher, name, releasePath)
     inventories.set(name, inventory)
     if (!inventory.has(driver)) fail(`worker ${name} does not advertise bound driver: ${driver}`)
+    if (
+      name === 'harness-broker-experimental' &&
+      (inventory.size !== 1 || inventory.get(driver) !== true)
+    ) {
+      fail(`Rust worker must advertise only its available Codex driver: ${driver}`)
+    }
   }
 }
 
@@ -664,7 +700,7 @@ export function inspectRelease(inputPath: string): ReleaseInspection {
       }
     }
     const identityResult = Bun.spawnSync({
-      cmd: [launcher, '--release-info'],
+      cmd: [name === 'harness-broker-experimental' ? payload : launcher, '--release-info'],
       cwd: releasePath,
       stdout: 'pipe',
       stderr: 'pipe',
@@ -682,7 +718,8 @@ export function inspectRelease(inputPath: string): ReleaseInspection {
       identity['releaseId'] !== manifest.releaseId ||
       identity['sourceCommit'] !== manifest.sourceCommit ||
       identity['executable'] !== name ||
-      identity['runtimeClosure'] !== executable.runtimeClosure
+      identity['runtimeClosure'] !== executable.runtimeClosure ||
+      (name === 'harness-broker-experimental' && identity['builtAt'] !== manifest.builtAt)
     ) {
       fail(`${name} release identity does not match the manifest`)
     }
@@ -721,6 +758,9 @@ export function inspectRelease(inputPath: string): ReleaseInspection {
     immutable: true,
     executableResolution: resolution,
     ...(workerBindings !== undefined ? { workerBindings: { ...workerBindings } } : {}),
+    ...(manifest.workerPresentation !== undefined
+      ? { workerPresentation: { ...manifest.workerPresentation } }
+      : {}),
     ...(manifest.assets !== undefined ? { assetResolution } : {}),
     runtimeClosure: 'bun-compiled',
     mutableCheckoutReferences: false,
@@ -735,7 +775,10 @@ function assertCleanSource(): string {
   return sourceCommit
 }
 
-async function buildRelease(outputRootInput: string): Promise<ReleaseInspection> {
+async function buildRelease(
+  outputRootInput: string,
+  rustCodexCanary: boolean
+): Promise<ReleaseInspection> {
   const outputRoot = assertAbsolute(outputRootInput, 'output root')
   mkdirSync(outputRoot, { recursive: true })
   const sourceCommit = assertCleanSource()
@@ -781,7 +824,20 @@ async function buildRelease(outputRootInput: string): Promise<ReleaseInspection>
 
     for (const name of Object.keys(NATIVE_EXECUTABLES) as NativeExecutableName[]) {
       const payload = join(staging, 'libexec', name)
-      buildNativeExecutable(name, payload, sourceCommit)
+      if (name === 'harness-broker-experimental' && !rustCodexCanary) continue
+      buildNativeExecutable(
+        name,
+        payload,
+        sourceCommit,
+        JSON.stringify({
+          schemaVersion: RELEASE_SCHEMA,
+          releaseId: id,
+          sourceCommit,
+          builtAt,
+          executable: name,
+          runtimeClosure: 'cargo-native',
+        })
+      )
       chmodSync(payload, 0o755)
       const launcher = join(staging, name)
       writeFileSync(launcher, launcherScript(name, id, sourceCommit, builtAt), { mode: 0o755 })
@@ -791,6 +847,7 @@ async function buildRelease(outputRootInput: string): Promise<ReleaseInspection>
         payload: `libexec/${name}`,
         payloadSha256: sha256(payload),
         runtimeClosure: 'cargo-native',
+        ...(name === 'harness-broker-experimental' ? { embeddedIdentity: true as const } : {}),
       }
     }
 
@@ -807,7 +864,11 @@ async function buildRelease(outputRootInput: string): Promise<ReleaseInspection>
         RASPD_SOLE_CAPABILITY,
       ],
       executables,
-      workerBindings: { ...WORKER_BINDINGS },
+      workerBindings: {
+        ...WORKER_BINDINGS,
+        ...(rustCodexCanary ? { 'codex-app-server': 'harness-broker-experimental' as const } : {}),
+      },
+      ...(rustCodexCanary ? { workerPresentation: { 'codex-app-server': 'headless-only' } } : {}),
       assets,
     }
     writeFileSync(join(staging, 'release.json'), `${JSON.stringify(manifest, null, 2)}\n`, {
@@ -879,7 +940,7 @@ function statExists(path: string): boolean {
 
 function usage(): never {
   fail(
-    'usage: build --output-root <absolute-dir> | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
+    'usage: build --output-root <absolute-dir> [--codex-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
   )
 }
 
@@ -888,9 +949,12 @@ export async function main(args: string[]): Promise<void> {
   const flags = parseFlags(rest)
   let inspection: ReleaseInspection
   switch (command) {
-    case 'build':
-      inspection = await buildRelease(requiredFlag(flags, 'output-root'))
+    case 'build': {
+      const canary = flags.get('codex-canary')
+      if (canary !== undefined && canary !== 'rust') fail('expected --codex-canary rust')
+      inspection = await buildRelease(requiredFlag(flags, 'output-root'), canary === 'rust')
       break
+    }
     case 'install':
       inspection = installRelease(
         requiredFlag(flags, 'artifact'),

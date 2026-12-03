@@ -42,8 +42,8 @@ impl Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub fn capabilities() -> Value {
-    json!({
+pub fn capabilities(durable: bool) -> Value {
+    let mut capabilities = json!({
         "admission": {"classes": []},
         "bracketMintingMode": "delivery-acknowledged",
         "queue": {"cancelHarnessLocal": false},
@@ -58,10 +58,26 @@ pub fn capabilities() -> Value {
         "control": {"stop": false, "dispose": true, "snapshot": true},
         "lifecycle": {"runtimeRetention": [], "harnessRecovery": [], "turnRetry": [],
             "generationFencing": false, "permissionCancellation": false}
+    });
+    if durable {
+        capabilities["admission"]["classes"] = json!(["steer", "exclusive"]);
+        capabilities["input"]["steer"] = json!(true);
+        capabilities["steer"]["landingEvidence"] = json!("transcript");
+        capabilities["control"]["stop"] = json!(true);
+        capabilities["lifecycle"]["runtimeRetention"] = json!(["keep-alive"]);
+        capabilities["lifecycle"]["harnessRecovery"] = json!(["none"]);
+        capabilities["lifecycle"]["turnRetry"] = json!(["none"]);
+    }
+    capabilities
+}
+
+pub fn release_info() -> Option<Value> {
+    option_env!("RUST_BROKER_RELEASE_INFO").map(|info| {
+        serde_json::from_str(info).expect("build supplies valid embedded release identity")
     })
 }
 
-pub fn hello(params: &Value) -> Result<Value> {
+pub fn hello(params: &Value, durable: bool) -> Result<Value> {
     object(params, "params")?;
     object(&params["clientInfo"], "params.clientInfo")?;
     string(&params["clientInfo"]["name"], "params.clientInfo.name")?;
@@ -94,13 +110,13 @@ pub fn hello(params: &Value) -> Result<Value> {
             "No supported protocol version in request",
         ));
     }
-    Ok(json!({
+    let mut reply = json!({
         "brokerInfo": {"name": "harness-broker", "version": VERSION},
         "protocolVersion": PROTOCOL,
         "capabilities": {"multiInvocation": false, "transports": ["stdio-jsonrpc-ndjson"],
             "eventNotifications": true, "brokerToClientRequests": false},
         "drivers": [{
-            "kind": DRIVER, "version": VERSION, "available": true, "capabilities": capabilities(),
+            "kind": DRIVER, "version": VERSION, "available": true, "capabilities": capabilities(durable),
             "evidenceAuthority": {
                 "invocation-lifecycle": "broker", "harness-lifecycle": "broker",
                 "continuation": "native", "input-admission": "broker",
@@ -110,7 +126,16 @@ pub fn hello(params: &Value) -> Result<Value> {
                 "terminal-surface": "broker", "provider-artifact": "broker"
             }
         }]
-    }))
+    });
+    if durable {
+        reply["capabilities"]["transports"] =
+            json!(["stdio-jsonrpc-ndjson", "unix-jsonrpc-ndjson"]);
+        reply["capabilities"]["attachReplay"] = json!(true);
+    }
+    if let Some(info) = release_info() {
+        reply["release"] = json!({"releaseId":info["releaseId"],"sourceCommit":info["sourceCommit"],"builtAt":info["builtAt"]});
+    }
+    Ok(reply)
 }
 
 pub struct Dispatch {
@@ -124,13 +149,15 @@ pub struct Dispatch {
     pub artifact_dir: Option<String>,
     pub startup_timeout: Duration,
     pub turn_timeout: Duration,
+    pub stop_grace: Duration,
     pub driver: Value,
     pub input_id: String,
     pub text: String,
+    pub policy: Option<Value>,
 }
 
 impl Dispatch {
-    pub fn parse(params: &Value) -> Result<Self> {
+    pub fn parse(params: &Value, durable: bool) -> Result<Self> {
         object(params, "params")?;
         let start = &params["startRequest"];
         object(start, "params.startRequest")?;
@@ -171,7 +198,16 @@ impl Dispatch {
                 ));
             }
         }
-        if params.get("lifecyclePolicy").is_some() {
+        let policy = params.get("lifecyclePolicy");
+        if policy.is_some_and(|policy| {
+            !durable
+                || policy["schemaVersion"] != "harness-broker.lifecycle-policy/v1"
+                || !policy["policyId"].is_string()
+                || !policy["policyHash"].is_string()
+                || policy["retention"] != json!({"mode":"keep-alive"})
+                || policy["harnessRecovery"] != json!({"mode":"none"})
+                || policy["turnRetry"] != json!({"mode":"none"})
+        }) {
             return Err(Error::new(
                 -32012,
                 "Lifecycle policy overlays are unsupported",
@@ -290,17 +326,16 @@ impl Dispatch {
         let limits = process.get("limits");
         if let Some(limits) = limits {
             object(limits, &format!("{PROCESS}.limits"))?;
-            if limits
-                .as_object()
-                .unwrap()
-                .keys()
-                .any(|key| !matches!(key.as_str(), "startupTimeoutMs" | "turnTimeoutMs"))
-            {
+            if limits.as_object().unwrap().keys().any(|key| {
+                !matches!(key.as_str(), "startupTimeoutMs" | "turnTimeoutMs")
+                    && !(durable && key == "stopGraceMs")
+            }) {
                 return Err(Error::unsupported("Unsupported process resource limit"));
             }
         }
         let startup_timeout = duration(limits, "startupTimeoutMs", 60_000)?;
         let turn_timeout = duration(limits, "turnTimeoutMs", 120_000)?;
+        let stop_grace = duration(limits, "stopGraceMs", 5_000)?;
         let invocation_id = optional_string(spec, "invocationId", &format!("{SPEC}.invocationId"))?
             .unwrap_or_else(|| format!("inv_{}", Uuid::new_v4()));
         let correlation = spec
@@ -323,9 +358,11 @@ impl Dispatch {
             artifact_dir,
             startup_timeout,
             turn_timeout,
+            stop_grace,
             driver: driver.clone(),
             input_id,
             text,
+            policy: policy.cloned(),
         })
     }
 }

@@ -1,8 +1,11 @@
 mod codex;
 mod events;
 mod protocol;
+mod submission;
+mod unix;
 
 use std::{
+    collections::{HashMap, VecDeque},
     io::{self, BufRead, Write},
     os::unix::process::ExitStatusExt,
     process::ExitStatus,
@@ -20,6 +23,8 @@ use tokio::{
 use codex::{Codex, Transcript};
 use events::{Event, Normalizer};
 use protocol::{DRIVER, Dispatch, Error, VERSION, capabilities};
+use submission::{PendingSteer, Submission};
+use unix::{Client, Ledger, Output, STDIO};
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -28,6 +33,7 @@ enum State {
     TurnStart,
     Active,
     Ready,
+    Stopping,
     Failed,
     Exited,
     Disposed,
@@ -39,6 +45,7 @@ impl State {
             Self::Initialize | Self::ThreadStart | Self::TurnStart => "starting",
             Self::Active => "turn_active",
             Self::Ready => "ready",
+            Self::Stopping => "stopping",
             Self::Failed => "failed",
             Self::Exited => "exited",
             Self::Disposed => "disposed",
@@ -65,7 +72,15 @@ struct Invocation {
     normalizer: Normalizer,
     state: State,
     deadline: Option<Deadline>,
-    start_id: Option<Value>,
+    start_id: Option<(Client, Value)>,
+    output: Output,
+    ledger: Option<Ledger>,
+    turn_policy: String,
+    turn_manifests: Vec<Value>,
+    submissions: HashMap<String, (String, Value, Value)>,
+    held_steers: VecDeque<Submission>,
+    steering: Option<PendingSteer>,
+    next_steer_rpc: u64,
     continuation: Option<Value>,
     turn_id: Option<String>,
     observed_turn: bool,
@@ -75,8 +90,23 @@ struct Invocation {
     turns_completed: u32,
 }
 
+fn sequence(params: &Value, key: &str) -> protocol::Result<u64> {
+    params[key].as_u64().ok_or_else(|| {
+        Error::invalid(
+            &format!("params.{key}"),
+            "invalid_type",
+            "expected a nonnegative sequence",
+        )
+    })
+}
+
+enum ClientInput {
+    Line(Client, String),
+    Closed(Client),
+}
+
 enum Input {
-    Client(Option<String>),
+    Client(Option<ClientInput>),
     Native(io::Result<Option<String>>),
     Stderr(io::Result<Option<String>>),
     Timeout,
@@ -84,29 +114,78 @@ enum Input {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args != ["run", "--transport", "stdio"] {
-        eprintln!("Usage: harness-broker-experimental run --transport stdio");
-        std::process::exit(1);
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--release-info"] {
+        return stdout_frame(
+            protocol::release_info()
+                .ok_or_else(|| io::Error::other("No embedded release identity"))?,
+        );
     }
-    // BrokerClient closes stdin and sends SIGTERM together. Install the
-    // handlers before reading a request so either path reaps the child.
+    if args == ["drivers", "--json"] {
+        let hello = protocol::hello(
+            &json!({"clientInfo":{"name":"inventory"},"protocolVersions":[protocol::PROTOCOL]}),
+            true,
+        )
+        .map_err(|error| io::Error::other(error.message))?;
+        return stdout_frame(hello["drivers"].clone());
+    }
+    match args.as_slice() {
+        [run, transport, stdio]
+            if run == "run" && transport == "--transport" && stdio == "stdio" =>
+        {
+            serve(None).await
+        }
+        [run, transport, unix, flags @ ..]
+            if run == "run" && transport == "--transport" && unix == "unix" =>
+        {
+            let options = unix::Options::parse(flags)?;
+            tokio::task::LocalSet::new()
+                .run_until(serve(Some(options)))
+                .await
+        }
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Usage: harness-broker-experimental run --transport stdio|unix",
+        )),
+    }
+}
+
+async fn serve(options: Option<unix::Options>) -> io::Result<()> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
-    let (tx, mut rx) = mpsc::channel(16);
-    std::thread::spawn(move || {
-        for line in io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if tx.blocking_send(line).is_err() {
-                break;
+    let (tx, mut rx) = mpsc::channel(64);
+    let mut broker = Broker {
+        options,
+        ..Broker::default()
+    };
+    let listener = if let Some(options) = &broker.options {
+        Some(options.bind()?)
+    } else {
+        broker.output.attach(STDIO)?;
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            for line in io::stdin().lock().lines() {
+                let Ok(line) = line else { break };
+                if tx.blocking_send(ClientInput::Line(STDIO, line)).is_err() {
+                    break;
+                }
             }
+            let _ = tx.blocking_send(ClientInput::Closed(STDIO));
+        });
+        None
+    };
+    let output = broker.output.clone();
+    let accept = async {
+        match listener {
+            Some((listener, _lease)) => unix::accept(listener, output, tx).await,
+            None => std::future::pending().await,
         }
-    });
-    let mut broker = Broker::default();
+    };
     let result = tokio::select! {
         biased;
         _ = terminate.recv() => Ok(()),
         _ = interrupt.recv() => Ok(()),
+        result = accept => result,
         result = broker.run(&mut rx) => result,
     };
     if let Some(invocation) = &mut broker.invocation {
@@ -118,10 +197,13 @@ async fn main() -> io::Result<()> {
 #[derive(Default)]
 struct Broker {
     invocation: Option<Invocation>,
+    options: Option<unix::Options>,
+    output: Output,
+    controller_id: Option<String>,
 }
 
 impl Broker {
-    async fn run(&mut self, input: &mut mpsc::Receiver<String>) -> io::Result<()> {
+    async fn run(&mut self, input: &mut mpsc::Receiver<ClientInput>) -> io::Result<()> {
         loop {
             let next = match &mut self.invocation {
                 Some(invocation) => invocation.next(input).await,
@@ -129,45 +211,105 @@ impl Broker {
             };
             match next {
                 Input::Client(None) => return Ok(()),
-                Input::Client(Some(line)) => self.request(&line).await?,
+                Input::Client(Some(ClientInput::Closed(STDIO))) => return Ok(()),
+                Input::Client(Some(ClientInput::Closed(client))) => {
+                    if self.output.controller() == Some(client) {
+                        self.controller_id = None;
+                    }
+                    self.output.disconnect(client);
+                }
+                Input::Client(Some(ClientInput::Line(client, line))) => {
+                    self.request(client, &line).await?
+                }
                 // next() only yields these when there is an invocation.
                 event => self.invocation.as_mut().unwrap().receive(event).await?,
+            }
+            if let Some(invocation) = &mut self.invocation {
+                invocation.actuate_steers().await?;
             }
         }
     }
 
-    async fn request(&mut self, line: &str) -> io::Result<()> {
+    async fn request(&mut self, client: Client, line: &str) -> io::Result<()> {
         if line.trim().is_empty() {
             return Ok(());
         }
         let request: Value = match serde_json::from_str(line) {
             Ok(request) => request,
-            Err(_) => return reply(Value::Null, Err(Error::new(-32700, "Parse error"))),
+            Err(_) => {
+                return self.output.reply(
+                    client,
+                    Value::Null,
+                    Err(Error::new(-32700, "Parse error")),
+                );
+            }
         };
         let id = request["id"].clone();
         let Some(method) = request["method"]
             .as_str()
             .filter(|_| request["jsonrpc"] == "2.0")
         else {
-            return reply(Value::Null, Err(Error::new(-32600, "Invalid Request")));
+            return self.output.reply(
+                client,
+                Value::Null,
+                Err(Error::new(-32600, "Invalid Request")),
+            );
         };
         if request.get("id").is_none() {
             return Ok(()); // No controller notifications are part of the subset.
         }
         if !(id.is_string() || id.is_number() || id.is_null()) {
-            return reply(Value::Null, Err(Error::new(-32600, "Invalid Request")));
+            return self.output.reply(
+                client,
+                Value::Null,
+                Err(Error::new(-32600, "Invalid Request")),
+            );
         }
         let params = &request["params"];
+        let durable = self.options.is_some();
+        // The cold HRC controller starts on a private, freshly leased socket.
+        // Once the invocation exists, replacement control requires attach.
+        if durable
+            && self.invocation.is_some()
+            && !matches!(method, "broker.hello" | "broker.health" | "broker.attach")
+            && self.output.controller() != Some(client)
+        {
+            return self.output.reply(
+                client,
+                id,
+                Err(Error::new(-32015, "Controller must attach")),
+            );
+        }
         let result =
             match method {
-                "broker.hello" => protocol::hello(params),
-                "invocation.start" => match Dispatch::parse(params) {
+                "broker.hello" => protocol::hello(params, durable),
+                "broker.health" if durable => Ok(json!({"status":"ok","activeInvocations":
+                usize::from(self.invocation.as_ref().is_some_and(|inv| !inv.state.terminal()))})),
+                "broker.attach" if durable => self.attach(client, params)?,
+                "invocation.start" => match Dispatch::parse(params, durable) {
                     Ok(dispatch) if self.invocation.is_none() => {
-                        match Invocation::new(dispatch, id.clone()) {
+                        let ledger = self
+                            .options
+                            .as_ref()
+                            .map(unix::Options::open_ledger)
+                            .transpose();
+                        let started = ledger
+                            .map_err(|error| {
+                                Error::new(-32007, format!("Unable to open event ledger: {error}"))
+                            })
+                            .and_then(|ledger| {
+                                Invocation::new(
+                                    dispatch,
+                                    (client, id.clone()),
+                                    self.output.clone(),
+                                    ledger,
+                                )
+                            });
+                        match started {
                             Ok(invocation) => {
-                                // Install ownership before writing to a child pipe so
-                                // transport cancellation can always reap the child.
+                                self.output.attach(client)?;
                                 let invocation = self.invocation.insert(invocation);
+                                invocation.record_policy()?;
                                 invocation.send(1, "initialize", json!({
                                 "clientInfo": {"name": "harness-broker", "version": VERSION}
                             })).await?;
@@ -182,9 +324,123 @@ impl Broker {
                 "invocation.snapshot" | "invocation.dispose" => {
                     self.inspect_or_dispose(method, params)?
                 }
+                "invocation.status"
+                | "invocation.eventsSince"
+                | "invocation.ackEvents"
+                | "invocation.stop"
+                | "submission.invoke"
+                | "submission.steer"
+                    if durable =>
+                {
+                    self.control(method, params).await?
+                }
                 _ => Err(Error::new(-32601, "Method not found")),
             };
-        reply(id, result)
+        self.output.reply(client, id, result)
+    }
+
+    fn attach(&mut self, client: Client, params: &Value) -> io::Result<protocol::Result<Value>> {
+        let options = self.options.as_ref().unwrap();
+        let invocation = self.invocation.as_ref();
+        let denied = || {
+            Error::new(
+                -32014,
+                "Attach rejected: identity, token or invocation mismatch",
+            )
+        };
+        let Some(invocation) = invocation.filter(|invocation| {
+            params["invocationId"] == invocation.dispatch.invocation_id
+                && options.matches(params)
+                && ["startRequestHash", "selectedProfileHash"]
+                    .iter()
+                    .all(|key| {
+                        params[*key].is_string()
+                            && invocation
+                                .dispatch
+                                .correlation
+                                .as_ref()
+                                .and_then(|corr| corr.get(*key))
+                                .is_none_or(|expected| &params[*key] == expected)
+                    })
+        }) else {
+            return Ok(Err(denied()));
+        };
+        let Some(controller) = params["controllerInstanceId"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+        else {
+            return Ok(Err(denied()));
+        };
+        if params.get("lastProjectedSeq").is_some()
+            && params["lastProjectedSeq"]
+                .as_u64()
+                .is_none_or(|seq| seq > invocation.seq)
+        {
+            return Ok(Err(Error::new(
+                -32013,
+                "Attach cursor is outside the committed ledger",
+            )));
+        }
+        self.output.attach(client)?;
+        self.controller_id = Some(controller.to_owned());
+        Ok(Ok(json!({
+            "attached":true, "brokerInstanceId":format!("broker_{}", std::process::id()),
+            "runtimeId":options.runtime,"generation":options.generation,
+            "invocationId":invocation.dispatch.invocation_id,"activeControllerInstanceId":controller,
+            "currentSeq":invocation.seq,"retentionFloorSeq":0,"snapshot":invocation.snapshot()
+        })))
+    }
+
+    async fn control(
+        &mut self,
+        method: &str,
+        params: &Value,
+    ) -> io::Result<protocol::Result<Value>> {
+        let Some(invocation) = self
+            .invocation
+            .as_mut()
+            .filter(|inv| params["invocationId"] == inv.dispatch.invocation_id)
+        else {
+            return Ok(Err(Error::new(-32001, "Unknown invocation")));
+        };
+        match method {
+            "invocation.status" => {
+                let mut status = invocation.snapshot();
+                status["process"]["pid"] = json!(invocation.pid);
+                Ok(Ok(status))
+            }
+            "invocation.eventsSince" => Ok(invocation.replay(params)),
+            "invocation.ackEvents" => {
+                let Some(controller) = params["controllerInstanceId"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                else {
+                    return Ok(Err(Error::invalid(
+                        "params.controllerInstanceId",
+                        "required",
+                        "expected controller identity",
+                    )));
+                };
+                if self
+                    .controller_id
+                    .as_deref()
+                    .is_some_and(|current| current != controller)
+                {
+                    return Ok(Err(Error::new(
+                        -32015,
+                        "Controller fenced by a newer attach",
+                    )));
+                }
+                let acknowledged = invocation.ack(params);
+                if acknowledged.is_ok() && self.controller_id.is_none() {
+                    self.controller_id = Some(controller.to_owned());
+                }
+                Ok(acknowledged)
+            }
+            "invocation.stop" => Ok(Ok(invocation.stop(&params["reason"]).await?)),
+            "submission.invoke" | "submission.steer" => invocation.admit(method, params).await,
+            _ => unreachable!("only supported Unix control methods are routed"),
+        }
     }
 
     fn inspect_or_dispose(
@@ -238,8 +494,18 @@ impl Broker {
 }
 
 impl Invocation {
-    fn new(dispatch: Dispatch, id: Value) -> protocol::Result<Self> {
-        let transcript = Transcript::open(dispatch.artifact_dir.as_deref()).map_err(|err| {
+    fn new(
+        dispatch: Dispatch,
+        start: (Client, Value),
+        output: Output,
+        ledger: Option<Ledger>,
+    ) -> protocol::Result<Self> {
+        let directory = dispatch.artifact_dir.as_deref().or_else(|| {
+            ledger
+                .as_ref()
+                .and_then(|ledger| ledger.directory().to_str())
+        });
+        let transcript = Transcript::open(directory).map_err(|err| {
             Error::new(-32007, format!("Unable to open provider transcript: {err}"))
         })?;
         let child = Codex::spawn(&dispatch)?;
@@ -259,7 +525,15 @@ impl Invocation {
                 started: Instant::now(),
                 limit,
             }),
-            start_id: Some(id),
+            start_id: Some(start),
+            output,
+            ledger,
+            turn_policy: "open".into(),
+            turn_manifests: Vec::new(),
+            submissions: HashMap::new(),
+            held_steers: VecDeque::new(),
+            steering: None,
+            next_steer_rpc: 4,
             continuation: None,
             turn_id: None,
             observed_turn: false,
@@ -270,7 +544,104 @@ impl Invocation {
         })
     }
 
-    async fn next(&mut self, input: &mut mpsc::Receiver<String>) -> Input {
+    fn record_policy(&mut self) -> io::Result<()> {
+        if let Some(policy) = &self.dispatch.policy {
+            self.emit(Event::new("lifecycle.policy.accepted", json!({
+                "policyId":policy["policyId"], "policyHash":policy["policyHash"],
+                "retentionMode":"keep-alive", "harnessRecoveryMode":"none", "turnRetryMode":"none"
+            })))?;
+        }
+        Ok(())
+    }
+
+    fn replay(&self, params: &Value) -> protocol::Result<Value> {
+        let after = sequence(params, "afterSeq")?;
+        let types = params
+            .get("types")
+            .map(|types| {
+                types
+                    .as_array()
+                    .filter(|values| values.iter().all(Value::is_string))
+                    .ok_or_else(|| {
+                        Error::invalid(
+                            "params.types",
+                            "invalid_type",
+                            "expected an array of event types",
+                        )
+                    })
+            })
+            .transpose()?;
+        let ledger = self.ledger.as_ref().unwrap();
+        let events: Vec<_> = ledger
+            .events
+            .iter()
+            .skip(after.try_into().unwrap_or(usize::MAX))
+            .filter(|event| types.is_none_or(|types| types.contains(&event["type"])))
+            .collect();
+        Ok(json!({"events":events,"currentSeq":self.seq,"retentionFloorSeq":0}))
+    }
+
+    fn ack(&mut self, params: &Value) -> protocol::Result<Value> {
+        let through = sequence(params, "throughSeq")?;
+        let ledger = self.ledger.as_mut().unwrap();
+        if through < ledger.acked || through > self.seq {
+            return Err(Error::new(
+                -32013,
+                "ACK cursor is outside the committed, unacknowledged range",
+            ));
+        }
+        ledger
+            .ack(through)
+            .map_err(|error| Error::new(-32007, format!("Unable to commit ACK: {error}")))?;
+        Ok(json!({"ackedThroughSeq":through}))
+    }
+
+    async fn stop(&mut self, reason: &Value) -> io::Result<Value> {
+        if self.state.terminal() {
+            return Ok(json!({"accepted":false,"state":self.state.wire()}));
+        }
+        let previous = self.state;
+        self.state = State::Stopping;
+        let payload = reason
+            .as_str()
+            .map_or_else(|| json!({}), |reason| json!({"reason":reason}));
+        self.emit(Event::new("invocation.stopping", payload))?;
+        self.deadline = None;
+        if let Some(mut child) = self.child.take() {
+            self.exit = Some(child.stop(self.dispatch.stop_grace).await?);
+        }
+        if previous == State::TurnStart {
+            self.cancel_submission(&self.dispatch.input_id.clone(), true)?;
+        }
+        if previous == State::Active
+            && let Some(turn_id) = &self.turn_id
+        {
+            self.emit(
+                Event::new(
+                    "turn.interrupted",
+                    json!({"turnId":turn_id, "status":"interrupted"}),
+                )
+                .field("turnId", turn_id.as_str())
+                .field("inputId", self.dispatch.input_id.as_str()),
+            )?;
+        }
+        self.cancel_steers()?;
+        self.state = State::Exited;
+        self.emit(Event::new(
+            "invocation.exited",
+            self.exit.map_or_else(|| json!({}), exit_fields),
+        ))?;
+        if let Some((client, id)) = self.start_id.take() {
+            self.output.reply(
+                client,
+                id,
+                Err(Error::new(-32002, "Invocation stopped during start")),
+            )?;
+        }
+        Ok(json!({"accepted":true,"state":self.state.wire()}))
+    }
+
+    async fn next(&mut self, input: &mut mpsc::Receiver<ClientInput>) -> Input {
         let Some(child) = &mut self.child else {
             return Input::Client(input.recv().await);
         };
@@ -363,6 +734,13 @@ impl Invocation {
             return self.notification(method, params, provenance).await;
         }
 
+        if self
+            .steering
+            .as_ref()
+            .is_some_and(|steer| frame["id"] == steer.rpc)
+        {
+            return self.steer_reply(&frame);
+        }
         let expected_id = match self.state {
             State::Initialize => 1,
             State::ThreadStart => 2,
@@ -470,6 +848,14 @@ impl Invocation {
             "admission.admitted",
             json!({"submissionId": id, "class": "exclusive"}),
         ))?;
+        self.start_turn().await
+    }
+
+    async fn start_turn(&mut self) -> io::Result<()> {
+        let id = self.dispatch.input_id.clone();
+        self.turn_id = None;
+        self.observed_turn = false;
+        self.normalizer.begin_turn();
         self.emit(
             Event::new(
                 "input.accepted",
@@ -485,15 +871,15 @@ impl Invocation {
             .field("inputId", id.as_str())
             .field("driver", json!({"kind": DRIVER, "rawType": "broker.input"})),
         )?;
-
         self.state = State::TurnStart;
         self.arm(self.dispatch.turn_timeout);
-        self.send(
-            3,
-            "turn/start",
-            codex::turn_start(&self.dispatch, thread_id),
-        )
-        .await
+        let thread = self
+            .continuation
+            .as_ref()
+            .and_then(|value| value["key"].as_str())
+            .expect("thread established before starting a turn");
+        self.send(3, "turn/start", codex::turn_start(&self.dispatch, thread))
+            .await
     }
 
     async fn delivered(&mut self, result: &Value) -> io::Result<()> {
@@ -508,6 +894,9 @@ impl Invocation {
         self.turn_id = Some(turn_id.to_owned());
         self.state = State::Active;
         let input_id = self.dispatch.input_id.clone();
+        self.turn_manifests
+            .push(json!({"invocationId":self.dispatch.invocation_id,
+            "turnId":turn_id,"policy":self.turn_policy,"submissionIds":[input_id]}));
         // This is the delivery bracket, derived from a successful start RPC.
         // The separate, committed turn/started notification establishes the
         // native observation and is never projected as a second bracket.
@@ -530,11 +919,12 @@ impl Invocation {
             .field("turnId", turn_id)
             .field("inputId", input_id.as_str()),
         )?;
-        if let Some(id) = self.start_id.take() {
-            reply(
+        if let Some((client, id)) = self.start_id.take() {
+            self.output.reply(
+                client,
                 id,
                 Ok(json!({"invocationId": self.dispatch.invocation_id,
-                "state": self.state.wire(), "capabilities": capabilities()})),
+                "state": self.state.wire(), "capabilities": capabilities(self.ledger.is_some())})),
             )?;
         }
         Ok(())
@@ -575,6 +965,7 @@ impl Invocation {
             return Ok(());
         }
 
+        self.observe_steer(method, params, &provenance)?;
         for mut event in self.normalizer.notifications(method, params, &provenance) {
             let terminal = event.kind.starts_with("turn.");
             if terminal {
@@ -587,6 +978,7 @@ impl Invocation {
             if terminal {
                 self.state = State::Ready;
                 self.deadline = None;
+                self.fallback_steer();
                 self.report_transcript()?;
             }
         }
@@ -631,6 +1023,7 @@ impl Invocation {
             )?;
             self.state = State::Ready;
             self.deadline = None;
+            self.fallback_steer();
             return self.report_transcript();
         }
         self.fail(Error::new(-32005, message), fields).await
@@ -680,13 +1073,14 @@ impl Invocation {
                 .field("inputId", self.dispatch.input_id.as_str()),
             )?;
         }
+        self.cancel_steers()?;
         self.state = State::Failed;
         self.deadline = None;
         payload["message"] = json!(error.message);
         self.kill().await?;
         self.emit(Event::new("invocation.failed", payload))?;
-        if let Some(id) = self.start_id.take() {
-            reply(id, Err(error))?;
+        if let Some((client, id)) = self.start_id.take() {
+            self.output.reply(client, id, Err(error))?;
         }
         Ok(())
     }
@@ -719,6 +1113,7 @@ impl Invocation {
         }
         self.fail_active_turn(&message, None)?;
         self.deadline = None;
+        self.cancel_steers()?;
         self.state = State::Exited;
         self.emit(Event::new("invocation.exited", exit_fields(status)))
     }
@@ -750,10 +1145,10 @@ impl Invocation {
     }
 
     fn emit(&mut self, event: Event) -> io::Result<()> {
-        self.seq += 1;
-        self.last_activity_at = timestamp();
+        let seq = self.seq + 1;
+        let time = timestamp();
         let mut params = json!({
-            "invocationId": self.dispatch.invocation_id, "seq": self.seq, "time": self.last_activity_at,
+            "invocationId": self.dispatch.invocation_id, "seq": seq, "time": time,
             "type": event.kind, "payload": event.payload, "provenance": broker_provenance("harness-broker", VERSION)
         });
         if let Some(correlation) = &self.dispatch.correlation {
@@ -763,7 +1158,12 @@ impl Invocation {
             .as_object_mut()
             .unwrap()
             .extend(event.extra.as_object().unwrap().clone());
-        output(json!({"jsonrpc": "2.0", "method": "invocation.event", "params": params}))
+        if let Some(ledger) = &mut self.ledger {
+            ledger.commit(&params)?;
+        }
+        self.seq = seq;
+        self.last_activity_at = time;
+        self.output.event(params)
     }
 
     fn snapshot(&self) -> Value {
@@ -780,8 +1180,8 @@ impl Invocation {
             "state": self.state.wire(), "driver": DRIVER, "startedAt": self.started_at,
             "lastActivityAt": self.last_activity_at, "turnsCompleted": self.turns_completed,
             "currentSeq": self.seq, "retentionFloorSeq": 0,
-            "capabilities": capabilities(), "pendingInputIds": [], "inputDispositions": {},
-            "pendingPermissionRequests": [], "brokerQueue": [], "turnManifests": [], "process": process,
+            "capabilities": capabilities(self.ledger.is_some()), "pendingInputIds": [], "inputDispositions": {},
+            "pendingPermissionRequests": [], "brokerQueue": [], "turnManifests": self.turn_manifests, "process": process,
             "seat": {"state": match self.state {
                 State::Ready => "idle",
                 State::Active => "turn-active",
@@ -790,12 +1190,10 @@ impl Invocation {
             }}
         });
         if let Some(turn_id) = &self.turn_id {
-            snapshot["turnManifests"] = json!([{"invocationId": self.dispatch.invocation_id,
-                "turnId": turn_id, "policy": "open", "submissionIds": [self.dispatch.input_id]}]);
             if active {
                 snapshot["currentTurnId"] = json!(turn_id);
                 snapshot["seat"] =
-                    json!({"state": "turn-active", "turnId": turn_id, "policy": "open"});
+                    json!({"state": "turn-active", "turnId": turn_id, "policy": self.turn_policy});
             }
         }
         if let Some(continuation) = &self.continuation {
@@ -834,8 +1232,8 @@ fn timestamp() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-fn reply(id: Value, result: protocol::Result<Value>) -> io::Result<()> {
-    let response = match result {
+fn reply_frame(id: Value, result: protocol::Result<Value>) -> Value {
+    match result {
         Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
         Err(error) => {
             let mut value = json!({"code": error.code, "message": error.message});
@@ -844,11 +1242,10 @@ fn reply(id: Value, result: protocol::Result<Value>) -> io::Result<()> {
             }
             json!({"jsonrpc": "2.0", "id": id, "error": value})
         }
-    };
-    output(response)
+    }
 }
 
-fn output(frame: Value) -> io::Result<()> {
+fn stdout_frame(frame: Value) -> io::Result<()> {
     let mut stdout = io::stdout().lock();
     serde_json::to_writer(&mut stdout, &frame)?;
     stdout.write_all(b"\n")?;

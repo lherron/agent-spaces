@@ -27,8 +27,31 @@ completed turn the invocation is ready, so disposal returns the existing
 invalid-state error. Closing stdio or sending SIGTERM reaps the owned child.
 After child exit or invocation failure, disposal is idempotent.
 
-This canary covers fresh command turns. Resume, additional inputs, interactive
-permissions, Unix hosting, reattachment, and release selection are outside
-its scope. Provider records in the transcript are available for local
-inspection. The worker has no capture replay API. The Rust binary is a
-developer entry point outside shared installation and HRC.
+## Isolated HRC canary
+
+Build a candidate and a Bun comparison from the same clean revision into
+separate scratch output roots.
+
+```sh
+bun scripts/asp-release.ts build --output-root "$RUST_ARTIFACTS" --codex-canary rust
+bun scripts/asp-release.ts build --output-root "$BUN_ARTIFACTS"
+```
+
+Stage both with `just install-asp-release` in a private aspd namespace.
+Use the isolated HRC daemon recipe and keep its ASP socket fixed while
+switching releases. The candidate binds only `codex-app-server` to the Rust
+worker. A headless-only restriction in `release.json` applies to the resolved
+execution in both ASP compilers. All default releases use the Bun binding.
+
+The Unix worker accepts the HRC lease arguments and retains one live invocation
+across controller disconnects. It writes the event ledger before publishing
+each event, authenticates and fences replacement controllers, and replays
+committed events from their projection cursor. It supports text-only own turns,
+steer, stop, and dispose on the retained invocation. ACKs advance a separate
+durable cursor. This worker retains the full journal for the lease lifetime.
+
+The candidate covers fresh headless Codex with denied interactive permissions.
+Provider-thread resume, worker-process recovery, presented Codex, other
+drivers, structured and multimodal input, and offline capture tooling are
+outside this canary. The Bun worker and its helper commands remain packaged
+in the candidate.

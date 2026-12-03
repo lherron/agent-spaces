@@ -1,0 +1,309 @@
+//! Controller sessions are replaceable. The listener, invocation and journal
+//! belong to the worker process and survive a controller going away.
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::PathBuf,
+    rc::Rc,
+};
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::{UnixListener, UnixStream},
+    sync::mpsc,
+};
+
+use crate::{ClientInput, reply_frame, stdout_frame};
+
+pub type Client = u64;
+pub const STDIO: Client = 0;
+
+#[derive(Clone, Default)]
+pub struct Output(Rc<RefCell<Connections>>);
+
+#[derive(Default)]
+struct Connections {
+    writers: HashMap<Client, mpsc::Sender<Value>>,
+    controller: Option<Client>,
+}
+
+impl Output {
+    pub fn send(&self, client: Client, frame: Value) -> io::Result<()> {
+        if client == STDIO {
+            return stdout_frame(frame);
+        }
+        let mut connections = self.0.borrow_mut();
+        if connections
+            .writers
+            .get(&client)
+            .is_some_and(|writer| writer.try_send(frame).is_err())
+        {
+            // A dead or stalled controller must never block native ingestion.
+            // Its next connection recovers the committed frames from replay.
+            connections.writers.remove(&client);
+        }
+        Ok(())
+    }
+
+    pub fn event(&self, params: Value) -> io::Result<()> {
+        let target = self.0.borrow().controller;
+        if let Some(target) = target {
+            self.send(
+                target,
+                json!({"jsonrpc":"2.0","method":"invocation.event","params":params}),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn reply(
+        &self,
+        client: Client,
+        id: Value,
+        result: crate::protocol::Result<Value>,
+    ) -> io::Result<()> {
+        self.send(client, reply_frame(id, result))
+    }
+
+    pub fn controller(&self) -> Option<Client> {
+        self.0.borrow().controller
+    }
+
+    pub fn attach(&self, client: Client) -> io::Result<()> {
+        let previous = self.0.borrow_mut().controller.replace(client);
+        if let Some(previous) = previous.filter(|previous| *previous != client) {
+            self.send(
+                previous,
+                json!({"jsonrpc":"2.0","method":"control.fenced",
+                "params":{"code":-32015,"message":"Controller fenced by a newer attach"}}),
+            )?;
+            self.0.borrow_mut().writers.remove(&previous);
+        }
+        Ok(())
+    }
+
+    pub fn disconnect(&self, client: Client) {
+        let mut connections = self.0.borrow_mut();
+        connections.writers.remove(&client);
+        if connections.controller == Some(client) {
+            connections.controller = None;
+        }
+    }
+}
+
+pub struct Options {
+    socket: PathBuf,
+    ledger: PathBuf,
+    pub runtime: String,
+    pub host_session: String,
+    pub generation: u64,
+    token_digest: [u8; 32],
+}
+
+impl Options {
+    pub fn parse(args: &[String]) -> io::Result<Self> {
+        let invalid = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Expected Unix socket, event ledger, runtime identity and attach token file",
+            )
+        };
+        let mut flags = HashMap::new();
+        for pair in args.chunks(2) {
+            if pair.len() != 2 || flags.insert(pair[0].as_str(), pair[1].as_str()).is_some() {
+                return Err(invalid());
+            }
+        }
+        let mut take = |key| {
+            flags
+                .remove(key)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(invalid)
+        };
+        let socket = PathBuf::from(take("--socket")?);
+        let ledger = PathBuf::from(take("--event-ledger")?);
+        let runtime = take("--runtime-id")?.to_owned();
+        let host_session = take("--host-session-id")?.to_owned();
+        let generation = take("--generation")?.parse().map_err(|_| invalid())?;
+        let token_file = PathBuf::from(take("--attach-token-file")?);
+        if !flags.is_empty()
+            || !socket.is_absolute()
+            || !ledger.is_absolute()
+            || !token_file.is_absolute()
+        {
+            return Err(invalid());
+        }
+        let token = fs::read(token_file)?;
+        if token.is_empty() {
+            return Err(invalid());
+        }
+        Ok(Self {
+            socket,
+            ledger,
+            runtime,
+            host_session,
+            generation,
+            token_digest: Sha256::digest(token).into(),
+        })
+    }
+
+    pub fn matches(&self, params: &Value) -> bool {
+        let Some(token) = params["attachToken"].as_str() else {
+            return false;
+        };
+        let digest = Sha256::digest(token.as_bytes());
+        let difference = digest
+            .iter()
+            .zip(self.token_digest)
+            .fold(0u8, |diff, (a, b)| diff | (a ^ b));
+        difference == 0
+            && params["runtimeId"] == self.runtime
+            && params["hostSessionId"] == self.host_session
+            && params["generation"] == self.generation
+    }
+
+    pub fn open_ledger(&self) -> io::Result<Ledger> {
+        Ledger::create(self.ledger.clone())
+    }
+
+    pub fn bind(&self) -> io::Result<(UnixListener, SocketLease)> {
+        // HRC gives each lease a fresh directory. Refuse any existing entry
+        // so a worker can never take over another worker's socket or history.
+        let listener = UnixListener::bind(&self.socket)?;
+        let inode = fs::symlink_metadata(&self.socket)?.ino();
+        let lease = SocketLease {
+            path: self.socket.clone(),
+            inode,
+        };
+        fs::set_permissions(&self.socket, fs::Permissions::from_mode(0o600))?;
+        Ok((listener, lease))
+    }
+}
+
+pub struct SocketLease {
+    path: PathBuf,
+    inode: u64,
+}
+
+impl Drop for SocketLease {
+    fn drop(&mut self) {
+        if fs::symlink_metadata(&self.path).is_ok_and(|metadata| metadata.ino() == self.inode) {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+pub async fn accept(
+    listener: UnixListener,
+    output: Output,
+    input: mpsc::Sender<ClientInput>,
+) -> io::Result<()> {
+    let mut next_client = 1;
+    loop {
+        let (stream, _) = listener.accept().await?;
+        let client = next_client;
+        next_client += 1;
+        let (tx, rx) = mpsc::channel(1024);
+        output.0.borrow_mut().writers.insert(client, tx);
+        tokio::task::spawn_local(connection(stream, client, rx, input.clone()));
+    }
+}
+
+async fn connection(
+    stream: UnixStream,
+    client: Client,
+    mut output: mpsc::Receiver<Value>,
+    input: mpsc::Sender<ClientInput>,
+) {
+    let (read, mut write) = stream.into_split();
+    let mut lines = BufReader::new(read).lines();
+    let read = async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            if input.send(ClientInput::Line(client, line)).await.is_err() {
+                break;
+            }
+        }
+    };
+    let write = async {
+        while let Some(frame) = output.recv().await {
+            let mut line = serde_json::to_vec(&frame)?;
+            line.push(b'\n');
+            write.write_all(&line).await?;
+        }
+        Ok::<(), io::Error>(())
+    };
+    tokio::select! {
+        _ = read => {},
+        _ = write => {},
+    }
+    let _ = input.send(ClientInput::Closed(client)).await;
+}
+
+pub struct Ledger {
+    file: File,
+    ack_path: PathBuf,
+    pub events: Vec<Value>,
+    pub acked: u64,
+}
+
+impl Ledger {
+    fn create(path: PathBuf) -> io::Result<Self> {
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        file.sync_all()?;
+        File::open(path.parent().expect("absolute ledger path has a parent"))?.sync_all()?;
+        Ok(Self {
+            file,
+            ack_path: path.with_extension("ack.json"),
+            events: Vec::new(),
+            acked: 0,
+        })
+    }
+
+    pub fn directory(&self) -> &std::path::Path {
+        self.ack_path
+            .parent()
+            .expect("absolute ACK path has a parent")
+    }
+
+    pub fn commit(&mut self, event: &Value) -> io::Result<()> {
+        let mut line = serde_json::to_vec(event)?;
+        line.push(b'\n');
+        self.file.write_all(&line)?;
+        self.file.sync_data()?;
+        self.events.push(event.clone());
+        Ok(())
+    }
+
+    pub fn ack(&mut self, through: u64) -> io::Result<()> {
+        if through == self.acked {
+            return Ok(());
+        }
+        let temporary = self.ack_path.with_extension("tmp");
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        let result = (|| {
+            serde_json::to_writer(&mut file, &json!({"ackedThroughSeq":through}))?;
+            file.sync_all()?;
+            fs::rename(&temporary, &self.ack_path)?;
+            File::open(self.ack_path.parent().unwrap())?.sync_all()
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(temporary);
+        }
+        result?;
+        self.acked = through;
+        Ok(())
+    }
+}

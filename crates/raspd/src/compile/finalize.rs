@@ -163,6 +163,18 @@ pub(super) fn finalize(
         model.set("reasoningEffort", e.clone());
     }
     let driver = spec.get("driver").cloned().unwrap_or(J::Null);
+    let presented = selection.get("presentation") == Some(&J::Bool(true))
+        || recipe.get("presentationSurface").is_some()
+        || recipe
+            .get("hosting")
+            .and_then(|h| h.get("terminalRequired"))
+            == Some(&J::Bool(true))
+        || s(spec.get("interaction").and_then(|i| i.get("mode"))) != Some("headless")
+        || driver
+            .get("presentation")
+            .is_some_and(|p| p.as_str() != Some("none"))
+        || s(driver.get("transport")) == Some("websocket-unix");
+    let execution_release = execution_release(release, "harness-broker/0.2", &worker, presented)?;
     // buildCompatibilityMaterial narrows a codex-app-server driver.
     let driver_material = if codex {
         if let Some(m) = driver.get("model") {
@@ -317,8 +329,6 @@ pub(super) fn finalize(
 
     let mut response_diagnostics = diagnostics;
     response_diagnostics.extend(plan.metadata_diagnostics.iter().cloned());
-    let protocol = "harness-broker/0.2";
-    let execution_release = execution_release(release, protocol, &worker)?;
     Ok(J::obj([
         (
             "schemaVersion",

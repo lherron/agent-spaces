@@ -30,6 +30,10 @@ pub struct Normalizer {
 }
 
 impl Normalizer {
+    pub fn begin_turn(&mut self) {
+        self.assistant_completion = None;
+    }
+
     pub fn notifications(
         &mut self,
         method: &str,
