@@ -308,6 +308,16 @@ impl Invocation {
             .and_then(|pending| pending.structured.take());
         driver.counter += 1;
         let turn = format!("turn_{}_{}", self.dispatch.invocation_id, driver.counter);
+        // A launch-carried prompt and operator input have no broker admission.
+        // The committed prompt hook gives them their native execution identity.
+        let submission = pending.as_ref().map(|input| input.id.clone()).or_else(|| {
+            (!prompt.is_empty()).then(|| {
+                format!(
+                    "human_submission_{}_{}",
+                    self.dispatch.invocation_id, driver.counter
+                )
+            })
+        });
         self.input_id = pending.as_ref().map(|pending| pending.id.clone());
         self.turn_id = Some(turn.clone());
         self.observed_turn = true;
@@ -318,7 +328,7 @@ impl Invocation {
         self.arm(self.dispatch.turn_timeout);
         self.turn_manifests.push(json!({
             "invocationId":self.dispatch.invocation_id,"turnId":turn,
-            "policy":self.turn_policy,"submissionIds":self.input_id.iter().collect::<Vec<_>>()
+            "policy":self.turn_policy,"submissionIds":submission.iter().collect::<Vec<_>>()
         }));
         let mut payload = json!({"turnId":turn,"source":"hook-observed"});
         if let Some(input) = &pending {
@@ -332,10 +342,10 @@ impl Invocation {
             )?;
         }
         self.claude_emit("turn.started", payload, evidence)?;
-        if let Some(input) = pending {
+        if let Some(id) = submission {
             self.claude_emit(
                 "submission.executed",
-                json!({"submissionId":input.id,"turnId":turn}),
+                json!({"submissionId":id,"turnId":turn}),
                 evidence,
             )?;
         }
