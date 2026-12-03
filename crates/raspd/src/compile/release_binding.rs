@@ -153,17 +153,27 @@ fn worker_executable(manifest: &J, root: &str, name: &str) -> Option<String> {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct WorkerPolicy {
-    schema_version: String,
-    overrides: Vec<WorkerOverride>,
+#[serde(tag = "schemaVersion", deny_unknown_fields)]
+enum WorkerPolicy {
+    #[serde(rename = "aspd-worker-policy/v1")]
+    Scoped { overrides: Vec<ScopedOverride> },
+    #[serde(rename = "aspd-worker-policy/v2")]
+    Cohort { overrides: Vec<CohortOverride> },
 }
 
 #[derive(Deserialize, Eq, Hash, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct WorkerOverride {
+struct ScopedOverride {
     agent: String,
     project: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CohortOverride {
+    agent: String,
+    scope: String,
+    driver: String,
 }
 
 fn read_worker_policy(root: &Path) -> Result<Option<WorkerPolicy>, Fwd> {
@@ -183,47 +193,74 @@ fn read_worker_policy(root: &Path) -> Result<Option<WorkerPolicy>, Fwd> {
         Err(_) => return Err(invalid()),
     };
     let policy: WorkerPolicy = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    let mut seen = HashSet::new();
-    if policy.schema_version != "aspd-worker-policy/v1"
-        || policy.overrides.iter().any(|entry| {
-            validate_token(&entry.agent, "agent").is_some()
-                || validate_token(&entry.project, "project").is_some()
-                || !seen.insert(entry)
-        })
-    {
+    let valid = match &policy {
+        WorkerPolicy::Scoped { overrides } => {
+            let mut seen = HashSet::new();
+            overrides.iter().all(|entry| {
+                validate_token(&entry.agent, "agent").is_none()
+                    && validate_token(&entry.project, "project").is_none()
+                    && seen.insert(entry)
+            })
+        }
+        WorkerPolicy::Cohort { overrides } => {
+            let mut seen = HashSet::new();
+            overrides.iter().all(|entry| {
+                validate_token(&entry.agent, "agent").is_none()
+                    && entry.scope == "all-projects"
+                    && entry.driver == DRIVER
+                    && seen.insert(&entry.agent)
+            })
+        }
+    };
+    if !valid {
         return Err(invalid());
     }
     Ok(Some(policy))
 }
 
-fn scope_subject(req: &J) -> Option<WorkerOverride> {
-    let subject = s(req.get("agent")?.get("id"))?;
-    let scope = parse_scope_ref(s(req.get("correlation")?.get("scopeRef"))?)?;
-    let project = scope.project_id?;
-    if scope.agent_id != subject {
-        return None;
-    }
-    if let Some(placement) = req.get("placement") {
-        if let Some(placed) = placement
-            .get("correlation")
-            .and_then(|c| c.get("sessionRef"))
-            .and_then(|session| session.get("scopeRef"))
-        {
-            let placed = parse_scope_ref(placed.as_str()?)?;
-            if placed.agent_id != subject || placed.project_id.as_deref() != Some(&project) {
-                return None;
-            }
-        }
-        if let Some(bundle) = placement.get("bundle")
-            && s(bundle.get("kind")) == Some("agent-project")
-            && s(bundle.get("agentName")) != Some(subject)
-        {
-            return None;
-        }
-    }
-    Some(WorkerOverride {
-        agent: subject.to_owned(),
-        project,
+struct ScopeSubject<'a> {
+    declared_agent: &'a str,
+    agent: String,
+    placed_agent: Option<String>,
+    project: Option<String>,
+    scoped_match: bool,
+    cohort_match: bool,
+}
+
+fn scope_subject(req: &J) -> Option<ScopeSubject<'_>> {
+    let declared_agent = s(req.get("agent")?.get("id"))?;
+    let scope_ref = s(req.get("correlation")?.get("scopeRef"))?;
+    let scope = parse_scope_ref(scope_ref)?;
+    let placement = req.get("placement")?;
+    let placed_ref = placement
+        .get("correlation")
+        .and_then(|c| c.get("sessionRef"))
+        .and_then(|r| r.get("scopeRef"));
+    let placed = match placed_ref {
+        Some(value) => value.as_str().and_then(parse_scope_ref),
+        None => parse_scope_ref(scope_ref),
+    };
+    let agent_agrees = scope.agent_id == declared_agent
+        && placed
+            .as_ref()
+            .is_some_and(|placed| placed.agent_id == scope.agent_id)
+        && !placement.get("bundle").is_some_and(|bundle| {
+            s(bundle.get("kind")) == Some("agent-project")
+                && s(bundle.get("agentName")) != Some(scope.agent_id.as_str())
+        });
+    let scoped_match = agent_agrees
+        && placed
+            .as_ref()
+            .is_some_and(|placed| placed.project_id == scope.project_id);
+    let cohort_match =
+        agent_agrees && placed_ref.is_none_or(|value| value.as_str() == Some(scope_ref));
+    Some(ScopeSubject {
+        declared_agent,
+        agent: scope.agent_id,
+        placed_agent: placed.map(|placed| placed.agent_id),
+        project: scope.project_id,
+        scoped_match,
+        cohort_match,
     })
 }
 
@@ -286,8 +323,25 @@ pub(super) fn uses_rust_codex(
     {
         return Ok(false);
     }
-    Ok(
-        read_worker_policy(&release.root)?
-            .is_some_and(|policy| policy.overrides.contains(&subject)),
-    )
+    Ok(match read_worker_policy(&release.root)? {
+        Some(WorkerPolicy::Scoped { overrides }) => {
+            subject.scoped_match
+                && overrides.iter().any(|entry| {
+                    entry.agent == subject.agent
+                        && Some(entry.project.as_str()) == subject.project.as_deref()
+                })
+        }
+        Some(WorkerPolicy::Cohort { overrides }) => {
+            let opted_in = overrides.iter().any(|entry| {
+                entry.agent == subject.agent
+                    || entry.agent == subject.declared_agent
+                    || Some(entry.agent.as_str()) == subject.placed_agent.as_deref()
+            });
+            if opted_in && !subject.cohort_match {
+                return Err(fwd(crate::reason!("configured_context_mismatch")));
+            }
+            opted_in
+        }
+        None => false,
+    })
 }

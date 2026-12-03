@@ -219,9 +219,23 @@ export function createReleaseBoundAspcService(
       if (!response.ok) return response
       const brokerDriver = response.plan.execution.driver
       const defaultWorker = binding.workers[brokerDriver]
-      const worker = usesRustCodex(namespace, req.compileRequest, response.plan)
-        ? binding.rustCodexWorker
-        : defaultWorker
+      const rust = usesRustCodex(namespace, req.compileRequest, response.plan)
+      if (rust === 'subject-mismatch') {
+        return {
+          schemaVersion: response.schemaVersion,
+          ok: false,
+          diagnostics: [
+            ...response.diagnostics,
+            {
+              level: 'error',
+              code: 'configured_context_mismatch',
+              message: 'Canonical scope and configured compile subject disagree',
+              plane: 'asp-compiler',
+            },
+          ],
+        }
+      }
+      const worker = rust ? binding.rustCodexWorker : defaultWorker
       if (worker === undefined || (worker.headlessOnly && presentsInvocation(response.plan))) {
         const diagnostic = {
           level: 'error' as const,

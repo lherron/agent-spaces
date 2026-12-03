@@ -7,7 +7,8 @@ import type {
 } from 'spaces-aspc-protocol'
 
 export const WORKER_POLICY_FILE = 'worker-policy.json'
-const POLICY_SCHEMA = 'aspd-worker-policy/v1'
+const SCOPED_POLICY = 'aspd-worker-policy/v1'
+const COHORT_POLICY = 'aspd-worker-policy/v2'
 export const RUST_CODEX_DRIVER = 'codex-app-server'
 export const RUST_CODEX_ALTERNATIVE = {
   executable: 'harness-broker-experimental',
@@ -16,10 +17,12 @@ export const RUST_CODEX_ALTERNATIVE = {
 
 export const LEGACY_RUST_CODEX_QUALIFICATION = 'fresh-headless-codex-text/v1'
 
-type WorkerPolicy = {
-  schemaVersion: typeof POLICY_SCHEMA
-  overrides: { agent: string; project: string }[]
-}
+type WorkerPolicy =
+  | { schemaVersion: typeof SCOPED_POLICY; overrides: { agent: string; project: string }[] }
+  | {
+      schemaVersion: typeof COHORT_POLICY
+      overrides: { agent: string; scope: 'all-projects'; driver: typeof RUST_CODEX_DRIVER }[]
+    }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -30,12 +33,31 @@ export function parseWorkerPolicy(contents: string): WorkerPolicy {
   if (
     !record(value) ||
     Object.keys(value).length !== 2 ||
-    value['schemaVersion'] !== POLICY_SCHEMA ||
+    (value['schemaVersion'] !== SCOPED_POLICY && value['schemaVersion'] !== COHORT_POLICY) ||
     !Array.isArray(value['overrides'])
   ) {
     throw new Error('invalid ASP worker policy')
   }
   const seen = new Set<string>()
+  if (value['schemaVersion'] === COHORT_POLICY) {
+    const overrides = value['overrides'].map((entry: unknown) => {
+      if (
+        !record(entry) ||
+        Object.keys(entry).length !== 3 ||
+        typeof entry['agent'] !== 'string' ||
+        validateToken(entry['agent'], 'agent') !== undefined ||
+        entry['scope'] !== 'all-projects' ||
+        entry['driver'] !== RUST_CODEX_DRIVER
+      ) {
+        throw new Error('invalid ASP worker policy override')
+      }
+      const agent = entry['agent']
+      if (seen.has(agent)) throw new Error(`duplicate ASP worker policy override: ${agent}`)
+      seen.add(agent)
+      return { agent, scope: entry['scope'], driver: entry['driver'] } as const
+    })
+    return { schemaVersion: COHORT_POLICY, overrides }
+  }
   const overrides = value['overrides'].map((entry: unknown) => {
     if (
       !record(entry) ||
@@ -52,7 +74,7 @@ export function parseWorkerPolicy(contents: string): WorkerPolicy {
     seen.add(key)
     return { agent: entry['agent'], project: entry['project'] }
   })
-  return { schemaVersion: POLICY_SCHEMA, overrides }
+  return { schemaVersion: SCOPED_POLICY, overrides }
 }
 
 export function readWorkerPolicy(namespace: string): WorkerPolicy {
@@ -60,7 +82,7 @@ export function readWorkerPolicy(namespace: string): WorkerPolicy {
     return parseWorkerPolicy(readFileSync(join(namespace, WORKER_POLICY_FILE), 'utf8'))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    return { schemaVersion: POLICY_SCHEMA, overrides: [] }
+    return { schemaVersion: SCOPED_POLICY, overrides: [] }
   }
 }
 
@@ -71,28 +93,32 @@ export function workerPolicyNamespace(releaseRoot: string): string | undefined {
 
 function scopeSubject(req: AspcCompileHarnessInvocationRequest['compileRequest']) {
   const scopeRef = req.correlation.scopeRef
-  if (scopeRef === undefined) return undefined
+  const scope = canonicalScope(scopeRef)
+  if (scope === undefined) return undefined
+  const correlation = req.placement['correlation']
+  const session = record(correlation) ? correlation['sessionRef'] : undefined
+  const placementScope = record(session) ? session['scopeRef'] : undefined
+  const placed = placementScope === undefined ? scope : canonicalScope(placementScope)
+  const bundle = req.placement['bundle']
+  const agentAgrees =
+    scope.agentId === req.agent.id &&
+    scope.agentId === placed?.agentId &&
+    (!record(bundle) || bundle['kind'] !== 'agent-project' || bundle['agentName'] === scope.agentId)
+  return {
+    agent: scope.agentId,
+    placedAgent: placed?.agentId,
+    project: scope.projectId,
+    scopedMatch: agentAgrees && scope.projectId === placed?.projectId,
+    cohortMatch: agentAgrees && (placementScope === undefined || placementScope === scopeRef),
+  }
+}
+
+function canonicalScope(scope: unknown): ReturnType<typeof parseScopeRef> | undefined {
+  if (typeof scope !== 'string') return undefined
   try {
-    const scope = parseScopeRef(scopeRef)
-    const correlation = req.placement['correlation']
-    const session = record(correlation) ? correlation['sessionRef'] : undefined
-    const placementScope = record(session) ? session['scopeRef'] : undefined
-    if (placementScope !== undefined && typeof placementScope !== 'string') return undefined
-    const placed = placementScope === undefined ? scope : parseScopeRef(placementScope)
-    const bundle = req.placement['bundle']
-    if (
-      scope.agentId === req.agent.id &&
-      scope.agentId === placed.agentId &&
-      scope.projectId === placed.projectId &&
-      scope.projectId !== undefined &&
-      (!record(bundle) ||
-        bundle['kind'] !== 'agent-project' ||
-        bundle['agentName'] === scope.agentId)
-    ) {
-      return { agent: scope.agentId, project: scope.projectId }
-    }
+    return parseScopeRef(scope)
   } catch {
-    // An unrecognized scope is insufficient evidence for an override.
+    return undefined
   }
 }
 
@@ -150,7 +176,7 @@ export function usesRustCodex(
   namespace: string | undefined,
   req: AspcCompileHarnessInvocationRequest['compileRequest'],
   plan: Extract<AspcCompileHarnessInvocationResponse, { ok: true }>['plan']
-): boolean {
+): boolean | 'subject-mismatch' {
   const { execution } = plan
   if (namespace === undefined || execution.driver !== RUST_CODEX_DRIVER) return false
   const subject = scopeSubject(req)
@@ -251,7 +277,18 @@ export function usesRustCodex(
     return false
   }
   if (!qualifiedEnvironment(process.lockedEnv ?? {}, dispatchEnv ?? {})) return false
-  return readWorkerPolicy(namespace).overrides.some(
-    ({ agent, project }) => agent === subject.agent && project === subject.project
+  const policy = readWorkerPolicy(namespace)
+  if (policy.schemaVersion === COHORT_POLICY) {
+    const optedIn = policy.overrides.some(
+      ({ agent }) =>
+        agent === subject.agent || agent === req.agent.id || agent === subject.placedAgent
+    )
+    return optedIn && (subject.cohortMatch || 'subject-mismatch')
+  }
+  return (
+    subject.scopedMatch &&
+    policy.overrides.some(
+      ({ agent, project }) => agent === subject.agent && project === subject.project
+    )
   )
 }

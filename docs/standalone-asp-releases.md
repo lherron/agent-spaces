@@ -111,7 +111,7 @@ immutable package tarballs into any other store that must satisfy the lock.
 Running producer `just install` independently on each node creates timestamp
 churn rather than deploying the same artifact.
 
-## Per-agent Rust Codex canary
+## Per-agent Rust Codex policy
 
 A standard release includes the identity-bound Rust Codex alternative and keeps
 the existing `workerBindings` defaults. Both compilers read the same
@@ -124,7 +124,23 @@ bun scripts/aspd-service.ts worker-policy "$HOME/praesidium/var/aspd" /absolute/
 bun scripts/aspd-service.ts worker-policy "$HOME/praesidium/var/aspd"
 ```
 
-The initial policy is:
+The Faber cohort policy covers the canonical agent in any project and at
+projectless `agent:faber`:
+
+```json
+{
+  "schemaVersion": "aspd-worker-policy/v2",
+  "overrides": [{ "agent": "faber", "scope": "all-projects", "driver": "codex-app-server" }]
+}
+```
+
+Both compilers use the resolved managed driver and its hosting configuration.
+This covers terminal-free Codex, tmux Codex, and hrcpty Codex with or without
+the viewer. Other agents and explicit non-Codex selections keep their ordinary
+manifest bindings. An eligible start whose serving release lacks the qualified
+alternative returns `release_worker_driver_unavailable` before HRC hosts it.
+
+The earlier project-scoped format remains readable:
 
 ```json
 {
@@ -133,17 +149,16 @@ The initial policy is:
 }
 ```
 
-For rollback, publish the same schema with `"overrides": []`. Policy changes
+For rollback, publish `aspd-worker-policy/v1` with `"overrides": []`. The empty
+v1 policy also works with releases that predate v2. Policy changes
 take effect on the next preparation without restarting ASP or HRC. A live HRC
 runtime retains its frozen executable and release for warm turns and reattach.
 Keep its release available through drain. `prae runtime list --agent faber
 --all --json` exposes the frozen selection for an exact runtime. The policy is
 an ASP namespace operator file. Runtime selection is visible through Praesidium.
 
-Faber's agent-spaces project target requests headless `codex`. The Rust worker
-qualifies terminal-free Codex app-server starts with a stdio child and deny-only
-permissions. It accepts saved Codex threads, initial user text and local images,
-per-turn JSON Schema for the initial or exclusive turn, and starts that wait for
-input. A saved thread that Codex cannot find fails the compiled start. Presented
-routes use their ordinary workers. The separately staged `--codex-canary rust`
-build retains its private headless-only default binding for comparison.
+The Rust worker accepts saved Codex threads, initial user text and local images,
+and starts that wait for input. Terminal-free Codex also supports per-turn JSON
+Schema for the initial or exclusive turn. A saved thread that Codex cannot find
+fails the start. The separately staged `--codex-canary rust` build retains its
+private headless-only default binding for comparison.
