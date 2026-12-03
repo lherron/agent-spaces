@@ -19,6 +19,7 @@ import {
   validateAspcInspectRuntimePlacementRequest,
   validateAspcPrepareProcessInvocationRequest,
 } from 'spaces-aspc-protocol'
+import { USAGE_METRICS_VAR_ROOT_ENV } from 'spaces-config/usage-metrics'
 import { createRuntimeCompiler, runtimeDependencies } from '../src/runtime-compiler.js'
 
 type UnknownRecord = Record<string, any>
@@ -77,6 +78,7 @@ function write(path: string, content: string): void {
 beforeAll(() => {
   savedEnv = { ...process.env }
   for (const key of Object.keys(process.env)) {
+    if (key === USAGE_METRICS_VAR_ROOT_ENV) continue // keep the preload's scratch metrics root
     if (SCRUBBED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix))) delete process.env[key]
   }
   root = realpathSync.native(mkdtempSync('/tmp/t09860-ctx-'))
