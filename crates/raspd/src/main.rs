@@ -103,15 +103,16 @@ fn parse(args: &[String]) -> Options {
     let mut kernel_instance = None;
     let mut release_root = None;
     let mut metrics_dir = None;
-    let mut wrkq_endpoint = authority::DEFAULT_ENDPOINT.parse().expect("wrkq endpoint");
+    let mut wrkq_endpoint = None;
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
         if flag == "--wrkq-endpoint" {
-            wrkq_endpoint = it
+            let endpoint = it
                 .next()
                 .and_then(|value| reqwest::Url::parse(value).ok())
                 .filter(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
                 .unwrap_or_else(|| refuse_usage(args));
+            wrkq_endpoint = Some(endpoint);
             continue;
         }
         if flag == "--kernel-instance" {
@@ -152,7 +153,9 @@ fn parse(args: &[String]) -> Options {
         log,
         release_root,
         metrics_dir,
-        wrkq_endpoint,
+        wrkq_endpoint: wrkq_endpoint
+            .or_else(|| authority::DEFAULT_ENDPOINT.parse().ok())
+            .unwrap_or_else(|| refuse_usage(args)),
     }
 }
 

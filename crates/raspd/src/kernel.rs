@@ -169,9 +169,16 @@ pub fn start(
                         Err(error) => {
                             let mut details = json!({"status": error.status});
                             if !error.issues.is_empty() {
-                                details["issues"] =
-                                    serde_json::from_str(&J::Arr(error.issues).to_json())
-                                        .expect("inspection issues are JSON");
+                                details["issues"] = serde_json::from_str(
+                                    &J::Arr(error.issues).to_json(),
+                                )
+                                .map_err(|_| {
+                                    Failure::new(
+                                        "AGENT_INSPECTION_PRODUCER_FAILURE",
+                                        "The inspection produced invalid issues",
+                                        "Retry the inspection.",
+                                    )
+                                })?;
                             }
                             Err(Failure::new(
                                 error.code,

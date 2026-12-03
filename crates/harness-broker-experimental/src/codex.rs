@@ -63,20 +63,24 @@ impl Codex {
         let mut child = command.spawn().map_err(|err| {
             protocol::Error::new(-32005, format!("Unable to start Codex app-server: {err}"))
         })?;
-        let input = child.stdin.take().expect("piped stdin");
+        let missing_pipe =
+            |pipe| protocol::Error::new(-32005, format!("Missing Codex {pipe} pipe"));
+        let input = child.stdin.take().ok_or_else(|| missing_pipe("stdin"))?;
         use tokio::io::AsyncBufReadExt;
-        let stdout = BufReader::new(child.stdout.take().expect("piped stdout")).lines();
-        let stderr = BufReader::new(child.stderr.take().expect("piped stderr")).lines();
+        let stdout = child.stdout.take().ok_or_else(|| missing_pipe("stdout"))?;
+        let stderr = child.stderr.take().ok_or_else(|| missing_pipe("stderr"))?;
         Ok(Self {
             child,
             input: Some(input),
-            stdout,
-            stderr,
+            stdout: BufReader::new(stdout).lines(),
+            stderr: BufReader::new(stderr).lines(),
         })
     }
 
-    pub fn pid(&self) -> u32 {
-        self.child.id().expect("child has not been reaped")
+    pub fn pid(&self) -> protocol::Result<u32> {
+        self.child
+            .id()
+            .ok_or_else(|| protocol::Error::new(-32005, "Codex child was already reaped"))
     }
 
     pub async fn send(&mut self, value: Value) -> io::Result<()> {
@@ -84,7 +88,7 @@ impl Codex {
         frame.push(b'\n');
         self.input
             .as_mut()
-            .expect("active Codex input")
+            .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "Codex input is closed"))?
             .write_all(&frame)
             .await
     }

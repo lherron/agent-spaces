@@ -103,8 +103,12 @@ impl Authority {
         let (agent_id, request, project_id) = if method == CATALOG {
             (None, None, string(params, "projectId"))
         } else {
-            let request = params.get("request").expect("validated request");
-            let identifiers = request.get("identifiers").expect("validated identifiers");
+            let request = params
+                .get("request")
+                .ok_or_else(|| Error::producer_failure("Missing validated inspection request"))?;
+            let identifiers = request.get("identifiers").ok_or_else(|| {
+                Error::producer_failure("Missing validated inspection identifiers")
+            })?;
             let agent_id = string(params, "agentId");
             if agent_id != string(identifiers, "agentId") {
                 return Err(Error::new(
@@ -135,11 +139,12 @@ impl Authority {
             return Ok(catalog.response);
         };
         checkpoint("selection")?;
-        if !catalog
+        let agents = catalog
             .response
             .get("agents")
             .and_then(J::as_arr)
-            .expect("catalog agents")
+            .ok_or_else(|| Error::producer_failure("Missing inspection catalog agents"))?;
+        if !agents
             .iter()
             .any(|row| string(row, "agentId") == Some(agent_id))
         {
@@ -168,7 +173,9 @@ impl Authority {
                     "The requested inspection context is not producer-listed",
                 )
             })?;
-        let project_root = catalog.project_root.as_deref().expect("selected project");
+        let project_root = catalog.project_root.as_deref().ok_or_else(|| {
+            Error::producer_failure("Missing project root for the selected inspection context")
+        })?;
         let agent_root = jspath::join(&[root, agent_id]);
         let profile = catalog.profiles.get(agent_id).cloned().ok_or_else(|| {
             Error::producer_failure(
@@ -177,7 +184,7 @@ impl Authority {
         })?;
 
         checkpoint("probes")?;
-        let mut context = evaluation_context(selected, profile, root, &agent_root, project_root);
+        let mut context = evaluation_context(selected, profile, root, &agent_root, project_root)?;
         let responses = caller_context::record_probes(&context).map_err(native_failure)?;
         context.set(
             "serviceProbeInputs",
@@ -203,8 +210,8 @@ impl Authority {
     ) -> Result<Catalog, Error> {
         let mut source = caller_input::catalog_sources(root, None, include_thread_capability)
             .map_err(native_failure)?;
-        let J::Arr(mut agents) = source.remove("agents").expect("source catalog") else {
-            unreachable!("catalog agents are an array");
+        let Some(J::Arr(mut agents)) = source.remove("agents") else {
+            return Err(Error::producer_failure("Missing source catalog agents"));
         };
         let mut contexts = J::Obj(vec![]);
         let mut profiles = HashMap::new();
@@ -219,7 +226,11 @@ impl Authority {
                 )
             })?);
             for row in &mut agents {
-                let agent_id = string(row, "agentId").expect("catalog agent").to_owned();
+                let agent_id = string(row, "agentId")
+                    .ok_or_else(|| {
+                        Error::producer_failure("Missing source catalog agent identifier")
+                    })?
+                    .to_owned();
                 let path = jspath::join(&[root, &agent_id, "agent-profile.toml"]);
                 let Ok(text) = jspath::read_text(&path) else {
                     continue;
@@ -228,32 +239,30 @@ impl Authority {
                     continue;
                 };
                 let harness = profile.harness().unwrap_or("agent-harness");
-                let options = [false, true].map(|presentation| {
+                let identifiers = J::obj([
+                    ("agentId", J::str(&agent_id)),
+                    ("projectId", J::str(project_id)),
+                    ("mode", J::str("task")),
+                    (
+                        "scope",
+                        J::str(format!("agent:{agent_id}:project:{project_id}")),
+                    ),
+                    ("lane", J::str("main")),
+                    ("harness", J::str(harness)),
+                    ("presentation", J::Bool(false)),
+                ]);
+                row.set(
+                    "defaultContextSummary",
+                    caller_input::context_summary(&identifiers),
+                );
+                let mut presented = identifiers.clone();
+                presented.set("presentation", J::Bool(true));
+                let options = [identifiers, presented].map(|identifiers| {
                     J::obj([
-                        (
-                            "identifiers",
-                            J::obj([
-                                ("agentId", J::str(&agent_id)),
-                                ("projectId", J::str(project_id)),
-                                ("mode", J::str("task")),
-                                (
-                                    "scope",
-                                    J::str(format!("agent:{agent_id}:project:{project_id}")),
-                                ),
-                                ("lane", J::str("main")),
-                                ("harness", J::str(harness)),
-                                ("presentation", J::Bool(presentation)),
-                            ]),
-                        ),
+                        ("identifiers", identifiers),
                         ("declaredOverrides", J::Obj(vec![])),
                     ])
                 });
-                row.set(
-                    "defaultContextSummary",
-                    caller_input::context_summary(
-                        options[0].get("identifiers").expect("option identifiers"),
-                    ),
-                );
                 contexts.set(&agent_id, J::Arr(options.into()));
                 profiles.insert(agent_id, raw);
             }
@@ -284,9 +293,15 @@ fn evaluation_context(
     agents_root: &str,
     agent_root: &str,
     project_root: &str,
-) -> J {
-    let identifiers = selected.get("identifiers").expect("selected identifiers");
-    let project_id = string(identifiers, "projectId").expect("selected project");
+) -> Result<J, Error> {
+    let identifiers = selected
+        .get("identifiers")
+        .ok_or_else(|| Error::producer_failure("Missing selected inspection identifiers"))?;
+    let project_id = string(identifiers, "projectId")
+        .ok_or_else(|| Error::producer_failure("Missing selected inspection project identifier"))?;
+    let overrides = selected
+        .get("declaredOverrides")
+        .ok_or_else(|| Error::producer_failure("Missing selected inspection overrides"))?;
     let now = now_iso();
     let environment = J::Obj(
         std::env::vars_os()
@@ -300,7 +315,7 @@ fn evaluation_context(
         ("cwd", J::str(project_root)),
         ("environment", environment.clone()),
     ]);
-    J::obj([
+    Ok(J::obj([
         (
             "schemaVersion",
             J::str("agent-inspection-evaluation-context/v2"),
@@ -325,13 +340,7 @@ fn evaluation_context(
         ),
         ("scaffoldPackets", J::Arr(vec![])),
         ("agentProfile", profile),
-        (
-            "declaredOverrides",
-            selected
-                .get("declaredOverrides")
-                .expect("selected overrides")
-                .clone(),
-        ),
+        ("declaredOverrides", overrides.clone()),
         (
             "compileContext",
             J::obj([
@@ -346,7 +355,7 @@ fn evaluation_context(
                 ),
             ]),
         ),
-    ])
+    ]))
 }
 
 fn string<'a>(value: &'a J, key: &str) -> Option<&'a str> {

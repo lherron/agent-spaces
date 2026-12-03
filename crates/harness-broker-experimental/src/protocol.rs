@@ -71,10 +71,10 @@ pub fn capabilities(durable: bool) -> Value {
     capabilities
 }
 
-pub fn release_info() -> Option<Value> {
-    option_env!("RUST_BROKER_RELEASE_INFO").map(|info| {
-        serde_json::from_str(info).expect("build supplies valid embedded release identity")
-    })
+pub fn release_info() -> std::result::Result<Option<Value>, serde_json::Error> {
+    option_env!("RUST_BROKER_RELEASE_INFO")
+        .map(serde_json::from_str)
+        .transpose()
 }
 
 pub fn hello(params: &Value, durable: bool) -> Result<Value> {
@@ -132,7 +132,12 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
             json!(["stdio-jsonrpc-ndjson", "unix-jsonrpc-ndjson"]);
         reply["capabilities"]["attachReplay"] = json!(true);
     }
-    if let Some(info) = release_info() {
+    if let Some(info) = release_info().map_err(|error| {
+        Error::new(
+            -32603,
+            format!("Invalid embedded release identity: {error}"),
+        )
+    })? {
         reply["release"] = json!({"releaseId":info["releaseId"],"sourceCommit":info["sourceCommit"],"builtAt":info["builtAt"]});
     }
     Ok(reply)
@@ -325,8 +330,8 @@ impl Dispatch {
         }
         let limits = process.get("limits");
         if let Some(limits) = limits {
-            object(limits, &format!("{PROCESS}.limits"))?;
-            if limits.as_object().unwrap().keys().any(|key| {
+            let limits = object(limits, &format!("{PROCESS}.limits"))?;
+            if limits.keys().any(|key| {
                 !matches!(key.as_str(), "startupTimeoutMs" | "turnTimeoutMs")
                     && !(durable && key == "stopGraceMs")
             }) {

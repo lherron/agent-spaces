@@ -246,6 +246,7 @@ async fn connection(
 
 pub struct Ledger {
     file: File,
+    directory: PathBuf,
     ack_path: PathBuf,
     pub events: Vec<Value>,
     pub acked: u64,
@@ -253,15 +254,25 @@ pub struct Ledger {
 
 impl Ledger {
     fn create(path: PathBuf) -> io::Result<Self> {
+        let directory = path
+            .parent()
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Event ledger path has no parent",
+                )
+            })?
+            .to_path_buf();
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
             .open(&path)?;
         file.sync_all()?;
-        File::open(path.parent().expect("absolute ledger path has a parent"))?.sync_all()?;
+        File::open(&directory)?.sync_all()?;
         Ok(Self {
             file,
+            directory,
             ack_path: path.with_extension("ack.json"),
             events: Vec::new(),
             acked: 0,
@@ -269,9 +280,7 @@ impl Ledger {
     }
 
     pub fn directory(&self) -> &std::path::Path {
-        self.ack_path
-            .parent()
-            .expect("absolute ACK path has a parent")
+        &self.directory
     }
 
     pub fn commit(&mut self, event: &Value) -> io::Result<()> {
@@ -297,7 +306,7 @@ impl Ledger {
             serde_json::to_writer(&mut file, &json!({"ackedThroughSeq":through}))?;
             file.sync_all()?;
             fs::rename(&temporary, &self.ack_path)?;
-            File::open(self.ack_path.parent().unwrap())?.sync_all()
+            File::open(&self.directory)?.sync_all()
         })();
         if result.is_err() {
             let _ = fs::remove_file(temporary);

@@ -183,20 +183,25 @@ pub(in crate::compile) fn record_service_probes(
                 let occurrence = occurrences.entry((*name, endpoint)).or_insert(0);
                 *occurrence += 1;
                 let occurrence = *occurrence;
-                scope.spawn(move || {
-                    let up = parse_endpoint(endpoint).is_some_and(|e| probe(&e, *timeout));
-                    let mut response = J::obj([
-                        ("name", J::str(*name)),
-                        ("endpoint", J::str(endpoint)),
-                        ("up", J::Bool(up)),
-                    ]);
-                    if occurrence > 1 {
-                        response.set("occurrence", J::Num(f64::from(occurrence)));
-                    }
-                    response
-                })
+                let handle = scope
+                    .spawn(move || parse_endpoint(endpoint).is_some_and(|e| probe(&e, *timeout)));
+                (name, endpoint, occurrence, handle)
             })
             .collect();
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
+        handles
+            .into_iter()
+            .map(|(name, endpoint, occurrence, handle)| {
+                let up = handle.join().unwrap_or(false);
+                let mut response = J::obj([
+                    ("name", J::str(*name)),
+                    ("endpoint", J::str(endpoint)),
+                    ("up", J::Bool(up)),
+                ]);
+                if occurrence > 1 {
+                    response.set("occurrence", J::Num(f64::from(occurrence)));
+                }
+                response
+            })
+            .collect()
     }))
 }

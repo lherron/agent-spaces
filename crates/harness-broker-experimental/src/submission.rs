@@ -53,11 +53,9 @@ impl Submission {
         {
             return Err(Error::unsupported("Only text response format is supported"));
         }
-        let policy = match params.get("turnPolicy") {
+        let policy = match params.get("turnPolicy").map(Value::as_str) {
             None => "open",
-            Some(value) if !steer && matches!(value.as_str(), Some("open" | "guarded")) => {
-                value.as_str().unwrap()
-            }
+            Some(Some(policy @ ("open" | "guarded"))) if !steer => policy,
             _ => {
                 return Err(Error::invalid(
                     "params.turnPolicy",
@@ -158,18 +156,34 @@ impl Invocation {
         };
         match self.state {
             State::Ready => {
-                let submission = self.held_steers.pop_front().unwrap();
-                self.begin_submission(submission).await
+                if let Some(submission) = self.held_steers.pop_front() {
+                    self.begin_submission(submission).await?;
+                }
+                Ok(())
             }
             State::Active
                 if self.observed_turn && self.turn_policy == "open" && !submission.own_turn =>
             {
-                let submission = self.held_steers.pop_front().unwrap();
-                let turn_id = self.turn_id.clone().expect("active turn");
+                let (Some(turn_id), Some(thread_id)) = (
+                    self.turn_id.clone(),
+                    self.continuation
+                        .as_ref()
+                        .and_then(|value| value["key"].as_str()),
+                ) else {
+                    return self
+                        .fail(
+                            Error::new(-32005, "Codex turn or thread is absent during steer"),
+                            json!({}),
+                        )
+                        .await;
+                };
+                let Some(submission) = self.held_steers.pop_front() else {
+                    return Ok(());
+                };
                 let rpc = self.next_steer_rpc;
                 self.next_steer_rpc += 1;
                 let params = json!({
-                    "threadId":self.continuation.as_ref().unwrap()["key"],
+                    "threadId":thread_id,
                     "expectedTurnId":turn_id,"clientUserMessageId":submission.id,
                     "input":[{"type":"text","text":submission.body,"text_elements":[]}]
                 });
@@ -186,8 +200,11 @@ impl Invocation {
     }
 
     pub(super) fn steer_reply(&mut self, frame: &Value) -> io::Result<()> {
-        let steer = self.steering.as_ref().expect("matched pending steer");
-        if frame["result"]["turnId"] != steer.turn_id {
+        if self
+            .steering
+            .as_ref()
+            .is_some_and(|steer| frame["result"]["turnId"] != steer.turn_id)
+        {
             self.fallback_steer();
         }
         // A native user-message supplies actual landing evidence. An RPC
@@ -216,11 +233,13 @@ impl Invocation {
         if !matches {
             return Ok(());
         }
-        let steer = self.steering.take().unwrap();
+        let Some(steer) = self.steering.take() else {
+            return Ok(());
+        };
         if let Some(manifest) = self.turn_manifests.last_mut() {
             manifest["submissionIds"]
                 .as_array_mut()
-                .unwrap()
+                .ok_or_else(|| io::Error::other("Missing submission IDs in Codex turn manifest"))?
                 .push(json!(steer.submission.id));
         }
         let fields = |event: Event| {

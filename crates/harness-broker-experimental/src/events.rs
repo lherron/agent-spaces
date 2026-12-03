@@ -1,10 +1,10 @@
 //! Normalization of native notifications used by a headless command turn.
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 pub struct Event {
     pub kind: &'static str,
     pub payload: Value,
-    pub extra: Value,
+    pub extra: Map<String, Value>,
 }
 
 impl Event {
@@ -12,12 +12,12 @@ impl Event {
         Self {
             kind,
             payload,
-            extra: json!({}),
+            extra: Map::new(),
         }
     }
 
     pub fn field(mut self, key: &str, value: impl Into<Value>) -> Self {
-        self.extra[key] = value.into();
+        self.extra.insert(key.into(), value.into());
         self
     }
 }

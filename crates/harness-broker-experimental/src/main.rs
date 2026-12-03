@@ -13,7 +13,7 @@ use std::{
 
 use chrono::{SecondsFormat, Utc};
 use harness_broker_experimental::protocol;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::{
     signal::unix::{SignalKind, signal},
     sync::mpsc,
@@ -117,7 +117,7 @@ async fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args == ["--release-info"] {
         return stdout_frame(
-            protocol::release_info()
+            protocol::release_info()?
                 .ok_or_else(|| io::Error::other("No embedded release identity"))?,
         );
     }
@@ -221,8 +221,12 @@ impl Broker {
                 Input::Client(Some(ClientInput::Line(client, line))) => {
                     self.request(client, &line).await?
                 }
-                // next() only yields these when there is an invocation.
-                event => self.invocation.as_mut().unwrap().receive(event).await?,
+                event => {
+                    let invocation = self.invocation.as_mut().ok_or_else(|| {
+                        io::Error::other("Received a native event without an invocation")
+                    })?;
+                    invocation.receive(event).await?;
+                }
             }
             if let Some(invocation) = &mut self.invocation {
                 invocation.actuate_steers().await?;
@@ -340,7 +344,9 @@ impl Broker {
     }
 
     fn attach(&mut self, client: Client, params: &Value) -> io::Result<protocol::Result<Value>> {
-        let options = self.options.as_ref().unwrap();
+        let Some(options) = &self.options else {
+            return Ok(Err(Error::new(-32601, "Method not found")));
+        };
         let invocation = self.invocation.as_ref();
         let denied = || {
             Error::new(
@@ -509,7 +515,7 @@ impl Invocation {
             Error::new(-32007, format!("Unable to open provider transcript: {err}"))
         })?;
         let child = Codex::spawn(&dispatch)?;
-        let pid = child.pid();
+        let pid = child.pid()?;
         let now = timestamp();
         let limit = dispatch.startup_timeout;
         Ok(Self {
@@ -571,7 +577,10 @@ impl Invocation {
                     })
             })
             .transpose()?;
-        let ledger = self.ledger.as_ref().unwrap();
+        let ledger = self
+            .ledger
+            .as_ref()
+            .ok_or_else(|| Error::new(-32002, "Invocation has no event ledger"))?;
         let events: Vec<_> = ledger
             .events
             .iter()
@@ -583,7 +592,10 @@ impl Invocation {
 
     fn ack(&mut self, params: &Value) -> protocol::Result<Value> {
         let through = sequence(params, "throughSeq")?;
-        let ledger = self.ledger.as_mut().unwrap();
+        let ledger = self
+            .ledger
+            .as_mut()
+            .ok_or_else(|| Error::new(-32002, "Invocation has no event ledger"))?;
         if through < ledger.acked || through > self.seq {
             return Err(Error::new(
                 -32013,
@@ -629,7 +641,7 @@ impl Invocation {
         self.state = State::Exited;
         self.emit(Event::new(
             "invocation.exited",
-            self.exit.map_or_else(|| json!({}), exit_fields),
+            Value::Object(self.exit.map(exit_fields).unwrap_or_default()),
         ))?;
         if let Some((client, id)) = self.start_id.take() {
             self.output.reply(
@@ -686,8 +698,14 @@ impl Invocation {
     }
 
     async fn write_native(&mut self, frame: Value) -> io::Result<()> {
-        let child = self.child.as_mut().expect("native RPC requires a child");
-        if let Err(error) = child.send(frame).await {
+        let result = match &mut self.child {
+            Some(child) => child.send(frame).await,
+            None => Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "Codex child is absent",
+            )),
+        };
+        if let Err(error) = result {
             return self
                 .fail(Error::new(-32005, error.to_string()), json!({}))
                 .await;
@@ -873,11 +891,18 @@ impl Invocation {
         )?;
         self.state = State::TurnStart;
         self.arm(self.dispatch.turn_timeout);
-        let thread = self
+        let Some(thread) = self
             .continuation
             .as_ref()
             .and_then(|value| value["key"].as_str())
-            .expect("thread established before starting a turn");
+        else {
+            return self
+                .fail(
+                    Error::new(-32005, "Codex thread is absent at turn start"),
+                    json!({}),
+                )
+                .await;
+        };
         self.send(3, "turn/start", codex::turn_start(&self.dispatch, thread))
             .await
     }
@@ -1011,7 +1036,9 @@ impl Invocation {
             return Ok(());
         }
         if self.state == State::Active {
-            let turn_id = self.turn_id.as_deref().expect("active turn has an id");
+            let Some(turn_id) = self.turn_id.as_deref() else {
+                return self.fail(Error::new(-32005, message), fields).await;
+            };
             fields["turnId"] = json!(turn_id);
             fields["status"] = json!("failed");
             self.emit(
@@ -1037,7 +1064,9 @@ impl Invocation {
     }
 
     async fn timed_out(&mut self) -> io::Result<()> {
-        let deadline = self.deadline.take().expect("timer was armed");
+        let Some(deadline) = self.deadline.take() else {
+            return Ok(());
+        };
         match self.state {
             State::Initialize | State::ThreadStart => {
                 let stage = if self.state == State::Initialize {
@@ -1103,7 +1132,9 @@ impl Invocation {
     }
 
     async fn on_exit(&mut self) -> io::Result<()> {
-        let child = self.child.as_mut().expect("exit observed on child stdout");
+        let Some(child) = &mut self.child else {
+            return Ok(());
+        };
         let status = child.exited().await?;
         self.child = None;
         self.exit = Some(status);
@@ -1115,7 +1146,10 @@ impl Invocation {
         self.deadline = None;
         self.cancel_steers()?;
         self.state = State::Exited;
-        self.emit(Event::new("invocation.exited", exit_fields(status)))
+        self.emit(Event::new(
+            "invocation.exited",
+            Value::Object(exit_fields(status)),
+        ))
     }
 
     async fn kill(&mut self) -> io::Result<()> {
@@ -1147,17 +1181,22 @@ impl Invocation {
     fn emit(&mut self, event: Event) -> io::Result<()> {
         let seq = self.seq + 1;
         let time = timestamp();
-        let mut params = json!({
-            "invocationId": self.dispatch.invocation_id, "seq": seq, "time": time,
-            "type": event.kind, "payload": event.payload, "provenance": broker_provenance("harness-broker", VERSION)
-        });
+        let mut params = Map::from_iter([
+            ("invocationId".into(), json!(self.dispatch.invocation_id)),
+            ("seq".into(), json!(seq)),
+            ("time".into(), json!(time)),
+            ("type".into(), json!(event.kind)),
+            ("payload".into(), event.payload),
+            (
+                "provenance".into(),
+                broker_provenance("harness-broker", VERSION),
+            ),
+        ]);
         if let Some(correlation) = &self.dispatch.correlation {
-            params["correlation"] = correlation.clone();
+            params.insert("correlation".into(), correlation.clone());
         }
-        params
-            .as_object_mut()
-            .unwrap()
-            .extend(event.extra.as_object().unwrap().clone());
+        params.extend(event.extra);
+        let params = Value::Object(params);
         if let Some(ledger) = &mut self.ledger {
             ledger.commit(&params)?;
         }
@@ -1168,12 +1207,12 @@ impl Invocation {
 
     fn snapshot(&self) -> Value {
         let active = self.state == State::Active;
-        let mut process = json!({"brokerPid": std::process::id(), "childPid": self.pid});
+        let mut process = Map::from_iter([
+            ("brokerPid".into(), json!(std::process::id())),
+            ("childPid".into(), json!(self.pid)),
+        ]);
         if let Some(exit) = self.exit {
-            process
-                .as_object_mut()
-                .unwrap()
-                .extend(exit_fields(exit).as_object().unwrap().clone());
+            process.extend(exit_fields(exit));
         }
         let mut snapshot = json!({
             "invocationId": self.dispatch.invocation_id,
@@ -1217,7 +1256,7 @@ fn broker_provenance(name: &str, version: &str) -> Value {
     json!({"sourceKind": "broker", "normalizer": {"name": name, "version": version}})
 }
 
-fn exit_fields(status: ExitStatus) -> Value {
+fn exit_fields(status: ExitStatus) -> Map<String, Value> {
     // Keep the process signal a string, as required by the broker wire.
     let signal = status.signal().map(|signal| match signal {
         9 => "SIGKILL".into(),
@@ -1225,7 +1264,10 @@ fn exit_fields(status: ExitStatus) -> Value {
         2 => "SIGINT".into(),
         other => format!("signal {other}"),
     });
-    json!({"exitCode": status.code(), "signal": signal})
+    Map::from_iter([
+        ("exitCode".into(), json!(status.code())),
+        ("signal".into(), json!(signal)),
+    ])
 }
 
 fn timestamp() -> String {
