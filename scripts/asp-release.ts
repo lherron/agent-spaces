@@ -415,6 +415,14 @@ function launcherScript(
     executable: name,
     runtimeClosure: runtimeClosureOf(name),
   })
+  const offlineReader =
+    name === 'harness-broker-experimental'
+      ? `if [ "\${1-}" = "evidence-read" ]; then
+  shift
+  exec "$release_root/libexec/harness-broker" evidence-read-rust "$@"
+fi
+`
+      : ''
   return `#!/bin/sh
 set -eu
 release_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
@@ -425,7 +433,7 @@ fi
 export ASP_RELEASE_ID='${id}'
 export ASP_RELEASE_SOURCE_COMMIT='${sourceCommit}'
 export ASP_RELEASE_ROOT="$release_root"
-exec "$release_root/libexec/${name}" "$@"
+${offlineReader}exec "$release_root/libexec/${name}" "$@"
 `
 }
 

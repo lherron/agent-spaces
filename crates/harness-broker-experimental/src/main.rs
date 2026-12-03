@@ -352,7 +352,7 @@ impl Broker {
                     let ledger = self
                         .options
                         .as_ref()
-                        .map(unix::Options::open_ledger)
+                        .map(|options| options.open_ledger(&dispatch.invocation_id))
                         .transpose();
                     let started = match ledger {
                         Ok(ledger) => {
@@ -723,7 +723,7 @@ impl Invocation {
             .ledger
             .as_mut()
             .ok_or_else(|| Error::new(-32002, "Invocation has no event ledger"))?;
-        if through < ledger.acked || through > self.seq {
+        if through < ledger.acked() || through > self.seq {
             return Err(Error::new(
                 -32013,
                 "ACK cursor is outside the committed, unacknowledged range",

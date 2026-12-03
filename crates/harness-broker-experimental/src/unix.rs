@@ -10,6 +10,8 @@ use std::{
     rc::Rc,
 };
 
+use chrono::Utc;
+use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -217,8 +219,8 @@ impl Options {
             && params["generation"] == self.generation
     }
 
-    pub fn open_ledger(&self) -> io::Result<Ledger> {
-        Ledger::create(self.ledger.clone())
+    pub fn open_ledger(&self, invocation_id: &str) -> io::Result<Ledger> {
+        Ledger::create(self.ledger.clone(), invocation_id)
     }
 
     pub fn bind(&self) -> io::Result<(UnixListener, SocketLease)> {
@@ -308,13 +310,14 @@ async fn connection(
 pub struct Ledger {
     file: File,
     directory: PathBuf,
-    ack_path: PathBuf,
+    index: Connection,
+    invocation_id: String,
     pub events: Vec<Value>,
-    pub acked: u64,
+    acked: u64,
 }
 
 impl Ledger {
-    fn create(path: PathBuf) -> io::Result<Self> {
+    fn create(path: PathBuf, invocation_id: &str) -> io::Result<Self> {
         let directory = path
             .parent()
             .ok_or_else(|| {
@@ -330,11 +333,42 @@ impl Ledger {
             .mode(0o600)
             .open(&path)?;
         file.sync_all()?;
+
+        let index_path = directory.join("ledger-index.db");
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&index_path)?;
+        let mut index = Connection::open(&index_path).map_err(io::Error::other)?;
+        index
+            .execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
+            .map_err(io::Error::other)?;
+        let transaction = index.transaction().map_err(io::Error::other)?;
+        transaction
+            .execute_batch(
+                "CREATE TABLE consumer_state (
+                    invocation_id       TEXT PRIMARY KEY,
+                    acked_through_seq   INTEGER NOT NULL,
+                    retention_floor_seq INTEGER NOT NULL,
+                    updated_at          TEXT NOT NULL
+                ) STRICT",
+            )
+            .map_err(io::Error::other)?;
+        // This worker retains the full committed prefix for its entire lease.
+        transaction
+            .execute(
+                "INSERT INTO consumer_state VALUES (?1, 0, 0, ?2)",
+                params![invocation_id, Utc::now().to_rfc3339()],
+            )
+            .map_err(io::Error::other)?;
+        transaction.commit().map_err(io::Error::other)?;
         File::open(&directory)?.sync_all()?;
         Ok(Self {
             file,
             directory,
-            ack_path: path.with_extension("ack.json"),
+            index,
+            invocation_id: invocation_id.to_owned(),
             events: Vec::new(),
             acked: 0,
         })
@@ -357,23 +391,23 @@ impl Ledger {
         if through == self.acked {
             return Ok(());
         }
-        let temporary = self.ack_path.with_extension("tmp");
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temporary)?;
-        let result = (|| {
-            serde_json::to_writer(&mut file, &json!({"ackedThroughSeq":through}))?;
-            file.sync_all()?;
-            fs::rename(&temporary, &self.ack_path)?;
-            File::open(&self.directory)?.sync_all()
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temporary);
+        let cursor = i64::try_from(through).map_err(io::Error::other)?;
+        let updated = self
+            .index
+            .execute(
+                "UPDATE consumer_state SET acked_through_seq = ?1, updated_at = ?2
+                 WHERE invocation_id = ?3",
+                params![cursor, Utc::now().to_rfc3339(), self.invocation_id],
+            )
+            .map_err(io::Error::other)?;
+        if updated != 1 {
+            return Err(io::Error::other("Missing invocation consumer state"));
         }
-        result?;
         self.acked = through;
         Ok(())
+    }
+
+    pub fn acked(&self) -> u64 {
+        self.acked
     }
 }

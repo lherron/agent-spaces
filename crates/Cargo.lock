@@ -429,6 +429,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "libc",
+ "rusqlite",
  "serde_json",
  "sha2",
  "tokio",

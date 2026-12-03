@@ -33,7 +33,8 @@ const COMPARABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
 
 export async function runOfflineEvidenceCli(
   args: string[],
-  release: AspReleaseIdentity | undefined
+  release: AspReleaseIdentity | undefined,
+  { requireConsumerState = false } = {}
 ): Promise<void> {
   const raw = await new Response(process.stdin).text()
   let candidate: unknown
@@ -71,7 +72,7 @@ export async function runOfflineEvidenceCli(
   try {
     const response =
       request.operation === 'eventsSince'
-        ? readEvents(request, args, release)
+        ? readEvents(request, args, release, requireConsumerState)
         : readProviderObservations(request, args, release)
     writeResponse(response, 0)
   } catch (error) {
@@ -221,7 +222,8 @@ function validateRequest(value: unknown, inputBytes: number): OfflineEvidenceReq
 function readEvents(
   request: Extract<OfflineEvidenceRequest, { operation: 'eventsSince' }>,
   args: string[],
-  release: AspReleaseIdentity
+  release: AspReleaseIdentity,
+  requireConsumerState: boolean
 ): OfflineEvidenceResponse {
   validateReaderArgs(args, true)
   const ledgerPath = requiredFlag(args, '--event-ledger')
@@ -236,7 +238,11 @@ function readEvents(
   const ledgerAfter = fileIdentity(ledgerPath, 'ledger_unavailable')
   if (!sameIdentity(ledgerBefore, ledgerAfter)) unstable('ledger changed while reading')
 
-  const { state, identity: indexIdentity } = readIndexSnapshot(indexPath, request.invocationId)
+  const { state, identity: indexIdentity } = readIndexSnapshot(
+    indexPath,
+    request.invocationId,
+    requireConsumerState
+  )
   const parsed = parseLedger(bytes)
   const rows = parsed.events
     .filter((event) => event.invocationId === request.invocationId)
@@ -460,7 +466,8 @@ function readProviderObservations(
 
 function readIndexSnapshot(
   indexPath: string,
-  invocationId: string
+  invocationId: string,
+  requireConsumerState: boolean
 ): {
   state: { ackedThroughSeq: number; retentionFloorSeq: number }
   identity: OfflineLedgerSnapshot['index']
@@ -489,6 +496,9 @@ function readIndexSnapshot(
           'SELECT acked_through_seq, retention_floor_seq FROM consumer_state WHERE invocation_id = ?'
         )
         .get(invocationId)
+      if (row == null && requireConsumerState) {
+        throw new OfflineFailure('ledger_index_unavailable', 'ledger index lacks invocation state')
+      }
       if (
         row !== null &&
         row !== undefined &&
