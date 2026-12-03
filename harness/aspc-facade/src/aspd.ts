@@ -162,6 +162,23 @@ export function resolveAspdReleaseBinding(
   }
 }
 
+function presentsInvocation(
+  plan: Extract<AspcCompileHarnessInvocationResponse, { ok: true }>['plan']
+): boolean {
+  const { execution } = plan
+  const spec = execution.dispatchRequest.startRequest.spec
+  return (
+    plan.selection.presentation ||
+    execution.hosting.terminalRequired ||
+    execution.presentationSurface !== undefined ||
+    spec.interaction?.mode !== 'headless' ||
+    ('presentation' in spec.driver &&
+      spec.driver.presentation !== undefined &&
+      spec.driver.presentation !== 'none') ||
+    ('transport' in spec.driver && spec.driver.transport === 'websocket-unix')
+  )
+}
+
 /**
  * Report the unix transport and the serving release, and attach the release
  * binding to successful harness-invocation compiles. Everything the underlying
@@ -192,18 +209,7 @@ export function createReleaseBoundAspcService(
       if (!response.ok) return response
       const brokerDriver = response.plan.execution.driver
       const worker = binding.workers[brokerDriver]
-      const execution = response.plan.execution
-      const spec = execution.dispatchRequest.startRequest.spec
-      const presented =
-        response.plan.selection.presentation ||
-        execution.hosting.terminalRequired ||
-        execution.presentationSurface !== undefined ||
-        spec.interaction?.mode !== 'headless' ||
-        ('presentation' in spec.driver &&
-          spec.driver.presentation !== undefined &&
-          spec.driver.presentation !== 'none') ||
-        ('transport' in spec.driver && spec.driver.transport === 'websocket-unix')
-      if (worker === undefined || (worker.headlessOnly && presented)) {
+      if (worker === undefined || (worker.headlessOnly && presentsInvocation(response.plan))) {
         const diagnostic = {
           level: 'error' as const,
           code: 'release_worker_driver_unavailable',
