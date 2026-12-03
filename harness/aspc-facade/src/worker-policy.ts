@@ -163,8 +163,6 @@ export function usesRustCodex(
     execution.hosting.terminalHost !== undefined ||
     execution.hosting.processExecution !== 'broker-process' ||
     driver.kind !== RUST_CODEX_DRIVER ||
-    req.continuation !== undefined ||
-    spec.continuation !== undefined ||
     spec.launch !== undefined ||
     'agent' in spec ||
     'sdk' in spec ||
@@ -182,19 +180,26 @@ export function usesRustCodex(
     !exactRecord(driver.permissionPolicy, 'mode', 'deny') ||
     (req.hrcPolicy.permissionPolicy !== undefined &&
       req.hrcPolicy.permissionPolicy.mode !== 'deny') ||
-    (driver.transport !== undefined && driver.transport !== 'jsonrpc-stdio') ||
-    driver.resumeThreadId !== undefined ||
-    driver.defaultImageAttachments !== undefined ||
-    initialInput === undefined ||
-    (initialInput.kind !== undefined && initialInput.kind !== 'user') ||
-    (initialInput.responseFormat !== undefined &&
-      !exactRecord(initialInput.responseFormat, 'kind', 'text')) ||
-    initialInput.content.length === 0 ||
-    !initialInput.content.every((part) => part.type === 'text' && typeof part.text === 'string') ||
-    initialInput.content.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
-      .length === 0
+    (driver.transport !== undefined && driver.transport !== 'jsonrpc-stdio')
   ) {
     return false
+  }
+  if (initialInput !== undefined) {
+    // ASP has already validated the input and response format. The worker's
+    // Codex subset adds the user-only and nonempty effective input checks.
+    const { kind, content } = initialInput
+    if (
+      (kind !== undefined && kind !== 'user') ||
+      !content.every((part) => part.type === 'text' || part.type === 'local_image') ||
+      !(
+        (Array.isArray(driver.defaultImageAttachments) &&
+          driver.defaultImageAttachments.length > 0) ||
+        content.some((part) => part.type === 'local_image') ||
+        content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').length > 0
+      )
+    ) {
+      return false
+    }
   }
   if (
     runtime !== undefined &&

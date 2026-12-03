@@ -188,7 +188,46 @@ pub fn thread_start(dispatch: &Dispatch) -> Value {
     })
 }
 
-pub fn turn_start(dispatch: &Dispatch, thread_id: &str) -> Value {
+pub fn thread_resume(dispatch: &Dispatch, thread_id: &str) -> Value {
+    let mut params = thread_start(dispatch);
+    params["threadId"] = json!(thread_id);
+    params["history"] = Value::Null;
+    params["path"] = Value::Null;
+    params
+}
+
+pub fn error_code(error: &Value) -> Option<&str> {
+    let data = &error["data"];
+    data.as_str().or_else(|| data["code"].as_str())
+}
+
+pub fn is_missing_thread(error: &Value, message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    error_code(error) == Some("thread_missing")
+        || message.contains("not found")
+        || message.contains("no rollout found")
+}
+
+pub fn input_parts(text: &str, images: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<Value> {
+    let mut parts = Vec::new();
+    if !text.is_empty() {
+        parts.push(json!({"type": "text", "text": text, "text_elements": []}));
+    }
+    parts.extend(
+        images
+            .into_iter()
+            .map(|path| json!({"type": "localImage", "path": path.as_ref()})),
+    );
+    parts
+}
+
+pub fn turn_start(
+    dispatch: &Dispatch,
+    thread_id: &str,
+    text: &str,
+    images: &[String],
+    output_schema: Option<&Value>,
+) -> Value {
     let driver = &dispatch.driver;
     let sandbox = match driver["sandboxMode"].as_str() {
         Some("read-only") => Some("readOnly"),
@@ -198,9 +237,9 @@ pub fn turn_start(dispatch: &Dispatch, thread_id: &str) -> Value {
     };
     json!({
         "threadId": thread_id, "cwd": dispatch.cwd,
-        "input": [{"type": "text", "text": dispatch.text, "text_elements": []}],
+        "input": input_parts(text, images.iter().chain(&dispatch.default_images)),
         "approvalPolicy": "never", "sandboxPolicy": sandbox.map(|kind| json!({"type": kind})),
         "model": driver["model"], "effort": driver["modelReasoningEffort"],
-        "summary": null, "outputSchema": null
+        "summary": null, "outputSchema": output_schema
     })
 }

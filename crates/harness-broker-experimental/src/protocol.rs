@@ -51,11 +51,12 @@ pub fn capabilities(durable: bool) -> Value {
         "steer": {"landingEvidence": null},
         "interrupt": {"landingEvidence": null},
         "input": {"user": true, "steer": false, "appendContext": false,
-            "localImages": false, "fileRefs": false, "queue": false, "busyPolicies": ["reject"]},
+            "localImages": true, "fileRefs": false, "queue": false, "busyPolicies": ["reject"]},
         "turns": {"concurrency": "single", "interrupt": "unsupported"},
         "continuation": {"supported": true, "provider": "codex", "keyKind": "thread"},
         "events": {"assistantDeltas": true, "toolCalls": true, "usage": true, "diagnostics": true},
         "control": {"stop": false, "dispose": true, "snapshot": true},
+        "finalResponse": {"jsonSchema": true, "perTurn": true, "strict": true, "parsedResult": false},
         "lifecycle": {"runtimeRetention": [], "harnessRecovery": [], "turnRetry": [],
             "generationFencing": false, "permissionCancellation": false}
     });
@@ -156,9 +157,17 @@ pub struct Dispatch {
     pub turn_timeout: Duration,
     pub stop_grace: Duration,
     pub driver: Value,
-    pub input_id: String,
-    pub text: String,
+    pub resume_thread_id: Option<String>,
+    pub default_images: Vec<String>,
+    pub initial_input: Option<TurnInput>,
     pub policy: Option<Value>,
+}
+
+pub struct TurnInput {
+    pub id: String,
+    pub text: String,
+    pub images: Vec<String>,
+    pub output_schema: Option<Value>,
 }
 
 impl Dispatch {
@@ -224,9 +233,6 @@ impl Dispatch {
         {
             return Err(Error::unsupported("Runtime allocations are unsupported"));
         }
-        if spec.get("continuation").is_some() {
-            return Err(Error::unsupported("Continuation resume is unsupported"));
-        }
         for key in ["launch", "sdk", "agent"] {
             if spec.get(key).is_some() {
                 return Err(Error::unsupported(format!(
@@ -259,6 +265,12 @@ impl Dispatch {
             ));
         }
         validate_driver(driver)?;
+        let resume_thread_id = resume_thread_id(spec, driver)?;
+        let default_images = driver
+            .get("defaultImageAttachments")
+            .map(|value| strings(value, &format!("{SPEC}.driver.defaultImageAttachments")))
+            .transpose()?
+            .unwrap_or_default();
 
         let process = &spec["process"];
         object(process, PROCESS)?;
@@ -350,7 +362,10 @@ impl Dispatch {
                 Ok(value.clone())
             })
             .transpose()?;
-        let (input_id, text) = initial_input(&start["initialInput"])?;
+        let initial_input = start
+            .get("initialInput")
+            .map(|input| initial_input(input, &default_images))
+            .transpose()?;
 
         Ok(Self {
             invocation_id,
@@ -365,8 +380,9 @@ impl Dispatch {
             turn_timeout,
             stop_grace,
             driver: driver.clone(),
-            input_id,
-            text,
+            resume_thread_id,
+            default_images,
+            initial_input,
             policy: policy.cloned(),
         })
     }
@@ -374,13 +390,17 @@ impl Dispatch {
 
 fn validate_driver(driver: &Value) -> Result<()> {
     let path = format!("{SPEC}.driver");
-    for key in [
-        "model",
-        "modelReasoningEffort",
-        "developerInstructions",
-        "resumeFallback",
-    ] {
+    for key in ["model", "modelReasoningEffort", "developerInstructions"] {
         optional_string(driver, key, &format!("{path}.{key}"))?;
+    }
+    if let Some(fallback) = driver.get("resumeFallback")
+        && !matches!(fallback.as_str(), Some("start-fresh" | "fail"))
+    {
+        return Err(Error::invalid(
+            &format!("{path}.resumeFallback"),
+            "invalid_literal",
+            "expected start-fresh or fail",
+        ));
     }
     if let Some(approval) = driver.get("approvalPolicy") {
         string(approval, &format!("{path}.approvalPolicy"))?;
@@ -414,17 +434,57 @@ fn validate_driver(driver: &Value) -> Result<()> {
         || driver
             .get("transport")
             .is_some_and(|transport| transport != "jsonrpc-stdio")
-        || driver.get("resumeThreadId").is_some()
-        || driver.get("defaultImageAttachments").is_some()
     {
         return Err(Error::unsupported(
-            "Codex presentation, non-stdio transport and default image attachments are unsupported",
+            "Codex presentation and non-stdio transport are unsupported",
         ));
     }
     Ok(())
 }
 
-fn initial_input(input: &Value) -> Result<(String, String)> {
+fn resume_thread_id(spec: &Value, driver: &Value) -> Result<Option<String>> {
+    let explicit = optional_string(
+        driver,
+        "resumeThreadId",
+        &format!("{SPEC}.driver.resumeThreadId"),
+    )?;
+    let continuation = spec
+        .get("continuation")
+        .map(|continuation| {
+            let path = format!("{SPEC}.continuation");
+            object(continuation, &path)?;
+            let provider = string(&continuation["provider"], &format!("{path}.provider"))?;
+            let key = string(&continuation["key"], &format!("{path}.key"))?;
+            optional_string(continuation, "kind", &format!("{path}.kind"))?;
+            Ok((provider == "codex").then(|| key.to_owned()))
+        })
+        .transpose()?
+        .flatten();
+    // The explicit field wins even when empty. The broker key itself is a
+    // native thread id, already extracted from the carried continuation by ASP.
+    Ok(explicit.or(continuation).filter(|id| !id.is_empty()))
+}
+
+pub fn output_schema(format: Option<&Value>, path: &str) -> Result<Option<Value>> {
+    let Some(format) = format else {
+        return Ok(None);
+    };
+    object(format, path)?;
+    match format["kind"].as_str() {
+        Some("text") if format.get("schema").is_none() => Ok(None),
+        Some("json_schema") => {
+            object(&format["schema"], &format!("{path}.schema"))?;
+            Ok(Some(format["schema"].clone()))
+        }
+        _ => Err(Error::invalid(
+            path,
+            "invalid_value",
+            "expected a text or JSON Schema response format",
+        )),
+    }
+}
+
+fn initial_input(input: &Value, default_images: &[String]) -> Result<TurnInput> {
     object(input, INPUT)?;
     if let Some(metadata) = input.get("metadata") {
         string_record(metadata, &format!("{INPUT}.metadata"))?;
@@ -439,42 +499,47 @@ fn initial_input(input: &Value) -> Result<(String, String)> {
     if input.get("kind").is_some_and(|value| value != "user") {
         return Err(Error::unsupported("Only initial user input is supported"));
     }
-    if let Some(format) = input.get("responseFormat")
-        && format != &json!({"kind": "text"})
-    {
-        return Err(Error::unsupported(
-            "UnsupportedCapability: finalResponse.jsonSchema",
-        ));
-    }
-    let content = input["content"]
-        .as_array()
-        .filter(|parts| !parts.is_empty())
-        .ok_or_else(|| {
-            Error::invalid(
-                &format!("{INPUT}.content"),
-                "required",
-                "input content must be a non-empty array",
-            )
-        })?;
+    let output_schema = output_schema(
+        input.get("responseFormat"),
+        &format!("{INPUT}.responseFormat"),
+    )?;
+    let content = input["content"].as_array().ok_or_else(|| {
+        Error::invalid(
+            &format!("{INPUT}.content"),
+            "required",
+            "input content must be an array",
+        )
+    })?;
     let mut text = Vec::new();
+    let mut images = Vec::new();
     for (index, part) in content.iter().enumerate() {
         let path = format!("{INPUT}.content.{index}");
         object(part, &path)?;
         let kind = string(&part["type"], &format!("{path}.type"))?;
-        if kind != "text" {
-            return Err(Error::unsupported(format!(
-                "Unsupported initial input type: {kind}"
-            )));
+        match kind {
+            "text" => text.push(string(&part["text"], &format!("{path}.text"))?),
+            "local_image" => {
+                images.push(string(&part["path"], &format!("{path}.path"))?.to_owned())
+            }
+            _ => {
+                return Err(Error::unsupported(format!(
+                    "Unsupported initial input type: {kind}"
+                )));
+            }
         }
-        text.push(string(&part["text"], &format!("{path}.text"))?);
     }
     let text = text.join("\n");
-    if text.is_empty() {
+    if text.is_empty() && images.is_empty() && default_images.is_empty() {
         return Err(Error::new(-32004, "Initial text is empty"));
     }
     let id = optional_string(input, "inputId", &format!("{INPUT}.inputId"))?
         .unwrap_or_else(|| format!("input_{}", Uuid::new_v4()));
-    Ok((id, text))
+    Ok(TurnInput {
+        id,
+        text,
+        images,
+        output_schema,
+    })
 }
 
 fn duration(limits: Option<&Value>, key: &str, default: u64) -> Result<Duration> {

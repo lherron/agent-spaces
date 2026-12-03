@@ -4,11 +4,12 @@ use std::io;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{DRIVER, Error, Event, Invocation, State, admission, protocol};
+use crate::{DRIVER, Error, Event, Invocation, State, admission, codex, protocol};
 
 pub(super) struct Submission {
     pub(super) id: String,
     pub(super) body: String,
+    pub(super) output_schema: Option<Value>,
     pub(super) policy: String,
     pub(super) own_turn: bool,
     pub(super) possibly_written: bool,
@@ -47,10 +48,9 @@ impl Submission {
                 "Fresh context requires a new invocation",
             ));
         }
-        if params
-            .get("responseFormat")
-            .is_some_and(|value| value != &json!({"kind":"text"}))
-        {
+        let output_schema =
+            protocol::output_schema(params.get("responseFormat"), "params.responseFormat")?;
+        if steer && output_schema.is_some() {
             return Err(Error::unsupported("Only text response format is supported"));
         }
         let policy = match params.get("turnPolicy").map(Value::as_str) {
@@ -67,6 +67,7 @@ impl Submission {
         Ok(Self {
             id,
             body: body.to_owned(),
+            output_schema,
             policy: policy.to_owned(),
             own_turn: false,
             possibly_written: false,
@@ -104,7 +105,13 @@ impl Invocation {
                 ))
             });
         }
-        if id == &self.dispatch.input_id {
+        if self.input_id.as_ref() == Some(id)
+            || self
+                .dispatch
+                .initial_input
+                .as_ref()
+                .is_some_and(|input| &input.id == id)
+        {
             return Ok(Err(Error::invalid(
                 "params.submissionId",
                 "submission_id_conflict",
@@ -141,10 +148,14 @@ impl Invocation {
     }
 
     async fn begin_submission(&mut self, submission: Submission) -> io::Result<()> {
-        self.dispatch.input_id = submission.id;
-        self.dispatch.text = submission.body;
         self.turn_policy = submission.policy;
-        self.start_turn().await
+        self.start_turn(protocol::TurnInput {
+            id: submission.id,
+            text: submission.body,
+            images: Vec::new(),
+            output_schema: submission.output_schema,
+        })
+        .await
     }
 
     pub(super) async fn actuate_steers(&mut self) -> io::Result<()> {
@@ -185,7 +196,7 @@ impl Invocation {
                 let params = json!({
                     "threadId":thread_id,
                     "expectedTurnId":turn_id,"clientUserMessageId":submission.id,
-                    "input":[{"type":"text","text":submission.body,"text_elements":[]}]
+                    "input":codex::input_parts(&submission.body, &self.dispatch.default_images)
                 });
                 self.steering = Some(PendingSteer {
                     submission,

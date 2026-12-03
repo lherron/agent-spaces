@@ -22,7 +22,7 @@ use tokio::{
 
 use codex::{Codex, Transcript};
 use events::{Event, Normalizer};
-use protocol::{DRIVER, Dispatch, Error, VERSION, capabilities};
+use protocol::{DRIVER, Dispatch, Error, TurnInput, VERSION, capabilities};
 use submission::{PendingSteer, Submission};
 use unix::{Client, Ledger, Output, STDIO};
 
@@ -30,6 +30,7 @@ use unix::{Client, Ledger, Output, STDIO};
 enum State {
     Initialize,
     ThreadStart,
+    ThreadResume,
     TurnStart,
     Active,
     Ready,
@@ -42,7 +43,9 @@ enum State {
 impl State {
     fn wire(self) -> &'static str {
         match self {
-            Self::Initialize | Self::ThreadStart | Self::TurnStart => "starting",
+            Self::Initialize | Self::ThreadStart | Self::ThreadResume | Self::TurnStart => {
+                "starting"
+            }
             Self::Active => "turn_active",
             Self::Ready => "ready",
             Self::Stopping => "stopping",
@@ -82,6 +85,7 @@ struct Invocation {
     steering: Option<PendingSteer>,
     next_steer_rpc: u64,
     continuation: Option<Value>,
+    input_id: Option<String>,
     turn_id: Option<String>,
     observed_turn: bool,
     seq: u64,
@@ -541,6 +545,7 @@ impl Invocation {
             steering: None,
             next_steer_rpc: 4,
             continuation: None,
+            input_id: None,
             turn_id: None,
             observed_turn: false,
             seq: 0,
@@ -623,7 +628,7 @@ impl Invocation {
             self.exit = Some(child.stop(self.dispatch.stop_grace).await?);
         }
         if previous == State::TurnStart {
-            self.cancel_submission(&self.dispatch.input_id.clone(), true)?;
+            self.cancel_submission(&self.input_id()?.to_owned(), true)?;
         }
         if previous == State::Active
             && let Some(turn_id) = &self.turn_id
@@ -634,7 +639,7 @@ impl Invocation {
                     json!({"turnId":turn_id, "status":"interrupted"}),
                 )
                 .field("turnId", turn_id.as_str())
-                .field("inputId", self.dispatch.input_id.as_str()),
+                .field("inputId", self.input_id()?),
             )?;
         }
         self.cancel_steers()?;
@@ -762,25 +767,46 @@ impl Invocation {
         let expected_id = match self.state {
             State::Initialize => 1,
             State::ThreadStart => 2,
+            State::ThreadResume => 0,
             State::TurnStart => 3,
             _ => return Ok(()),
         };
         if frame["id"] != expected_id {
             return Ok(());
         }
-        if frame.get("error").is_some() {
-            let message = frame["error"]["message"]
-                .as_str()
-                .unwrap_or("Codex app-server RPC failed");
-            return self.fail(Error::new(-32005, message), json!({})).await;
+        if let Some(error) = frame.get("error") {
+            return self.native_error(error).await;
         }
         let result = &frame["result"];
         match self.state {
             State::Initialize => self.initialized(result).await,
-            State::ThreadStart => self.thread_started(result).await,
+            State::ThreadStart | State::ThreadResume => self.thread_started(result).await,
             State::TurnStart => self.delivered(result).await,
             _ => unreachable!("matched a pending native request"),
         }
+    }
+
+    async fn native_error(&mut self, error: &Value) -> io::Result<()> {
+        let message = error["message"]
+            .as_str()
+            .unwrap_or("Codex app-server RPC failed");
+        if self.state == State::ThreadResume
+            && let Some(thread_id) = self.dispatch.resume_thread_id.as_deref()
+            && codex::is_missing_thread(error, message)
+            && self.dispatch.driver["resumeFallback"] != "fail"
+        {
+            self.emit(Event::new("driver.notice", json!({
+                "message": format!("Codex thread {thread_id} was not found; starting a fresh thread"),
+                "code": "resume_fallback_start_fresh",
+                "data": {"missingThreadId": thread_id}
+            })))?;
+            return self.start_thread().await;
+        }
+        let mut payload = json!({});
+        if let Some(code) = codex::error_code(error) {
+            payload["code"] = json!(code);
+        }
+        self.fail(Error::new(-32005, message), payload).await
     }
 
     async fn initialized(&mut self, result: &Value) -> io::Result<()> {
@@ -811,6 +837,16 @@ impl Invocation {
         if self.state.terminal() {
             return Ok(());
         }
+        if let Some(thread_id) = self.dispatch.resume_thread_id.as_deref() {
+            let params = codex::thread_resume(&self.dispatch, thread_id);
+            self.state = State::ThreadResume;
+            self.arm(self.dispatch.startup_timeout);
+            return self.send(0, "thread/resume", params).await;
+        }
+        self.start_thread().await
+    }
+
+    async fn start_thread(&mut self) -> io::Result<()> {
         self.state = State::ThreadStart;
         self.arm(self.dispatch.startup_timeout);
         self.send(2, "thread/start", codex::thread_start(&self.dispatch))
@@ -855,8 +891,13 @@ impl Invocation {
                 .field("provenance", broker_provenance(DRIVER, VERSION)),
         )?;
         self.emit(Event::new("invocation.ready", json!({"state": "ready"})))?;
+        self.state = State::Ready;
+        self.deadline = None;
 
-        let id = self.dispatch.input_id.clone();
+        let Some(input) = self.dispatch.initial_input.take() else {
+            return self.reply_started();
+        };
+        let id = &input.id;
         self.emit(admission(
             "admission.requested",
             json!({"submissionId": id, "class": "exclusive",
@@ -866,11 +907,17 @@ impl Invocation {
             "admission.admitted",
             json!({"submissionId": id, "class": "exclusive"}),
         ))?;
-        self.start_turn().await
+        self.start_turn(input).await
     }
 
-    async fn start_turn(&mut self) -> io::Result<()> {
-        let id = self.dispatch.input_id.clone();
+    fn input_id(&self) -> io::Result<&str> {
+        self.input_id
+            .as_deref()
+            .ok_or_else(|| io::Error::other("Codex turn is missing its input ID"))
+    }
+
+    async fn start_turn(&mut self, input: TurnInput) -> io::Result<()> {
+        let id = input.id;
         self.turn_id = None;
         self.observed_turn = false;
         self.normalizer.begin_turn();
@@ -884,12 +931,13 @@ impl Invocation {
         self.emit(
             Event::new(
                 "user.message",
-                json!({"content": self.dispatch.text, "inputId": id, "role": "user"}),
+                json!({"content": input.text, "inputId": id, "role": "user"}),
             )
             .field("inputId", id.as_str())
             .field("driver", json!({"kind": DRIVER, "rawType": "broker.input"})),
         )?;
         self.state = State::TurnStart;
+        self.input_id = Some(id);
         self.arm(self.dispatch.turn_timeout);
         let Some(thread) = self
             .continuation
@@ -903,8 +951,14 @@ impl Invocation {
                 )
                 .await;
         };
-        self.send(3, "turn/start", codex::turn_start(&self.dispatch, thread))
-            .await
+        let params = codex::turn_start(
+            &self.dispatch,
+            thread,
+            &input.text,
+            &input.images,
+            input.output_schema.as_ref(),
+        );
+        self.send(3, "turn/start", params).await
     }
 
     async fn delivered(&mut self, result: &Value) -> io::Result<()> {
@@ -918,7 +972,7 @@ impl Invocation {
         };
         self.turn_id = Some(turn_id.to_owned());
         self.state = State::Active;
-        let input_id = self.dispatch.input_id.clone();
+        let input_id = self.input_id()?.to_owned();
         self.turn_manifests
             .push(json!({"invocationId":self.dispatch.invocation_id,
             "turnId":turn_id,"policy":self.turn_policy,"submissionIds":[input_id]}));
@@ -944,6 +998,10 @@ impl Invocation {
             .field("turnId", turn_id)
             .field("inputId", input_id.as_str()),
         )?;
+        self.reply_started()
+    }
+
+    fn reply_started(&mut self) -> io::Result<()> {
         if let Some((client, id)) = self.start_id.take() {
             self.output.reply(
                 client,
@@ -994,7 +1052,7 @@ impl Invocation {
         for mut event in self.normalizer.notifications(method, params, &provenance) {
             let terminal = event.kind.starts_with("turn.");
             if terminal {
-                event = event.field("inputId", self.dispatch.input_id.as_str());
+                event = event.field("inputId", self.input_id()?);
             }
             if event.kind == "turn.completed" {
                 self.turns_completed += 1;
@@ -1044,7 +1102,7 @@ impl Invocation {
             self.emit(
                 Event::new("turn.failed", fields)
                     .field("turnId", turn_id)
-                    .field("inputId", self.dispatch.input_id.as_str())
+                    .field("inputId", self.input_id()?)
                     .field("driver", json!({"kind": DRIVER, "rawType": "error"}))
                     .field("provenance", provenance),
             )?;
@@ -1068,11 +1126,11 @@ impl Invocation {
             return Ok(());
         };
         match self.state {
-            State::Initialize | State::ThreadStart => {
-                let stage = if self.state == State::Initialize {
-                    "initialize"
-                } else {
-                    "thread-start"
+            State::Initialize | State::ThreadStart | State::ThreadResume => {
+                let stage = match self.state {
+                    State::Initialize => "initialize",
+                    State::ThreadResume => "thread-resume",
+                    _ => "thread-start",
                 };
                 let elapsed_ms = deadline.started.elapsed().as_millis() as u64;
                 let message = format!("Startup timed out in {stage} after {elapsed_ms} ms");
@@ -1093,13 +1151,14 @@ impl Invocation {
     async fn fail(&mut self, error: Error, mut payload: Value) -> io::Result<()> {
         self.fail_active_turn(&error.message, payload["code"].as_str())?;
         if self.state == State::TurnStart {
+            let input_id = self.input_id()?;
             self.emit(
                 admission(
                     "submission.rejected",
-                    json!({"submissionId": self.dispatch.input_id,
+                    json!({"submissionId": input_id,
                 "reason": "execution-failed"}),
                 )
-                .field("inputId", self.dispatch.input_id.as_str()),
+                .field("inputId", input_id),
             )?;
         }
         self.cancel_steers()?;
@@ -1125,7 +1184,7 @@ impl Invocation {
             self.emit(
                 Event::new("turn.failed", payload)
                     .field("turnId", turn_id.as_str())
-                    .field("inputId", self.dispatch.input_id.as_str()),
+                    .field("inputId", self.input_id()?),
             )?;
         }
         Ok(())
@@ -1170,7 +1229,7 @@ impl Invocation {
     fn report_transcript(&mut self) -> io::Result<()> {
         let mut event = Event::new("provider.transcript.reported", json!({
             "kind": "provider-transcript-jsonl", "provider": "codex", "artifactPath": self.transcript.path
-        })).field("inputId", self.dispatch.input_id.as_str())
+        })).field("inputId", self.input_id()?)
             .field("driver", json!({"kind": DRIVER, "rawType": "provider-transcript.sidecar"}));
         if let Some(turn_id) = &self.turn_id {
             event = event.field("turnId", turn_id.as_str());

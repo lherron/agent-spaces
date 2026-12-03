@@ -11,18 +11,23 @@ ASP_MATRIX_HARNESS_BROKER_BIN="$PWD/crates/target/debug/harness-broker-experimen
 ```
 
 The worker accepts `run --transport stdio` and negotiates
-`harness-broker/0.2` with one fresh headless Codex app-server invocation and
-one initial text input. The matrix compiles the same invocation through the
-normal ASP compiler and sends the resulting dispatch request through
-BrokerClient. With the override unset, the matrix uses the regular Bun
-worker.
+`harness-broker/0.2` for one headless Codex app-server invocation. Initial user
+input can contain text or local images and request a JSON Schema response. A
+start without initial input reaches ready with no turn. The matrix compiles
+the invocation through the normal ASP compiler and sends the resulting dispatch
+request through BrokerClient. With the override unset, the matrix uses the
+regular Bun worker.
 
 The initial user message and delivery bracket are broker records. The
 worker commits the app-server's `turn/started` notification to a private
 provider transcript and checks its turn ID against the response to
 `turn/start`. It projects one delivery bracket and uses the matching
 native notifications for tool, assistant, usage, and turn terminal events.
-The continuation key comes from Codex's `thread/start` response. After a
+The continuation key comes from Codex's `thread/start` or `thread/resume`
+response. An explicit driver thread ID takes precedence over the Codex
+continuation key. The compiled fallback policy fails on a missing thread.
+Direct callers can request a fresh thread when Codex reports the saved thread
+missing. After a
 completed turn the invocation is ready, so disposal returns the existing
 invalid-state error. Closing stdio or sending SIGTERM reaps the owned child.
 After child exit or invocation failure, disposal is idempotent.
@@ -46,12 +51,12 @@ execution in both ASP compilers. All default releases use the Bun binding.
 The Unix worker accepts the HRC lease arguments and retains one live invocation
 across controller disconnects. It writes the event ledger before publishing
 each event, authenticates and fences replacement controllers, and replays
-committed events from their projection cursor. It supports text-only own turns,
-steer, stop, and dispose on the retained invocation. ACKs advance a separate
+committed events from their projection cursor. It supports text submissions,
+with per-turn JSON Schema through the exclusive door, as well as steer, stop,
+and dispose on the retained invocation. ACKs advance a separate
 durable cursor. This worker retains the full journal for the lease lifetime.
 
-The candidate covers fresh headless Codex with denied interactive permissions.
-Provider-thread resume, worker-process recovery, presented Codex, other
-drivers, structured and multimodal input, and offline capture tooling are
-outside this canary. The Bun worker and its helper commands remain packaged
-in the candidate.
+The candidate covers headless Codex with denied interactive permissions. The
+Rust worker requires separate qualification for worker-process recovery,
+presented Codex, other drivers, and offline capture tooling. The Bun worker and
+its helper commands remain packaged in the candidate.

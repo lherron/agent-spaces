@@ -140,10 +140,10 @@ Keep its release available through drain. `prae runtime list --agent faber
 --all --json` exposes the frozen selection for an exact runtime. The policy is
 an ASP namespace operator file. Runtime selection is visible through Praesidium.
 
-Faber's agent-spaces project target requests headless `codex`. Rust is limited
-to fresh terminal-free Codex app-server starts with a stdio child, deny-only
-permissions, text-only initial user input and a text response. Saved
-continuations, structured responses, and routes with allocated terminals use
-their ordinary workers. Rector's interactive Claude route awaits qualification.
-The separately staged `--codex-canary rust` build retains its private
-headless-only default binding for comparison.
+Faber's agent-spaces project target requests headless `codex`. The Rust worker
+qualifies terminal-free Codex app-server starts with a stdio child and deny-only
+permissions. It accepts saved Codex threads, initial user text and local images,
+per-turn JSON Schema for the initial or exclusive turn, and starts that wait for
+input. A saved thread that Codex cannot find fails the compiled start. Presented
+routes use their ordinary workers. The separately staged `--codex-canary rust`
+build retains its private headless-only default binding for comparison.

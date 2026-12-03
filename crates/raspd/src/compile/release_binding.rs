@@ -235,7 +235,6 @@ pub(super) fn uses_rust_codex(
         || s(hosting.and_then(|h| h.get("executionTransport"))) != Some("jsonrpc-stdio")
         || s(hosting.and_then(|h| h.get("processExecution"))) != Some("broker-process")
         || hosting.is_some_and(|h| h.has("terminalHost"))
-        || req.has("continuation")
         || req
             .get("hrcPolicy")
             .and_then(|p| p.get("permissionPolicy"))
