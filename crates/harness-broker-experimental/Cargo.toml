@@ -1,0 +1,12 @@
+[package]
+name = "harness-broker-experimental"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+tokio = { workspace = true, features = ["io-std", "process"] }
+uuid = { version = "1", features = ["v4"] }

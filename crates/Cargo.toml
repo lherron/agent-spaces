@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["aspd-domain", "raspd"]
+members = ["aspd-domain", "harness-broker-experimental", "raspd"]
 
 [workspace.package]
 version = "0.1.0"

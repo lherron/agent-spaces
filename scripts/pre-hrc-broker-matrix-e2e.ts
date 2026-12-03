@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 import { BrokerClient } from 'spaces-harness-broker-client'
 import type {
@@ -577,6 +577,10 @@ async function runRow(
     if (process.env['ASP_MATRIX_TRACE'] === '1') console.error(`[matrix:${row}] ${stage}`)
   }
   try {
+    const worker = process.env['ASP_MATRIX_HARNESS_BROKER_BIN']
+    if (worker !== undefined && !isAbsolute(worker)) {
+      throw new Error('ASP_MATRIX_HARNESS_BROKER_BIN must be an absolute executable path')
+    }
     if (row === 'real-codex' || row === 'codex-tui') {
       const binary = realExecutable('codex')
       if (binary === undefined) throw new Error('real codex binary is unavailable')
@@ -654,8 +658,13 @@ async function runRow(
 
     trace('broker.start')
     broker = await BrokerClient.start({
-      command: process.execPath,
-      args: ['harness/harness-broker/bin/harness-broker.js', 'run', '--transport', 'stdio'],
+      command: worker ?? process.execPath,
+      args: [
+        ...(worker === undefined ? ['harness/harness-broker/bin/harness-broker.js'] : []),
+        'run',
+        '--transport',
+        'stdio',
+      ],
       cwd: new URL('..', import.meta.url).pathname,
     })
     trace('broker.started')
