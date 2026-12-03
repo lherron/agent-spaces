@@ -32,6 +32,7 @@ import {
 } from '../harness/aspc-facade/src/worker-policy.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
+const RUST_CLAUDE_DRIVER = 'claude-code-hrcpty'
 const RELEASE_SCHEMA = 'asp-standalone-release/v1' as const
 const require = createRequire(import.meta.url)
 
@@ -593,7 +594,9 @@ function readDriverInventory(launcher: string, executableName: ExecutableName, c
       const capabilities = summary['capabilities'] as
         | {
             input?: { user?: unknown; steer?: unknown }
-            control?: { stop?: unknown; snapshot?: unknown; dispose?: unknown }
+            control?: { stop?: unknown; snapshot?: unknown; dispose?: unknown; attach?: unknown }
+            bracketMintingMode?: unknown
+            continuation?: { provider?: unknown; keyKind?: unknown }
             lifecycle?: {
               runtimeRetention?: unknown
               harnessRecovery?: unknown
@@ -604,7 +607,12 @@ function readDriverInventory(launcher: string, executableName: ExecutableName, c
         | undefined
       if (
         capabilities?.input?.user !== true ||
-        capabilities.input.steer !== true ||
+        (kind === RUST_CODEX_DRIVER && capabilities.input.steer !== true) ||
+        (kind === RUST_CLAUDE_DRIVER &&
+          (capabilities.bracketMintingMode !== 'harness-evidence' ||
+            capabilities.continuation?.provider !== 'anthropic' ||
+            capabilities.continuation.keyKind !== 'session' ||
+            capabilities.control?.attach !== true)) ||
         capabilities.control?.stop !== true ||
         capabilities.control.snapshot !== true ||
         capabilities.control.dispose !== true ||
@@ -696,9 +704,10 @@ function inspectWorkerBindings(
     if (!inventory.has(driver)) fail(`worker ${name} does not advertise bound driver: ${driver}`)
     if (
       name === 'harness-broker-experimental' &&
-      (inventory.size !== 1 || inventory.get(driver) !== true)
+      (!([RUST_CODEX_DRIVER, RUST_CLAUDE_DRIVER] as string[]).includes(driver) ||
+        inventory.get(driver) !== true)
     ) {
-      fail(`Rust worker must advertise only its available Codex driver: ${driver}`)
+      fail(`Rust worker binding requires a qualified, available driver: ${driver}`)
     }
   }
 }
@@ -842,7 +851,8 @@ function assertCleanSource(): string {
 
 async function buildRelease(
   outputRootInput: string,
-  rustCodexCanary: boolean
+  rustCodexCanary: boolean,
+  rustClaudeCanary: boolean
 ): Promise<ReleaseInspection> {
   const outputRoot = assertAbsolute(outputRootInput, 'output root')
   mkdirSync(outputRoot, { recursive: true })
@@ -931,6 +941,9 @@ async function buildRelease(
       workerBindings: {
         ...WORKER_BINDINGS,
         ...(rustCodexCanary ? { 'codex-app-server': 'harness-broker-experimental' as const } : {}),
+        ...(rustClaudeCanary
+          ? { [RUST_CLAUDE_DRIVER]: 'harness-broker-experimental' as const }
+          : {}),
       },
       ...(rustCodexCanary
         ? { workerPresentation: { [RUST_CODEX_DRIVER]: 'headless-only' } }
@@ -1006,7 +1019,7 @@ function statExists(path: string): boolean {
 
 function usage(): never {
   fail(
-    'usage: build --output-root <absolute-dir> [--codex-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
+    'usage: build --output-root <absolute-dir> [--codex-canary rust | --claude-hrcpty-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
   )
 }
 
@@ -1018,7 +1031,14 @@ export async function main(args: string[]): Promise<void> {
     case 'build': {
       const canary = flags.get('codex-canary')
       if (canary !== undefined && canary !== 'rust') fail('expected --codex-canary rust')
-      inspection = await buildRelease(requiredFlag(flags, 'output-root'), canary === 'rust')
+      const claude = flags.get('claude-hrcpty-canary')
+      if (claude !== undefined && claude !== 'rust') fail('expected --claude-hrcpty-canary rust')
+      if (canary !== undefined && claude !== undefined) fail('select only one worker canary')
+      inspection = await buildRelease(
+        requiredFlag(flags, 'output-root'),
+        canary === 'rust',
+        claude === 'rust'
+      )
       break
     }
     case 'install':

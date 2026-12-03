@@ -140,6 +140,17 @@ impl Invocation {
             expires_at: Instant::now() + self.dispatch.turn_timeout,
         };
         self.emit(admission("interrupt.requested", pending.payload()))?;
+        if let Some(driver) = &mut self.claude {
+            let result = driver.host.interrupt().await;
+            return match result {
+                Ok(()) => {
+                    let rpc = self.next_rpc();
+                    self.interrupts.insert(rpc, pending);
+                    Ok(())
+                }
+                Err(error) => self.finish_interrupt(pending, Some(&error.to_string())),
+            };
+        }
         let Some(thread) = self
             .continuation
             .as_ref()

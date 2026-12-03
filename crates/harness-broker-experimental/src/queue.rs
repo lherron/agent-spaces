@@ -215,11 +215,21 @@ impl Invocation {
             .filter(|entry| matches(&entry.id) && !entry.possibly_written)
             .map(|entry| entry.id.clone())
             .collect();
-        let accepted = self.state == State::TurnStart
-            && self
-                .input_id
+        let claude_pending = self.claude.as_mut().and_then(|driver| {
+            driver
+                .pending
                 .as_ref()
-                .is_some_and(|id| self.submissions.contains_key(id) && matches(id))
+                .filter(|pending| matches(&pending.id))
+                .map(|pending| (pending.id.clone(), pending.written, pending.own))
+        });
+        let accepted = claude_pending
+            .as_ref()
+            .is_some_and(|(_, written, _)| *written)
+            || self.state == State::TurnStart
+                && self
+                    .input_id
+                    .as_ref()
+                    .is_some_and(|id| self.submissions.contains_key(id) && matches(id))
             || self
                 .steering
                 .as_ref()
@@ -228,6 +238,18 @@ impl Invocation {
                 .held_steers
                 .iter()
                 .any(|entry| matches(&entry.id) && entry.possibly_written);
+        if let Some((id, false, own)) = &claude_pending {
+            self.claude.as_mut().expect("Claude driver").pending = None;
+            if *own && self.state == State::TurnStart {
+                self.state = State::Ready;
+                self.deadline = None;
+            }
+            self.submission_event(
+                "submission.withdrawn",
+                id,
+                json!({"reason":selector.reason}),
+            )?;
+        }
         for id in &queued {
             if let Some(position) = self.take_queued(id) {
                 self.submission_event(
@@ -250,11 +272,16 @@ impl Invocation {
                 json!({"reason":selector.reason}),
             )?;
         }
-        Ok(if !queued.is_empty() || !steering.is_empty() {
-            json!({"outcome":"withdrawn"})
-        } else {
-            json!({"outcome":"not_held","state":if accepted {"accepted"} else {"terminal"}})
-        })
+        Ok(
+            if !queued.is_empty()
+                || !steering.is_empty()
+                || claude_pending.is_some_and(|(_, written, _)| !written)
+            {
+                json!({"outcome":"withdrawn"})
+            } else {
+                json!({"outcome":"not_held","state":if accepted {"accepted"} else {"terminal"}})
+            },
+        )
     }
 
     pub(super) fn take_queued(&mut self, id: &str) -> Option<usize> {

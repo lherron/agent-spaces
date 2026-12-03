@@ -199,14 +199,7 @@ fn item_event(method: &str, params: &Value) -> Option<Event> {
             let command = item["command"].as_str()?;
             let mut input = json!({"command": command});
             copy_string(&mut input, "cwd", item, "cwd");
-            let mut payload = json!({"toolCallId": item_id, "name": "command", "input": input});
-            if let Some(executable) = command.split_whitespace().next() {
-                payload["summary"] = json!(format!("Running {executable}..."));
-            }
-            if let Some(display_command) = crate::display_command::strip(command) {
-                payload["displayCommand"] = json!(display_command);
-            }
-            Event::new("tool.call.started", payload)
+            tool_started(item_id, "command", Some(&input))
         }
         ("commandExecution", false) => completed_command(item_id, item),
         ("reasoning", false) => {
@@ -256,4 +249,34 @@ fn copy_string(target: &mut Value, key: &str, source: &Value, field: &str) {
     if let Some(value) = source[field].as_str() {
         target[key] = json!(value);
     }
+}
+
+pub fn tool_started(id: &str, name: &str, input: Option<&Value>) -> Event {
+    let mut payload = json!({"toolCallId":id,"name":name});
+    if let Some(input) = input {
+        payload["input"] = input.clone();
+        if name != "apply_patch"
+            && !input["codeMode"].is_string()
+            && let Some(command) = input["cmd"].as_str().or_else(|| input["command"].as_str())
+        {
+            let display = crate::display_command::strip(command);
+            let executable = if name == "command" {
+                command
+            } else {
+                display.as_deref().unwrap_or(command)
+            };
+            let executable = executable.split_whitespace().next().unwrap_or(name);
+            let description = input["description"]
+                .as_str()
+                .filter(|text| !text.trim().is_empty());
+            let summary = description
+                .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+                .unwrap_or_else(|| format!("Running {executable}..."));
+            payload["summary"] = json!(summary);
+            if let Some(display) = display {
+                payload["displayCommand"] = json!(display);
+            }
+        }
+    }
+    Event::new("tool.call.started", payload)
 }

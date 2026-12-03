@@ -1,3 +1,6 @@
+mod claude;
+mod claude_host;
+mod claude_turn;
 mod codex;
 mod display_command;
 mod events;
@@ -75,11 +78,12 @@ struct Deadline {
 struct Invocation {
     dispatch: Dispatch,
     child: Option<Codex>,
+    claude: Option<claude::Claude>,
     pid: Option<u32>,
     presentation: Option<presentation::Presentation>,
     presented_turn: presented_turn::PresentedTurn,
     exit: Option<ExitStatus>,
-    transcript: Transcript,
+    transcript: Option<Transcript>,
     normalizer: Normalizer,
     state: State,
     deadline: Option<Deadline>,
@@ -127,6 +131,8 @@ enum Input {
     Timeout,
     ControlTimeout,
     Presentation(Option<presentation::Notice>),
+    Claude(Option<presentation::Notice>),
+    ClaudeTick,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -223,7 +229,11 @@ async fn serve(options: Option<unix::Options>) -> io::Result<()> {
         result = broker.run(&mut rx) => result,
     };
     if let Some(invocation) = &mut broker.invocation {
-        invocation.kill().await?;
+        if invocation.dispatch.claude && !invocation.state.terminal() {
+            invocation.stop(&json!("worker-shutdown")).await?;
+        } else {
+            invocation.kill().await?;
+        }
     }
     result
 }
@@ -375,6 +385,9 @@ impl Broker {
                             self.output.attach(client)?;
                             let invocation = self.invocation.insert(invocation);
                             invocation.record_policy()?;
+                            if invocation.dispatch.claude {
+                                return invocation.announce_claude();
+                            }
                             invocation.report_surface()?;
                             let mut initialize =
                                 json!({"clientInfo":{"name":"harness-broker","version":VERSION}});
@@ -611,10 +624,38 @@ impl Invocation {
                 .as_ref()
                 .and_then(|ledger| ledger.directory().to_str())
         });
-        let transcript = Transcript::open(directory).map_err(|err| {
-            Error::new(-32007, format!("Unable to open provider transcript: {err}"))
-        })?;
-        let (child, presentation) = if dispatch.presented {
+        let transcript = if dispatch.claude {
+            None
+        } else {
+            Some(Transcript::open(directory).map_err(|err| {
+                Error::new(
+                    -32007,
+                    format!("Unable to open Codex provider transcript: {err}"),
+                )
+            })?)
+        };
+        let claude = if dispatch.claude {
+            let Some(protocol::Terminal::Hrcpty(socket)) = dispatch.terminal.as_ref() else {
+                return Err(Error::unsupported("Claude requires an HRC terminal lease"));
+            };
+            let host = tokio::time::timeout(
+                dispatch.startup_timeout,
+                claude_host::Host::start(&dispatch, socket),
+            )
+            .await
+            .map_err(|_| Error::new(-32006, "Timed out opening Claude hrcpty"))?
+            .map_err(|error| {
+                Error::new(-32005, format!("Unable to start Claude hrcpty: {error}"))
+            })?;
+            Some(claude::Claude::new(host, directory).map_err(|error| {
+                Error::new(-32007, format!("Unable to open Claude evidence: {error}"))
+            })?)
+        } else {
+            None
+        };
+        let (child, presentation) = if dispatch.claude {
+            (None, None)
+        } else if dispatch.presented {
             let lease = dispatch.terminal.as_ref().ok_or_else(|| {
                 Error::unsupported("Presented Codex requires an HRC terminal lease")
             })?;
@@ -630,20 +671,26 @@ impl Invocation {
                     -32005,
                     format!("Unable to open presented Codex transport: {error}"),
                 )
-            })?
+            })
+            .map(|(child, host)| (Some(child), host))?
         } else {
-            (Codex::spawn(&dispatch)?, None)
+            (Some(Codex::spawn(&dispatch)?), None)
         };
-        let pid = child.pid().or_else(|| {
-            presentation
-                .as_ref()
-                .and_then(presentation::Presentation::provider_pid)
-        });
+        let pid = claude
+            .as_ref()
+            .and_then(|driver| driver.host.pid)
+            .or_else(|| child.as_ref().and_then(Codex::pid))
+            .or_else(|| {
+                presentation
+                    .as_ref()
+                    .and_then(presentation::Presentation::provider_pid)
+            });
         let now = timestamp();
         let limit = dispatch.startup_timeout;
         Ok(Self {
             dispatch,
-            child: Some(child),
+            child,
+            claude,
             pid,
             exit: None,
             presentation,
@@ -753,7 +800,14 @@ impl Invocation {
         if let Some(mut child) = self.child.take() {
             self.exit = child.stop(self.dispatch.stop_grace).await?;
         }
-        if self.dispatch.presented {
+        let mut exit = Value::Object(self.exit.map(exit_fields).unwrap_or_default());
+        if self.dispatch.claude {
+            self.cancel_claude_pending()?;
+            if let Some(mut driver) = self.claude.take() {
+                let status = driver.host.stop(self.dispatch.stop_grace).await?;
+                exit = claude_turn::exit_payload(&status);
+            }
+        } else if self.dispatch.presented {
             if let Some(id) = self.pending_presented_input() {
                 self.emit(cancellation(&id, true))?;
             }
@@ -770,16 +824,13 @@ impl Invocation {
                     json!({"turnId":turn_id, "status":"interrupted"}),
                 )
                 .field("turnId", turn_id.as_str())
-                .field("inputId", self.input_id()?),
+                .optional_field("inputId", self.input_id.as_deref()),
             )?;
         }
         self.cancel_held_submissions()?;
         self.close_interrupts()?;
         self.state = State::Exited;
-        self.emit(Event::new(
-            "invocation.exited",
-            Value::Object(self.exit.map(exit_fields).unwrap_or_default()),
-        ))?;
+        self.emit(Event::new("invocation.exited", exit))?;
         if let Some((client, id)) = self.start_id.take() {
             self.output.reply(
                 client,
@@ -797,9 +848,6 @@ impl Invocation {
             .filter_map(|entry| entry.expires_at)
             .chain(self.interrupts.values().map(|pending| pending.expires_at))
             .min();
-        let Some(child) = &mut self.child else {
-            return Input::Client(input.recv().await);
-        };
         let timeout = async {
             match &self.deadline {
                 Some(deadline) => sleep_until(deadline.started + deadline.limit).await,
@@ -808,7 +856,19 @@ impl Invocation {
         };
         tokio::select! {
             line = input.recv() => Input::Client(line),
-            event = child.next() => event,
+            event = async {
+                match &mut self.child {
+                    Some(child) => child.next().await,
+                    None => std::future::pending().await,
+                }
+            } => event,
+            notice = async {
+                match &mut self.claude {
+                    Some(driver) => driver.host.notices.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => Input::Claude(notice),
+            _ = tokio::time::sleep(Duration::from_millis(100)), if self.claude.is_some() => Input::ClaudeTick,
             notice = async {
                 match &mut self.presentation {
                     Some(host) => host.notices.recv().await,
@@ -839,6 +899,8 @@ impl Invocation {
             Input::Stderr(Ok(Some(_))) => Ok(()),
             Input::Stderr(_) => Ok(()),
             Input::Presentation(notice) => self.presentation_notice(notice).await,
+            Input::Claude(notice) => self.receive_claude(notice).await,
+            Input::ClaudeTick => self.tick_claude().await,
             Input::Timeout => self.timed_out().await,
             Input::ControlTimeout => self.expire_controls(),
             Input::Client(_) => unreachable!("client input handled by the broker"),
@@ -891,10 +953,11 @@ impl Invocation {
         };
         if let Some(method) = frame["method"].as_str() {
             let params = &frame["params"];
-            let provenance = match self
-                .transcript
-                .commit(line, method, events::native_id(params))
-            {
+            let provenance = match self.transcript.as_mut().expect("Codex transcript").commit(
+                line,
+                method,
+                events::native_id(params),
+            ) {
                 Ok(provenance) => provenance,
                 Err(err) => {
                     return self
@@ -1108,6 +1171,9 @@ impl Invocation {
     }
 
     async fn start_turn(&mut self, input: TurnInput) -> io::Result<()> {
+        if self.dispatch.claude {
+            return self.queue_claude_turn(input);
+        }
         if self.dispatch.presented {
             return self.start_presented_turn(input).await;
         }
@@ -1201,7 +1267,7 @@ impl Invocation {
                 client,
                 id,
                 Ok(json!({"invocationId": self.dispatch.invocation_id,
-                "state": self.state.wire(), "capabilities": protocol::invocation_capabilities(self.ledger.is_some(), self.dispatch.presented)})),
+                "state": self.state.wire(), "capabilities": self.capabilities()})),
             )?;
         }
         Ok(())
@@ -1327,6 +1393,7 @@ impl Invocation {
         match self.state {
             State::Initialize | State::ThreadStart | State::ThreadResume => {
                 let stage = match self.state {
+                    State::Initialize if self.dispatch.claude => "claude-session-start",
                     State::Initialize => self.presented_startup_stage().unwrap_or("initialize"),
                     State::ThreadResume => "thread-resume",
                     _ => "thread-start",
@@ -1349,7 +1416,9 @@ impl Invocation {
 
     async fn fail(&mut self, error: Error, mut payload: Value) -> io::Result<()> {
         self.fail_active_turn(&error.message, payload["code"].as_str())?;
-        if self.dispatch.presented {
+        if self.dispatch.claude {
+            self.cancel_claude_pending()?;
+        } else if self.dispatch.presented {
             if let Some(id) = self.pending_presented_input() {
                 self.submission_event("submission.lost", &id, json!({"reason":"teardown"}))?;
             }
@@ -1434,6 +1503,9 @@ impl Invocation {
     }
 
     async fn kill(&mut self) -> io::Result<()> {
+        if let Some(mut driver) = self.claude.take() {
+            driver.host.stop(self.dispatch.stop_grace).await?;
+        }
         if let Some(mut host) = self.presentation.take() {
             host.stop().await;
         }
@@ -1453,7 +1525,7 @@ impl Invocation {
 
     fn report_transcript(&mut self) -> io::Result<()> {
         let mut event = Event::new("provider.transcript.reported", json!({
-            "kind": "provider-transcript-jsonl", "provider": "codex", "artifactPath": self.transcript.path
+            "kind": "provider-transcript-jsonl", "provider": "codex", "artifactPath": self.transcript.as_ref().expect("Codex transcript").path
         }))
             .field("driver", json!({"kind": DRIVER, "rawType": "provider-transcript.sidecar"}));
         if let Some(input) = &self.input_id {
@@ -1517,6 +1589,14 @@ impl Invocation {
             })
     }
 
+    fn capabilities(&self) -> Value {
+        if self.dispatch.claude {
+            protocol::claude_capabilities()
+        } else {
+            protocol::invocation_capabilities(self.ledger.is_some(), self.dispatch.presented)
+        }
+    }
+
     fn snapshot(&self) -> Value {
         let active = self.state == State::Active;
         let mut process = Map::from_iter([
@@ -1528,13 +1608,17 @@ impl Invocation {
         }
         let mut snapshot = json!({
             "invocationId": self.dispatch.invocation_id,
-            "state": self.state.wire(), "driver": DRIVER, "startedAt": self.started_at,
+            "state": self.state.wire(), "driver": if self.dispatch.claude { protocol::CLAUDE } else { DRIVER }, "startedAt": self.started_at,
             "lastActivityAt": self.last_activity_at, "turnsCompleted": self.turns_completed,
             "currentSeq": self.seq, "retentionFloorSeq": 0,
-            "capabilities": protocol::invocation_capabilities(self.ledger.is_some(), self.dispatch.presented), "pendingInputIds": [], "inputDispositions": {},
+            "capabilities": self.capabilities(), "pendingInputIds": [], "inputDispositions": {},
             "pendingPermissionRequests": [], "brokerQueue": self.queue_entries(),
             "turnManifests": self.turn_manifests, "process": process, "seat": self.seat()
         });
+        if let Some(driver) = &self.claude {
+            snapshot["pendingPermissionRequests"] =
+                json!(driver.permissions.values().collect::<Vec<_>>());
+        }
         if active {
             snapshot["currentTurnId"] = json!(self.turn_id);
         }

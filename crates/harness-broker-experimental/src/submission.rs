@@ -319,6 +319,9 @@ impl Invocation {
     }
 
     async fn actuate_steers(&mut self) -> io::Result<()> {
+        if self.dispatch.claude {
+            return self.actuate_claude_steers().await;
+        }
         if self.steering.is_some() {
             return Ok(());
         }
@@ -367,6 +370,33 @@ impl Invocation {
             }
             _ => Ok(()),
         }
+    }
+
+    async fn actuate_claude_steers(&mut self) -> io::Result<()> {
+        let Some(driver) = &mut self.claude else {
+            return Ok(());
+        };
+        if driver.pending.is_some() || driver.blocked() {
+            return Ok(());
+        }
+        if self.state == State::Ready {
+            if let Some(submission) = self.held_steers.pop_front() {
+                return self.begin_submission(submission).await;
+            }
+        } else if self.state == State::Active
+            && self.turn_policy == "open"
+            && let Some(submission) = self.held_steers.pop_front()
+        {
+            driver.pending = Some(crate::claude::Pending {
+                id: submission.id,
+                prompt: submission.body.clone(),
+                body: submission.body,
+                own: false,
+                written: false,
+                structured: None,
+            });
+        }
+        Ok(())
     }
 
     pub(super) fn steer_reply(&mut self, frame: &Value) -> io::Result<()> {

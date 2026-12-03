@@ -21,7 +21,7 @@ use tokio::{
 use crate::protocol::{self, Dispatch, Terminal};
 
 pub enum Notice {
-    Hook(String, oneshot::Sender<bool>),
+    Hook(Value, oneshot::Sender<io::Result<Option<Value>>>),
     Control(Value),
     Diagnostic(&'static str, String, Value),
 }
@@ -278,7 +278,7 @@ pub fn helper() -> io::Result<String> {
     Ok(source.canonicalize()?.to_string_lossy().into_owned())
 }
 
-fn process_env(dispatch: &Dispatch) -> io::Result<std::collections::BTreeMap<String, String>> {
+pub fn process_env(dispatch: &Dispatch) -> io::Result<std::collections::BTreeMap<String, String>> {
     let mut env: std::collections::BTreeMap<_, _> = env::vars()
         .filter(|(key, _)| protocol::ambient(key))
         .collect();
@@ -376,13 +376,13 @@ pub async fn paste(lease: &Value, script: &str) -> io::Result<()> {
     Ok(())
 }
 
-struct Fence {
-    invocation: String,
-    runtime: Option<String>,
-    path: PathBuf,
+pub struct Fence {
+    pub invocation: String,
+    pub runtime: Option<String>,
+    pub path: PathBuf,
 }
 
-async fn listen(listener: UnixListener, tx: mpsc::Sender<Notice>, fence: Fence, hooks: bool) {
+pub async fn listen(listener: UnixListener, tx: mpsc::Sender<Notice>, fence: Fence, hooks: bool) {
     let fence = std::sync::Arc::new(fence);
     let mut connections = tokio::task::JoinSet::new();
     loop {
@@ -427,23 +427,21 @@ async fn callback(
     {
         return conn.write_all(b"ok").await;
     }
-    let decision = value
-        .get("mailStopDecision")
-        .filter(|_| hooks && value["hookData"]["hook_event_name"] == "Stop")
-        .cloned();
-    if hooks {
+    let decision = if hooks {
         let (committed, receipt) = oneshot::channel();
-        tx.send(Notice::Hook(serde_json::to_string(&value)?, committed))
+        tx.send(Notice::Hook(value, committed))
             .await
             .map_err(io::Error::other)?;
-        if !receipt.await.unwrap_or(false) {
-            return conn.write_all(b"err").await;
+        match receipt.await {
+            Ok(Ok(decision)) => decision,
+            _ => return conn.write_all(b"err").await,
         }
     } else {
         tx.send(Notice::Control(value))
             .await
             .map_err(io::Error::other)?;
-    }
+        None
+    };
     match decision {
         Some(decision) => conn.write_all(&serde_json::to_vec(&decision)?).await,
         None => conn.write_all(b"ok").await,
@@ -451,15 +449,15 @@ async fn callback(
 }
 
 #[derive(Clone)]
-struct Supervisor {
+pub struct Supervisor {
     socket: PathBuf,
     token: String,
 }
 
-type OpsStream = Lines<BufReader<UnixStream>>;
+pub type OpsStream = Lines<BufReader<UnixStream>>;
 
 impl Supervisor {
-    async fn open(socket: &Path) -> io::Result<Self> {
+    pub async fn open(socket: &Path) -> io::Result<Self> {
         let token = fs::read_to_string(socket.with_file_name("attach.token"))?
             .trim()
             .to_owned();
@@ -471,23 +469,27 @@ impl Supervisor {
         Ok(supervisor)
     }
 
-    async fn connect(&self) -> io::Result<OpsStream> {
+    pub async fn connect(&self) -> io::Result<OpsStream> {
+        self.connect_with_hello().await.map(|(stream, _)| stream)
+    }
+
+    pub async fn connect_with_hello(&self) -> io::Result<(OpsStream, Value)> {
         let conn = UnixStream::connect(&self.socket).await?;
         let mut conn = BufReader::new(conn).lines();
         let hello = rpc(&mut conn, 1, "hello", json!({"token":self.token})).await?;
         if hello["protocol"] != "hrc-pty/1" {
             return Err(io::Error::other("Unsupported hrcpty protocol"));
         }
-        Ok(conn)
+        Ok((conn, hello))
     }
 
-    async fn events(&self) -> io::Result<OpsStream> {
+    pub async fn events(&self) -> io::Result<OpsStream> {
         let mut conn = self.connect().await?;
         rpc(&mut conn, 2, "events", json!({})).await?;
         Ok(conn)
     }
 
-    async fn call(&self, method: &str, params: Value) -> io::Result<Value> {
+    pub async fn call(&self, method: &str, params: Value) -> io::Result<Value> {
         rpc(&mut self.connect().await?, 2, method, params).await
     }
 
@@ -538,7 +540,7 @@ impl Supervisor {
     }
 }
 
-async fn rpc(conn: &mut OpsStream, id: u64, method: &str, params: Value) -> io::Result<Value> {
+pub async fn rpc(conn: &mut OpsStream, id: u64, method: &str, params: Value) -> io::Result<Value> {
     let mut request =
         serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))?;
     request.push(b'\n');

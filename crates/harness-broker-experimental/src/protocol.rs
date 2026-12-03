@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, path::Path, time::Duration};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+pub const CLAUDE: &str = "claude-code-hrcpty";
 pub const DRIVER: &str = "codex-app-server";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PROTOCOL: &str = "harness-broker/0.2";
@@ -76,6 +77,23 @@ pub fn capabilities(durable: bool) -> Value {
     capabilities
 }
 
+pub fn claude_capabilities() -> Value {
+    let mut caps = capabilities(true);
+    caps["bracketMintingMode"] = json!("harness-evidence");
+    caps["input"]["steer"] = json!(false);
+    caps["input"]["localImages"] = json!(false);
+    caps["input"]["busyPolicies"] = json!(["reject", "queue", "steer", "interrupt_then_apply"]);
+    caps["turns"]["interrupt"] = json!("process");
+    caps["interrupt"]["landingEvidence"] = json!("transcript");
+    caps["preempt"]["mode"] = json!("quiescence");
+    caps["continuation"] = json!({"supported":true,"provider":"anthropic","keyKind":"session"});
+    caps["finalResponse"]["strict"] = json!(false);
+    caps["events"]["assistantDeltas"] = json!(false);
+    caps["control"]["attach"] = json!(true);
+    caps["control"]["driverAttachExistingSurface"] = json!(false);
+    caps
+}
+
 pub fn release_info() -> std::result::Result<Option<Value>, serde_json::Error> {
     option_env!("RUST_BROKER_RELEASE_INFO")
         .map(serde_json::from_str)
@@ -133,6 +151,24 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
         }]
     });
     if durable {
+        let mut authority = reply["drivers"][0]["evidenceAuthority"].clone();
+        for family in [
+            "harness-lifecycle",
+            "continuation",
+            "turn-bracket",
+            "permission",
+            "diagnostic",
+        ] {
+            authority[family] = json!("hook");
+        }
+        authority["submission-disposition"] = json!("native");
+        reply["drivers"]
+            .as_array_mut()
+            .expect("driver inventory")
+            .push(json!({
+                "kind":CLAUDE,"version":"0.1.0","available":true,
+                "capabilities":claude_capabilities(),"evidenceAuthority":authority
+            }));
         reply["capabilities"]["transports"] =
             json!(["stdio-jsonrpc-ndjson", "unix-jsonrpc-ndjson"]);
         reply["capabilities"]["attachReplay"] = json!(true);
@@ -156,6 +192,8 @@ pub enum Terminal {
 
 pub struct Dispatch {
     pub presented: bool,
+    pub claude: bool,
+    pub resume_session: Option<String>,
     pub terminal: Option<Terminal>,
     pub invocation_id: String,
     pub correlation: Option<Value>,
@@ -202,7 +240,8 @@ impl Dispatch {
         string(&harness["frontend"], &format!("{SPEC}.harness.frontend"))?;
         string(&harness["provider"], &format!("{SPEC}.harness.provider"))?;
         literal(&harness["driver"], &format!("{SPEC}.harness.driver"), kind)?;
-        if kind != DRIVER {
+        let claude = kind == CLAUDE && durable;
+        if kind != DRIVER && !claude {
             return Err(Error::new(-32009, format!("Driver unavailable: {kind}")));
         }
 
@@ -241,9 +280,12 @@ impl Dispatch {
         }
         let presented =
             driver["presentation"] == "codex-tui" && driver["transport"] == "websocket-unix";
-        let terminal = terminal(params.get("runtime"), presented, durable)?;
+        let terminal = terminal(params.get("runtime"), presented || claude, durable)?;
+        if claude && !matches!(terminal, None | Some(Terminal::Hrcpty(_))) {
+            return Err(Error::unsupported("Claude requires an HRC hrcpty lease"));
+        }
         for key in ["launch", "sdk", "agent"] {
-            if spec.get(key).is_some() {
+            if spec.get(key).is_some() && !(claude && key == "launch") {
                 return Err(Error::unsupported(format!(
                     "Unsupported invocation spec field: {key}"
                 )));
@@ -256,9 +298,15 @@ impl Dispatch {
         let interaction = &spec["interaction"];
         object(interaction, &format!("{SPEC}.interaction"))?;
         let mode = string(&interaction["mode"], &format!("{SPEC}.interaction.mode"))?;
-        if mode != if presented { "interactive" } else { "headless" } {
+        if mode
+            != if presented || claude {
+                "interactive"
+            } else {
+                "headless"
+            }
+        {
             return Err(Error::unsupported(
-                "Codex transport and interaction mode disagree",
+                "Driver transport and interaction mode disagree",
             ));
         }
         literal(
@@ -273,8 +321,40 @@ impl Dispatch {
                 "expected none or fifo",
             ));
         }
-        validate_driver(driver, presented)?;
-        let resume_thread_id = resume_thread_id(spec, driver)?;
+        let mut resume_session = None;
+        let mut resume_thread_id = None;
+        if claude {
+            literal(
+                &harness["frontend"],
+                &format!("{SPEC}.harness.frontend"),
+                "claude-code",
+            )?;
+            literal(
+                &harness["provider"],
+                &format!("{SPEC}.harness.provider"),
+                "anthropic",
+            )?;
+            literal(
+                &driver["terminalHost"],
+                &format!("{SPEC}.driver.terminalHost"),
+                "hrcpty",
+            )?;
+            if let Some(continuation) = spec.get("continuation") {
+                let path = format!("{SPEC}.continuation");
+                object(continuation, &path)?;
+                literal(
+                    &continuation["provider"],
+                    &format!("{path}.provider"),
+                    "anthropic",
+                )?;
+                literal(&continuation["kind"], &format!("{path}.kind"), "session")?;
+                resume_session =
+                    Some(nonempty(&continuation["key"], &format!("{path}.key"))?.to_owned());
+            }
+        } else {
+            validate_driver(driver, presented)?;
+            resume_thread_id = codex_resume_thread_id(spec, driver)?;
+        }
         let default_images = driver
             .get("defaultImageAttachments")
             .map(|value| strings(value, &format!("{SPEC}.driver.defaultImageAttachments")))
@@ -303,7 +383,7 @@ impl Dispatch {
             &process["harnessTransport"]["kind"],
             &format!("{PROCESS}.harnessTransport.kind"),
         )?;
-        if transport != "jsonrpc-stdio" {
+        if transport != if claude { "pty" } else { "jsonrpc-stdio" } {
             return Err(Error::unsupported(format!(
                 "Unsupported harness transport: {transport}"
             )));
@@ -376,7 +456,16 @@ impl Dispatch {
             .map(|input| initial_input(input, &default_images))
             .transpose()?;
 
-        if presented
+        if claude
+            && initial_input
+                .as_ref()
+                .is_some_and(|input| !input.images.is_empty())
+        {
+            return Err(Error::unsupported(
+                "UnsupportedCapability: input.localImages",
+            ));
+        }
+        if (presented || claude)
             && initial_input
                 .as_ref()
                 .is_some_and(|input| input.output_schema.is_some())
@@ -387,6 +476,8 @@ impl Dispatch {
         }
         Ok(Self {
             presented,
+            claude,
+            resume_session,
             terminal,
             invocation_id,
             correlation,
@@ -535,7 +626,7 @@ fn validate_driver(driver: &Value, presented: bool) -> Result<()> {
     Ok(())
 }
 
-fn resume_thread_id(spec: &Value, driver: &Value) -> Result<Option<String>> {
+fn codex_resume_thread_id(spec: &Value, driver: &Value) -> Result<Option<String>> {
     let explicit = optional_string(
         driver,
         "resumeThreadId",

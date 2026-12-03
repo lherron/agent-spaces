@@ -88,7 +88,12 @@ impl Invocation {
     }
 
     pub fn owns_provider_queue_slot(&self) -> bool {
-        self.presented_turn.pending.is_some() || self.presented_turn.queue_request.is_some()
+        self.presented_turn.pending.is_some()
+            || self.presented_turn.queue_request.is_some()
+            || self
+                .claude
+                .as_ref()
+                .is_some_and(|driver| driver.pending.is_some() || driver.blocked())
     }
 
     pub fn report_surface(&mut self) -> io::Result<()> {
@@ -138,15 +143,22 @@ impl Invocation {
             Some(Notice::Control(value)) if value["type"] == "app-server-renderer.exited" => {
                 self.diagnostic("error", "Codex app-server renderer exited unexpectedly")
             }
-            Some(Notice::Hook(line, receipt)) => {
-                let result = self.transcript.commit_hook(&line);
-                let _ = receipt.send(result.is_ok());
-                if let Err(error) = result {
+            Some(Notice::Hook(envelope, receipt)) => {
+                let result = self
+                    .transcript
+                    .as_mut()
+                    .expect("Codex transcript")
+                    .commit_hook(&serde_json::to_string(&envelope)?);
+                if let Err(error) = &result {
                     self.diagnostic(
                         "error",
                         &format!("Could not commit Codex hook evidence: {error}"),
                     )?;
                 }
+                let decision = (envelope["hookData"]["hook_event_name"] == "Stop")
+                    .then(|| envelope.get("mailStopDecision").cloned())
+                    .flatten();
+                let _ = receipt.send(result.map(|()| decision));
                 Ok(())
             }
             Some(Notice::Diagnostic(level, message, data)) => self.emit(Event::new(
