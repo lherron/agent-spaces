@@ -8,22 +8,26 @@ use std::{
     time::Duration,
 };
 
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::{
-    io::{AsyncWriteExt, BufReader, Lines},
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    net::UnixStream,
     process::{Child, ChildStderr, ChildStdin, ChildStdout, Command},
     time::timeout,
 };
+use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use uuid::Uuid;
 
 use crate::protocol::{self, DRIVER, Dispatch, VERSION};
 
 pub struct Codex {
-    child: Child,
+    child: Option<Child>,
+    socket: Option<WebSocketStream<UnixStream>>,
     input: Option<ChildStdin>,
-    pub stdout: Lines<BufReader<ChildStdout>>,
-    pub stderr: Lines<BufReader<ChildStderr>>,
+    pub stdout: Option<Lines<BufReader<ChildStdout>>>,
+    pub stderr: Option<Lines<BufReader<ChildStderr>>>,
 }
 
 impl Codex {
@@ -66,24 +70,75 @@ impl Codex {
         let missing_pipe =
             |pipe| protocol::Error::new(-32005, format!("Missing Codex {pipe} pipe"));
         let input = child.stdin.take().ok_or_else(|| missing_pipe("stdin"))?;
-        use tokio::io::AsyncBufReadExt;
         let stdout = child.stdout.take().ok_or_else(|| missing_pipe("stdout"))?;
         let stderr = child.stderr.take().ok_or_else(|| missing_pipe("stderr"))?;
         Ok(Self {
-            child,
+            child: Some(child),
+            socket: None,
             input: Some(input),
-            stdout: BufReader::new(stdout).lines(),
-            stderr: BufReader::new(stderr).lines(),
+            stdout: Some(BufReader::new(stdout).lines()),
+            stderr: Some(BufReader::new(stderr).lines()),
         })
     }
 
-    pub fn pid(&self) -> protocol::Result<u32> {
-        self.child
-            .id()
-            .ok_or_else(|| protocol::Error::new(-32005, "Codex child was already reaped"))
+    pub fn websocket(socket: WebSocketStream<UnixStream>, mut child: Option<Child>) -> Self {
+        let stderr = child.as_mut().and_then(|child| child.stderr.take());
+        Self {
+            child,
+            socket: Some(socket),
+            input: None,
+            stdout: None,
+            stderr: stderr.map(|pipe| BufReader::new(pipe).lines()),
+        }
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        self.child.as_ref().and_then(Child::id)
+    }
+
+    pub async fn next(&mut self) -> crate::Input {
+        // Receive from stderr independently of stdout or the websocket.
+        let stderr = &mut self.stderr;
+        let socket = &mut self.socket;
+        let stdout = &mut self.stdout;
+        tokio::select! {
+            line = async {
+                if let Some(socket) = socket {
+                    loop {
+                        match socket.next().await {
+                            Some(Ok(Message::Text(text))) => break Ok(Some(text.to_string())),
+                            Some(Ok(Message::Close(_))) | None => break Ok(None),
+                            Some(Ok(_)) => {}
+                            Some(Err(error)) => break Err(io::Error::other(error)),
+                        }
+                    }
+                } else if let Some(stdout) = stdout {
+                    stdout.next_line().await
+                } else {
+                    Ok(None)
+                }
+            } => crate::Input::Native(line),
+            line = async {
+                match stderr {
+                    Some(stderr) => stderr.next_line().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                if !matches!(line, Ok(Some(_))) {
+                    self.stderr = None;
+                }
+                crate::Input::Stderr(line)
+            }
+        }
     }
 
     pub async fn send(&mut self, value: Value) -> io::Result<()> {
+        if let Some(socket) = &mut self.socket {
+            return socket
+                .send(Message::Text(serde_json::to_string(&value)?.into()))
+                .await
+                .map_err(io::Error::other);
+        }
         let mut frame = serde_json::to_vec(&value)?;
         frame.push(b'\n');
         self.input
@@ -93,28 +148,38 @@ impl Codex {
             .await
     }
 
-    /// stdout may close before the OS reports the process exit.
-    pub async fn exited(&mut self) -> io::Result<ExitStatus> {
-        match timeout(Duration::from_millis(75), self.child.wait()).await {
-            Ok(status) => status,
-            Err(_) => {
-                self.child.kill().await?;
-                self.child.wait().await
+    pub async fn stop(&mut self, grace: Duration) -> io::Result<Option<ExitStatus>> {
+        drop(self.input.take());
+        let websocket = self.socket.take();
+        let Some(child) = &mut self.child else {
+            return Ok(None);
+        };
+        if websocket.is_some()
+            && let Some(pid) = child.id()
+        {
+            // SAFETY: this is the unreaped subprocess owned by this transport.
+            let result = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+            if result != 0 {
+                let error = io::Error::last_os_error();
+                if error.raw_os_error() != Some(libc::ESRCH) {
+                    return Err(error);
+                }
             }
         }
-    }
-
-    pub async fn stop(&mut self, grace: Duration) -> io::Result<ExitStatus> {
-        drop(self.input.take());
-        match timeout(grace, self.child.wait()).await {
-            Ok(status) => status,
+        drop(websocket);
+        match timeout(grace, child.wait()).await {
+            Ok(status) => status.map(Some),
             Err(_) => self.terminate().await,
         }
     }
 
-    pub async fn terminate(&mut self) -> io::Result<ExitStatus> {
-        self.child.kill().await?;
-        self.child.wait().await
+    pub async fn terminate(&mut self) -> io::Result<Option<ExitStatus>> {
+        drop(self.socket.take());
+        let Some(child) = &mut self.child else {
+            return Ok(None);
+        };
+        child.kill().await?;
+        child.wait().await.map(Some)
     }
 }
 
@@ -145,6 +210,17 @@ impl Transcript {
             epoch,
             sequence: 0,
         })
+    }
+
+    pub fn commit_hook(&mut self, line: &str) -> io::Result<()> {
+        let path = self.path.with_extension("hooks.jsonl");
+        let mut file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(path)?;
+        writeln!(file, "{line}")?;
+        file.sync_data()
     }
 
     /// Persist the provider line before an event can cite it. This is a

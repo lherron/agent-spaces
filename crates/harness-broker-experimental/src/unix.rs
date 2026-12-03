@@ -30,6 +30,7 @@ pub struct Output(Rc<RefCell<Connections>>);
 struct Connections {
     writers: HashMap<Client, mpsc::Sender<Value>>,
     controller: Option<Client>,
+    observers: HashMap<Client, Option<u64>>,
 }
 
 impl Output {
@@ -58,7 +59,41 @@ impl Output {
                 json!({"jsonrpc":"2.0","method":"invocation.event","params":params}),
             )?;
         }
+        let seq = params["seq"].as_u64().unwrap_or(0);
+        let subscribers: Vec<_> = self
+            .0
+            .borrow()
+            .observers
+            .iter()
+            .filter_map(|(&client, &cursor)| cursor.filter(|cursor| seq > *cursor).map(|_| client))
+            .collect();
+        if !subscribers.is_empty() {
+            let mut event = params;
+            if event["type"] == "turn.completed"
+                && event["payload"].get("result").is_none()
+                && let Some(value) = event["payload"].get("finalOutput").cloned()
+            {
+                event["payload"]["result"] = value;
+            }
+            for client in subscribers {
+                self.send(
+                    client,
+                    json!({"jsonrpc":"2.0","method":"invocation.event","params":event}),
+                )?;
+                self.subscribe(client, seq);
+            }
+        }
         Ok(())
+    }
+
+    pub fn is_observer(&self, client: Client) -> bool {
+        self.0.borrow().observers.contains_key(&client)
+    }
+
+    pub fn subscribe(&self, client: Client, seq: u64) {
+        if let Some(cursor) = self.0.borrow_mut().observers.get_mut(&client) {
+            *cursor = Some(seq);
+        }
     }
 
     pub fn reply(
@@ -90,6 +125,7 @@ impl Output {
     pub fn disconnect(&self, client: Client) {
         let mut connections = self.0.borrow_mut();
         connections.writers.remove(&client);
+        connections.observers.remove(&client);
         if connections.controller == Some(client) {
             connections.controller = None;
         }
@@ -98,6 +134,7 @@ impl Output {
 
 pub struct Options {
     socket: PathBuf,
+    pub observer: Option<PathBuf>,
     ledger: PathBuf,
     pub runtime: String,
     pub host_session: String,
@@ -131,7 +168,19 @@ impl Options {
         let host_session = take("--host-session-id")?.to_owned();
         let generation = take("--generation")?.parse().map_err(|_| invalid())?;
         let token_file = PathBuf::from(take("--attach-token-file")?);
-        if !flags.is_empty()
+        let observer = flags
+            .remove("--experimental-observer-socket")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HARNESS_BROKER_OBSERVER_SOCKET").map(PathBuf::from));
+        let mode = flags
+            .remove("--experimental-observer-mode")
+            .map(str::to_owned)
+            .or_else(|| std::env::var("HARNESS_BROKER_OBSERVER_MODE").ok());
+        if observer
+            .as_ref()
+            .is_some_and(|path| !path.is_absolute() || path == &socket)
+            || mode.as_deref().is_some_and(|mode| mode != "observe")
+            || !flags.is_empty()
             || !socket.is_absolute()
             || !ledger.is_absolute()
             || !token_file.is_absolute()
@@ -144,6 +193,7 @@ impl Options {
         }
         Ok(Self {
             socket,
+            observer,
             ledger,
             runtime,
             host_session,
@@ -174,15 +224,19 @@ impl Options {
     pub fn bind(&self) -> io::Result<(UnixListener, SocketLease)> {
         // HRC gives each lease a fresh directory. Refuse any existing entry
         // so a worker can never take over another worker's socket or history.
-        let listener = UnixListener::bind(&self.socket)?;
-        let inode = fs::symlink_metadata(&self.socket)?.ino();
-        let lease = SocketLease {
-            path: self.socket.clone(),
-            inode,
-        };
-        fs::set_permissions(&self.socket, fs::Permissions::from_mode(0o600))?;
-        Ok((listener, lease))
+        bind(&self.socket)
     }
+}
+
+pub fn bind(path: &std::path::Path) -> io::Result<(UnixListener, SocketLease)> {
+    let listener = UnixListener::bind(path)?;
+    let inode = fs::symlink_metadata(path)?.ino();
+    let lease = SocketLease {
+        path: path.into(),
+        inode,
+    };
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    Ok((listener, lease))
 }
 
 pub struct SocketLease {
@@ -202,14 +256,21 @@ pub async fn accept(
     listener: UnixListener,
     output: Output,
     input: mpsc::Sender<ClientInput>,
+    observer: bool,
 ) -> io::Result<()> {
-    let mut next_client = 1;
+    let mut next_client = if observer { 1 << 63 } else { 1 };
     loop {
         let (stream, _) = listener.accept().await?;
         let client = next_client;
         next_client += 1;
         let (tx, rx) = mpsc::channel(1024);
-        output.0.borrow_mut().writers.insert(client, tx);
+        {
+            let mut connections = output.0.borrow_mut();
+            connections.writers.insert(client, tx);
+            if observer {
+                connections.observers.insert(client, None);
+            }
+        }
         tokio::task::spawn_local(connection(stream, client, rx, input.clone()));
     }
 }

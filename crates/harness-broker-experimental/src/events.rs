@@ -16,6 +16,13 @@ impl Event {
         }
     }
 
+    pub fn optional_field(self, key: &str, value: Option<&str>) -> Self {
+        match value {
+            Some(value) => self.field(key, value),
+            None => self,
+        }
+    }
+
     pub fn field(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.extra.insert(key.into(), value.into());
         self

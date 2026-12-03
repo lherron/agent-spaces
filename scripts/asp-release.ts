@@ -26,6 +26,7 @@ import {
 import { pruneReleases } from './aspd-service/release-retention.ts'
 
 import {
+  LEGACY_RUST_CODEX_QUALIFICATION,
   RUST_CODEX_ALTERNATIVE,
   RUST_CODEX_DRIVER,
 } from '../harness/aspc-facade/src/worker-policy.ts'
@@ -645,7 +646,8 @@ function inspectWorkerBindings(
       alternatives === null ||
       Object.keys(alternatives).length !== 1 ||
       alternative?.executable !== RUST_CODEX_ALTERNATIVE.executable ||
-      alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification ||
+      (alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification &&
+        alternative.qualification !== LEGACY_RUST_CODEX_QUALIFICATION) ||
       workerBindings?.[RUST_CODEX_DRIVER] !== 'harness-broker' ||
       manifest.workerPresentation?.[RUST_CODEX_DRIVER] !== undefined
     ) {

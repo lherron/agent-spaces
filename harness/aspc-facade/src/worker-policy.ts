@@ -11,8 +11,10 @@ const POLICY_SCHEMA = 'aspd-worker-policy/v1'
 export const RUST_CODEX_DRIVER = 'codex-app-server'
 export const RUST_CODEX_ALTERNATIVE = {
   executable: 'harness-broker-experimental',
-  qualification: 'fresh-headless-codex-text/v1',
+  qualification: 'headless-and-presented-codex/v1',
 } as const
+
+export const LEGACY_RUST_CODEX_QUALIFICATION = 'fresh-headless-codex-text/v1'
 
 type WorkerPolicy = {
   schemaVersion: typeof POLICY_SCHEMA
@@ -156,17 +158,28 @@ export function usesRustCodex(
   const { startRequest, runtime, lifecyclePolicy, dispatchEnv } = execution.dispatchRequest
   const { spec, initialInput } = startRequest
   const { driver, interaction, process } = spec
+  if (driver.kind !== RUST_CODEX_DRIVER) return false
+  const presented = presentsInvocation(plan)
+  const { terminalHost, terminalRequired, processExecution } = execution.hosting
+  const qualifiedHost = presented
+    ? terminalRequired &&
+      execution.presentationSurface?.terminalHost === terminalHost &&
+      execution.presentationSurface?.transport === 'websocket-unix' &&
+      ((terminalHost === 'tmux' && processExecution === 'broker-process') ||
+        (terminalHost === 'hrcpty' && processExecution === 'supervisor-process')) &&
+      driver.presentation === 'codex-tui' &&
+      driver.transport === 'websocket-unix'
+    : terminalHost === undefined &&
+      processExecution === 'broker-process' &&
+      (driver.transport === undefined || driver.transport === 'jsonrpc-stdio')
   if (
-    presentsInvocation(plan) ||
+    !qualifiedHost ||
     execution.protocol !== 'harness-broker/0.2' ||
     execution.hosting.executionTransport !== 'jsonrpc-stdio' ||
-    execution.hosting.terminalHost !== undefined ||
-    execution.hosting.processExecution !== 'broker-process' ||
-    driver.kind !== RUST_CODEX_DRIVER ||
     spec.launch !== undefined ||
     'agent' in spec ||
     'sdk' in spec ||
-    interaction?.mode !== 'headless' ||
+    interaction?.mode !== (presented ? 'interactive' : 'headless') ||
     interaction.turnConcurrency !== 'single' ||
     (interaction.inputQueue !== 'none' && interaction.inputQueue !== 'fifo') ||
     process === undefined ||
@@ -178,9 +191,7 @@ export function usesRustCodex(
     process.cwd.includes('\0') ||
     (driver.approvalPolicy !== undefined && driver.approvalPolicy !== 'never') ||
     !exactRecord(driver.permissionPolicy, 'mode', 'deny') ||
-    (req.hrcPolicy.permissionPolicy !== undefined &&
-      req.hrcPolicy.permissionPolicy.mode !== 'deny') ||
-    (driver.transport !== undefined && driver.transport !== 'jsonrpc-stdio')
+    (req.hrcPolicy.permissionPolicy !== undefined && req.hrcPolicy.permissionPolicy.mode !== 'deny')
   ) {
     return false
   }
@@ -190,6 +201,7 @@ export function usesRustCodex(
     const { kind, content } = initialInput
     if (
       (kind !== undefined && kind !== 'user') ||
+      (presented && initialInput.responseFormat?.kind === 'json_schema') ||
       !content.every((part) => part.type === 'text' || part.type === 'local_image') ||
       !(
         (Array.isArray(driver.defaultImageAttachments) &&
@@ -204,7 +216,7 @@ export function usesRustCodex(
   if (
     runtime !== undefined &&
     Object.keys(runtime).length !== 0 &&
-    !exactRecord(runtime, 'terminalSurfaceRequired', false)
+    !exactRecord(runtime, 'terminalSurfaceRequired', presented)
   ) {
     return false
   }

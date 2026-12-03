@@ -94,7 +94,12 @@ pub(super) fn execution_release(
         let name = s(alternative.and_then(|a| a.get("executable")));
         let qualification = s(alternative.and_then(|a| a.get("qualification")));
         let executable = match (name, qualification) {
-            (Some("harness-broker-experimental"), Some("fresh-headless-codex-text/v1")) => {
+            (Some("harness-broker-experimental"), Some("headless-and-presented-codex/v1")) => {
+                worker_executable(&manifest, &root, "harness-broker-experimental")
+            }
+            (Some("harness-broker-experimental"), Some("fresh-headless-codex-text/v1"))
+                if !presented =>
+            {
                 worker_executable(&manifest, &root, "harness-broker-experimental")
             }
             _ => None,
@@ -229,12 +234,25 @@ pub(super) fn uses_rust_codex(
     presented: bool,
 ) -> Result<bool, Fwd> {
     let hosting = execution.get("hosting");
-    if presented
+    let terminal_host = s(hosting.and_then(|h| h.get("terminalHost")));
+    let process_execution = s(hosting.and_then(|h| h.get("processExecution")));
+    let qualified_host = if presented {
+        let surface = execution.get("presentationSurface");
+        hosting.and_then(|h| h.get("terminalRequired")) == Some(&J::Bool(true))
+            && s(surface.and_then(|s| s.get("terminalHost"))) == terminal_host
+            && s(surface.and_then(|s| s.get("transport"))) == Some("websocket-unix")
+            && matches!(
+                (terminal_host, process_execution),
+                (Some("tmux"), Some("broker-process"))
+                    | (Some("hrcpty"), Some("supervisor-process"))
+            )
+    } else {
+        terminal_host.is_none() && process_execution == Some("broker-process")
+    };
+    if !qualified_host
         || s(execution.get("driver")) != Some(DRIVER)
         || s(execution.get("protocol")) != Some("harness-broker/0.2")
         || s(hosting.and_then(|h| h.get("executionTransport"))) != Some("jsonrpc-stdio")
-        || s(hosting.and_then(|h| h.get("processExecution"))) != Some("broker-process")
-        || hosting.is_some_and(|h| h.has("terminalHost"))
         || req
             .get("hrcPolicy")
             .and_then(|p| p.get("permissionPolicy"))
@@ -261,8 +279,9 @@ pub(super) fn uses_rust_codex(
     }
     // The standard HRC unix route supplies its keep-alive overlay after compile
     // when omitted. Any supplied overlay is validated by the same worker parser.
-    if dispatch["startRequest"]["spec"]["driver"]["permissionPolicy"]
-        != serde_json::json!({"mode":"deny"})
+    let driver = &dispatch["startRequest"]["spec"]["driver"];
+    if (driver["presentation"] == "codex-tui") != presented
+        || driver["permissionPolicy"] != serde_json::json!({"mode":"deny"})
         || Dispatch::parse(&dispatch, true).is_err()
     {
         return Ok(false);

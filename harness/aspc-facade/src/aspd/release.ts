@@ -17,6 +17,7 @@ import type {
 import type { AspReleaseIdentity } from 'spaces-harness-broker-protocol'
 import { createRuntimeCompiler, runtimeDependencies } from '../runtime-compiler.js'
 import {
+  LEGACY_RUST_CODEX_QUALIFICATION,
   RUST_CODEX_ALTERNATIVE,
   RUST_CODEX_DRIVER,
   presentsInvocation,
@@ -27,12 +28,18 @@ import { asRecord } from './json-record.js'
 
 export const ASPD_WORKER_ARGV_PREFIX = ['run', '--transport', 'unix'] as const
 
+interface AspdWorkerBinding {
+  executable: string
+  hostedDrivers: string[]
+  headlessOnly?: boolean
+}
+
 /** The release a daemon serves from, verified against its on-disk manifest. */
 export interface AspdReleaseBinding {
   identity: AspReleaseIdentity
   releaseRoot: string
-  workers: Record<string, { executable: string; hostedDrivers: string[]; headlessOnly?: boolean }>
-  rustCodexWorker?: { executable: string; hostedDrivers: string[] } | undefined
+  workers: Record<string, AspdWorkerBinding>
+  rustCodexWorker?: AspdWorkerBinding | undefined
   claudeStatuslineSource: { path: string; sha256: string; required: true }
 }
 
@@ -105,7 +112,8 @@ function bindRustCodexWorker(
   const alternative = manifest.workerAlternatives?.[RUST_CODEX_DRIVER]
   if (
     alternative?.executable !== RUST_CODEX_ALTERNATIVE.executable ||
-    alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification
+    (alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification &&
+      alternative.qualification !== LEGACY_RUST_CODEX_QUALIFICATION)
   ) {
     return undefined
   }
@@ -115,6 +123,7 @@ function bindRustCodexWorker(
     return {
       executable: releaseExecutable(releaseRoot, releaseId, launcher),
       hostedDrivers: [RUST_CODEX_DRIVER],
+      headlessOnly: alternative.qualification === LEGACY_RUST_CODEX_QUALIFICATION,
     }
   } catch {
     return undefined
@@ -213,10 +222,7 @@ export function createReleaseBoundAspcService(
       const worker = usesRustCodex(namespace, req.compileRequest, response.plan)
         ? binding.rustCodexWorker
         : defaultWorker
-      if (
-        worker === undefined ||
-        (defaultWorker?.headlessOnly && presentsInvocation(response.plan))
-      ) {
+      if (worker === undefined || (worker.headlessOnly && presentsInvocation(response.plan))) {
         const diagnostic = {
           level: 'error' as const,
           code: 'release_worker_driver_unavailable',

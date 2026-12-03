@@ -160,6 +160,11 @@ impl Invocation {
             Ok(submission) => submission,
             Err(error) => return Ok(Err(error)),
         };
+        if self.dispatch.presented && submission.output_schema.is_some() {
+            return Ok(Err(Error::unsupported(
+                "UnsupportedCapability: finalResponse.jsonSchema",
+            )));
+        }
         let id = &submission.id;
         let origin = &params["origin"];
         let fingerprint = json!({
@@ -202,12 +207,14 @@ impl Invocation {
 
         let rejection = if params["freshContext"] == true {
             Some(("capability", "fresh-context-unsupported".into()))
+        } else if self.dispatch.presented && matches!(class, "exclusive" | "preempt") {
+            Some(("capability", format!("unsupported:{class}")))
         } else if (self.state == State::TurnStart || self.state == State::Active)
             && class == "exclusive"
         {
             Some(("state", "busy".into()))
         } else if !(matches!(self.state, State::Ready | State::Active | State::TurnStart)
-            || steer && self.state.wire() == "starting")
+            || (steer || self.dispatch.presented && queued) && self.state.wire() == "starting")
         {
             Some(("state", format!("invalid-state:{}", self.state.wire())))
         } else if class == "queue" && self.broker_queue.len() >= 64 {
@@ -258,7 +265,10 @@ impl Invocation {
     pub(super) async fn actuate_submissions(&mut self) -> io::Result<()> {
         self.expire_controls()?;
         self.actuate_preempt().await?;
-        if self.state == State::Ready && !self.broker_queue.is_empty() {
+        if self.state == State::Ready
+            && !self.owns_provider_queue_slot()
+            && !self.broker_queue.is_empty()
+        {
             // The terminal can arrive before the interrupt reply. Keep the
             // preempt held until that reply can still reject its unwritten body.
             let awaiting_preempt = self
@@ -316,7 +326,7 @@ impl Invocation {
             return Ok(());
         };
         match self.state {
-            State::Ready => {
+            State::Ready if !self.owns_provider_queue_slot() => {
                 if let Some(submission) = self.held_steers.pop_front() {
                     self.begin_submission(submission).await?;
                 }
@@ -360,10 +370,11 @@ impl Invocation {
     }
 
     pub(super) fn steer_reply(&mut self, frame: &Value) -> io::Result<()> {
-        if self
-            .steering
-            .as_ref()
-            .is_some_and(|steer| frame["result"]["turnId"] != steer.turn_id)
+        if !self.dispatch.presented
+            && self
+                .steering
+                .as_ref()
+                .is_some_and(|steer| frame["result"]["turnId"] != steer.turn_id)
         {
             self.fallback_steer();
         }
@@ -377,7 +388,7 @@ impl Invocation {
         method: &str,
         params: &Value,
         provenance: &Value,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
         let item = &params["item"];
         let matches = self.steering.as_ref().is_some_and(|steer| {
             method == "item/started"
@@ -391,12 +402,14 @@ impl Invocation {
                     .is_some_and(|value| value["key"] == params["threadId"])
         });
         if !matches {
-            return Ok(());
+            return Ok(false);
         }
         let Some(steer) = self.steering.take() else {
-            return Ok(());
+            return Ok(false);
         };
-        if let Some(manifest) = self.turn_manifests.last_mut() {
+        if self.dispatch.presented {
+            self.record_presented_steer(&steer.submission.id, &steer.turn_id);
+        } else if let Some(manifest) = self.turn_manifests.last_mut() {
             manifest["submissionIds"]
                 .as_array_mut()
                 .ok_or_else(|| io::Error::other("Missing submission IDs in Codex turn manifest"))?
@@ -420,7 +433,8 @@ impl Invocation {
             json!({
                 "submissionId":steer.submission.id,"turnId":steer.turn_id
             }),
-        )))
+        )))?;
+        Ok(true)
     }
 
     pub(super) fn fallback_steer(&mut self) {

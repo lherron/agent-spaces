@@ -1,6 +1,8 @@
 mod codex;
 mod events;
 mod interrupt;
+mod presentation;
+mod presented_turn;
 mod queue;
 mod submission;
 mod unix;
@@ -25,7 +27,7 @@ use tokio::{
 use codex::{Codex, Transcript};
 use events::{Event, Normalizer};
 use interrupt::PendingInterrupt;
-use protocol::{DRIVER, Dispatch, Error, TurnInput, VERSION, capabilities};
+use protocol::{DRIVER, Dispatch, Error, TurnInput, VERSION};
 use queue::HeldSubmission;
 use submission::{Admission, PendingSteer, Submission, cancellation};
 use unix::{Client, Ledger, Output, STDIO};
@@ -72,9 +74,10 @@ struct Deadline {
 struct Invocation {
     dispatch: Dispatch,
     child: Option<Codex>,
-    pid: u32,
+    pid: Option<u32>,
+    presentation: Option<presentation::Presentation>,
+    presented_turn: presented_turn::PresentedTurn,
     exit: Option<ExitStatus>,
-    stderr_open: bool,
     transcript: Transcript,
     normalizer: Normalizer,
     state: State,
@@ -122,6 +125,7 @@ enum Input {
     Stderr(io::Result<Option<String>>),
     Timeout,
     ControlTimeout,
+    Presentation(Option<presentation::Notice>),
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -186,10 +190,26 @@ async fn serve(options: Option<unix::Options>) -> io::Result<()> {
         });
         None
     };
+    let observer = broker
+        .options
+        .as_ref()
+        .and_then(|options| options.observer.as_deref())
+        .map(unix::bind)
+        .transpose()?;
+    let observer_output = broker.output.clone();
+    let observer_tx = tx.clone();
+    let observe = async {
+        match observer {
+            Some((listener, _lease)) => {
+                unix::accept(listener, observer_output, observer_tx, true).await
+            }
+            None => std::future::pending().await,
+        }
+    };
     let output = broker.output.clone();
     let accept = async {
         match listener {
-            Some((listener, _lease)) => unix::accept(listener, output, tx).await,
+            Some((listener, _lease)) => unix::accept(listener, output, tx, false).await,
             None => std::future::pending().await,
         }
     };
@@ -198,6 +218,7 @@ async fn serve(options: Option<unix::Options>) -> io::Result<()> {
         _ = terminate.recv() => Ok(()),
         _ = interrupt.recv() => Ok(()),
         result = accept => result,
+        result = observe => result,
         result = broker.run(&mut rx) => result,
     };
     if let Some(invocation) = &mut broker.invocation {
@@ -283,6 +304,31 @@ impl Broker {
         }
         let params = &request["params"];
         let durable = self.options.is_some();
+        if self.output.is_observer(client) {
+            let result = match method {
+                "broker.hello" => protocol::hello(params, durable),
+                "broker.health" => Ok(json!({"status":"ok","activeInvocations":
+                    usize::from(self.invocation.as_ref().is_some_and(|inv| !inv.state.terminal()))})),
+                "broker.listInvocations" => Ok(
+                    json!({"invocations":self.invocation.iter().map(Invocation::snapshot).collect::<Vec<_>>()}),
+                ),
+                "invocation.snapshot" => self.inspect_or_dispose(method, params)?,
+                "invocation.eventsSince"
+                | "invocation.status"
+                | "queue.list"
+                | "seat.probe"
+                | "turn.manifest" => self.control(method, params).await?,
+                _ => Err(Error::new(-32601, "Method not found")),
+            };
+            if method == "invocation.eventsSince"
+                && let Ok(value) = &result
+                && let Some(seq) = value["currentSeq"].as_u64()
+            {
+                // This reply and future notifications share the same ordered writer.
+                self.output.subscribe(client, seq);
+            }
+            return self.output.reply(client, id, result);
+        }
         // The cold HRC controller starts on a private, freshly leased socket.
         // Once the invocation exists, replacement control requires attach.
         if durable
@@ -296,83 +342,89 @@ impl Broker {
                 Err(Error::new(-32015, "Controller must attach")),
             );
         }
-        let result =
-            match method {
-                "broker.hello" => protocol::hello(params, durable),
-                "broker.health" if durable => Ok(json!({"status":"ok","activeInvocations":
+        let result = match method {
+            "broker.hello" => protocol::hello(params, durable),
+            "broker.health" if durable => Ok(json!({"status":"ok","activeInvocations":
                 usize::from(self.invocation.as_ref().is_some_and(|inv| !inv.state.terminal()))})),
-                "broker.attach" if durable => self.attach(client, params)?,
-                "invocation.start" => match Dispatch::parse(params, durable) {
-                    Ok(dispatch) if self.invocation.is_none() => {
-                        let ledger = self
-                            .options
-                            .as_ref()
-                            .map(unix::Options::open_ledger)
-                            .transpose();
-                        let started = ledger
-                            .map_err(|error| {
-                                Error::new(-32007, format!("Unable to open event ledger: {error}"))
-                            })
-                            .and_then(|ledger| {
-                                Invocation::new(
-                                    dispatch,
-                                    (client, id.clone()),
-                                    self.output.clone(),
-                                    ledger,
-                                )
-                            });
-                        match started {
-                            Ok(invocation) => {
-                                self.output.attach(client)?;
-                                let invocation = self.invocation.insert(invocation);
-                                invocation.record_policy()?;
-                                invocation.send(1, "initialize", json!({
-                                "clientInfo": {"name": "harness-broker", "version": VERSION}
-                            })).await?;
-                                return Ok(());
-                            }
-                            Err(error) => Err(error),
+            "broker.attach" if durable => self.attach(client, params)?,
+            "invocation.start" => match Dispatch::parse(params, durable) {
+                Ok(dispatch) if self.invocation.is_none() => {
+                    let ledger = self
+                        .options
+                        .as_ref()
+                        .map(unix::Options::open_ledger)
+                        .transpose();
+                    let started = match ledger {
+                        Ok(ledger) => {
+                            Invocation::new(
+                                dispatch,
+                                (client, id.clone()),
+                                self.output.clone(),
+                                ledger,
+                            )
+                            .await
                         }
-                    }
-                    Ok(_) => Err(Error::new(-32002, "Broker supports only one invocation")),
-                    Err(error) => Err(error),
-                },
-                "invocation.snapshot" | "invocation.dispose" => {
-                    self.inspect_or_dispose(method, params)?
-                }
-                "submission.withdraw" if durable => match queue::Withdraw::parse(params) {
-                    Ok(selector) => match &mut self.invocation {
-                        Some(invocation) => Ok(invocation.withdraw(selector)?),
-                        None => Ok(json!({"outcome":"unknown"})),
-                    },
-                    Err(error) => Err(error),
-                },
-                "invocation.interrupt" if durable => {
-                    let invocation = match Self::control_invocation(&mut self.invocation, params) {
-                        Ok(invocation) => invocation,
-                        Err(error) => return self.output.reply(client, id, Err(error)),
+                        Err(error) => Err(Error::new(
+                            -32007,
+                            format!("Unable to open event ledger: {error}"),
+                        )),
                     };
-                    return invocation.interrupt(client, id, params).await;
+                    match started {
+                        Ok(invocation) => {
+                            self.output.attach(client)?;
+                            let invocation = self.invocation.insert(invocation);
+                            invocation.record_policy()?;
+                            invocation.report_surface()?;
+                            let mut initialize =
+                                json!({"clientInfo":{"name":"harness-broker","version":VERSION}});
+                            if invocation.dispatch.presented {
+                                initialize["capabilities"] = json!({"experimentalApi":true});
+                            }
+                            invocation.send(1, "initialize", initialize).await?;
+                            return Ok(());
+                        }
+                        Err(error) => Err(error),
+                    }
                 }
-                "invocation.status"
-                | "invocation.eventsSince"
-                | "invocation.ackEvents"
-                | "invocation.stop"
-                | "submission.invoke"
-                | "submission.steer"
-                | "submission.enqueue"
-                | "submission.preempt"
-                | "queue.list"
-                | "queue.jump"
-                | "queue.cancel"
-                | "seat.probe"
-                | "turn.manifest"
-                    if durable =>
-                {
-                    self.control(method, params).await?
-                }
-                _ => Err(Error::new(-32601, "Method not found")),
-            };
+                Ok(_) => Err(Error::new(-32002, "Broker supports only one invocation")),
+                Err(error) => Err(error),
+            },
+            "invocation.snapshot" | "invocation.dispose" => {
+                self.inspect_or_dispose(method, params)?
+            }
+            "submission.withdraw" if durable => match queue::Withdraw::parse(params) {
+                Ok(selector) => match &mut self.invocation {
+                    Some(invocation) => Ok(invocation.withdraw(selector)?),
+                    None => Ok(json!({"outcome":"unknown"})),
+                },
+                Err(error) => Err(error),
+            },
+            "invocation.interrupt" if durable => {
+                let invocation = match Self::control_invocation(&mut self.invocation, params) {
+                    Ok(invocation) => invocation,
+                    Err(error) => return self.output.reply(client, id, Err(error)),
+                };
+                return invocation.interrupt(client, id, params).await;
+            }
+            "invocation.status"
+            | "invocation.eventsSince"
+            | "invocation.ackEvents"
+            | "invocation.stop"
+            | "submission.invoke"
+            | "submission.steer"
+            | "submission.enqueue"
+            | "submission.preempt"
+            | "queue.list"
+            | "queue.jump"
+            | "queue.cancel"
+            | "seat.probe"
+            | "turn.manifest"
+                if durable =>
+            {
+                self.control(method, params).await?
+            }
+            _ => Err(Error::new(-32601, "Method not found")),
+        };
         self.output.reply(client, id, result)
     }
 
@@ -547,7 +599,7 @@ impl Broker {
 }
 
 impl Invocation {
-    fn new(
+    async fn new(
         dispatch: Dispatch,
         start: (Client, Value),
         output: Output,
@@ -561,8 +613,31 @@ impl Invocation {
         let transcript = Transcript::open(directory).map_err(|err| {
             Error::new(-32007, format!("Unable to open provider transcript: {err}"))
         })?;
-        let child = Codex::spawn(&dispatch)?;
-        let pid = child.pid()?;
+        let (child, presentation) = if dispatch.presented {
+            let lease = dispatch.terminal.as_ref().ok_or_else(|| {
+                Error::unsupported("Presented Codex requires an HRC terminal lease")
+            })?;
+            tokio::time::timeout(dispatch.startup_timeout, async {
+                let (host, child) = presentation::Presentation::start(&dispatch, lease).await?;
+                let socket = presentation::websocket(&host.socket).await?;
+                Ok::<_, io::Error>((Codex::websocket(socket, child), Some(host)))
+            })
+            .await
+            .map_err(|_| Error::new(-32006, "Timed out opening presented Codex transport"))?
+            .map_err(|error| {
+                Error::new(
+                    -32005,
+                    format!("Unable to open presented Codex transport: {error}"),
+                )
+            })?
+        } else {
+            (Codex::spawn(&dispatch)?, None)
+        };
+        let pid = child.pid().or_else(|| {
+            presentation
+                .as_ref()
+                .and_then(presentation::Presentation::provider_pid)
+        });
         let now = timestamp();
         let limit = dispatch.startup_timeout;
         Ok(Self {
@@ -570,7 +645,8 @@ impl Invocation {
             child: Some(child),
             pid,
             exit: None,
-            stderr_open: true,
+            presentation,
+            presented_turn: presented_turn::PresentedTurn::default(),
             transcript,
             normalizer: Normalizer::default(),
             state: State::Initialize,
@@ -670,13 +746,21 @@ impl Invocation {
             .map_or_else(|| json!({}), |reason| json!({"reason":reason}));
         self.emit(Event::new("invocation.stopping", payload))?;
         self.deadline = None;
-        if let Some(mut child) = self.child.take() {
-            self.exit = Some(child.stop(self.dispatch.stop_grace).await?);
+        if let Some(mut host) = self.presentation.take() {
+            host.stop().await;
         }
-        if previous == State::TurnStart {
+        if let Some(mut child) = self.child.take() {
+            self.exit = child.stop(self.dispatch.stop_grace).await?;
+        }
+        if self.dispatch.presented {
+            if let Some(id) = self.pending_presented_input() {
+                self.emit(cancellation(&id, true))?;
+            }
+        } else if previous == State::TurnStart {
             self.emit(cancellation(self.input_id()?, true))?;
         }
-        if previous == State::Active
+        if !self.dispatch.presented
+            && previous == State::Active
             && let Some(turn_id) = &self.turn_id
         {
             self.emit(
@@ -723,8 +807,13 @@ impl Invocation {
         };
         tokio::select! {
             line = input.recv() => Input::Client(line),
-            line = child.stdout.next_line() => Input::Native(line),
-            line = child.stderr.next_line(), if self.stderr_open => Input::Stderr(line),
+            event = child.next() => event,
+            notice = async {
+                match &mut self.presentation {
+                    Some(host) => host.notices.recv().await,
+                    None => std::future::pending().await,
+                }
+            }, if self.presentation.as_ref().is_some_and(|host| !host.notices.is_closed() || !host.notices.is_empty()) => Input::Presentation(notice),
             _ = timeout => Input::Timeout,
             _ = async {
                 match control_deadline {
@@ -747,10 +836,8 @@ impl Invocation {
                 self.diagnostic("info", &line)
             }
             Input::Stderr(Ok(Some(_))) => Ok(()),
-            Input::Stderr(_) => {
-                self.stderr_open = false;
-                Ok(())
-            }
+            Input::Stderr(_) => Ok(()),
+            Input::Presentation(notice) => self.presentation_notice(notice).await,
             Input::Timeout => self.timed_out().await,
             Input::ControlTimeout => self.expire_controls(),
             Input::Client(_) => unreachable!("client input handled by the broker"),
@@ -831,6 +918,9 @@ impl Invocation {
             .is_some_and(|steer| frame["id"] == steer.rpc)
         {
             return self.steer_reply(&frame);
+        }
+        if self.dispatch.presented && self.presented_rpc(&frame).await? {
+            return Ok(());
         }
         if let Some(pending) = frame["id"]
             .as_u64()
@@ -922,6 +1012,13 @@ impl Invocation {
         if self.state.terminal() {
             return Ok(());
         }
+        if self.dispatch.presented {
+            return self.start_hook_trust().await;
+        }
+        self.start_or_resume().await
+    }
+
+    async fn start_or_resume(&mut self) -> io::Result<()> {
         if let Some(thread_id) = self.dispatch.resume_thread_id.as_deref() {
             let params = codex::thread_resume(&self.dispatch, thread_id);
             self.state = State::ThreadResume;
@@ -954,6 +1051,19 @@ impl Invocation {
                 )
                 .await;
         };
+        if let Some(host) = &self.presentation
+            && let Err(error) = host.publish_thread(thread_id, result["thread"]["path"].as_str())
+        {
+            return self
+                .fail(
+                    Error::new(
+                        -32007,
+                        format!("Could not publish TUI attach token: {error}"),
+                    ),
+                    json!({}),
+                )
+                .await;
+        }
         let model = result["model"]
             .as_str()
             .or_else(|| result["thread"]["model"].as_str())
@@ -966,9 +1076,13 @@ impl Invocation {
                     .filter(|model| !model.is_empty())
                     .map(|id| json!({"id": id, "source": "harness-config"}))
             });
-        self.emit(Event::new("invocation.started", json!({
-            "pid": self.pid, "command": self.dispatch.command, "args": self.dispatch.args, "cwd": self.dispatch.cwd
-        })))?;
+        let mut started = json!({
+            "command":self.dispatch.command,"args":self.dispatch.args,"cwd":self.dispatch.cwd
+        });
+        if let Some(pid) = self.pid {
+            started["pid"] = json!(pid);
+        }
+        self.emit(Event::new("invocation.started", started))?;
         let continuation = json!({"provider": "codex", "kind": "thread", "key": thread_id});
         self.continuation = Some(continuation.clone());
         self.emit(
@@ -993,6 +1107,9 @@ impl Invocation {
     }
 
     async fn start_turn(&mut self, input: TurnInput) -> io::Result<()> {
+        if self.dispatch.presented {
+            return self.start_presented_turn(input).await;
+        }
         let id = input.id;
         self.turn_id = None;
         self.observed_turn = false;
@@ -1083,7 +1200,7 @@ impl Invocation {
                 client,
                 id,
                 Ok(json!({"invocationId": self.dispatch.invocation_id,
-                "state": self.state.wire(), "capabilities": capabilities(self.ledger.is_some())})),
+                "state": self.state.wire(), "capabilities": protocol::invocation_capabilities(self.ledger.is_some(), self.dispatch.presented)})),
             )?;
         }
         Ok(())
@@ -1095,6 +1212,11 @@ impl Invocation {
         params: &Value,
         provenance: Value,
     ) -> io::Result<()> {
+        if self.dispatch.presented {
+            return self
+                .presented_notification(method, params, provenance)
+                .await;
+        }
         if method == "error" {
             return self.provider_error(params, provenance).await;
         }
@@ -1204,7 +1326,7 @@ impl Invocation {
         match self.state {
             State::Initialize | State::ThreadStart | State::ThreadResume => {
                 let stage = match self.state {
-                    State::Initialize => "initialize",
+                    State::Initialize => self.presented_startup_stage().unwrap_or("initialize"),
                     State::ThreadResume => "thread-resume",
                     _ => "thread-start",
                 };
@@ -1226,7 +1348,11 @@ impl Invocation {
 
     async fn fail(&mut self, error: Error, mut payload: Value) -> io::Result<()> {
         self.fail_active_turn(&error.message, payload["code"].as_str())?;
-        if self.state == State::TurnStart {
+        if self.dispatch.presented {
+            if let Some(id) = self.pending_presented_input() {
+                self.submission_event("submission.lost", &id, json!({"reason":"teardown"}))?;
+            }
+        } else if self.state == State::TurnStart {
             let input_id = self.input_id()?;
             self.emit(
                 admission(
@@ -1237,13 +1363,19 @@ impl Invocation {
                 .field("inputId", input_id),
             )?;
         }
-        self.cancel_held_submissions()?;
-        self.close_interrupts()?;
+        if !self.dispatch.presented {
+            self.cancel_held_submissions()?;
+            self.close_interrupts()?;
+        }
         self.state = State::Failed;
         self.deadline = None;
         payload["message"] = json!(error.message);
         self.kill().await?;
         self.emit(Event::new("invocation.failed", payload))?;
+        if self.dispatch.presented {
+            self.cancel_held_submissions()?;
+            self.close_interrupts()?;
+        }
         if let Some((client, id)) = self.start_id.take() {
             self.output.reply(client, id, Err(error))?;
         }
@@ -1251,7 +1383,8 @@ impl Invocation {
     }
 
     fn fail_active_turn(&mut self, message: &str, code: Option<&str>) -> io::Result<()> {
-        if self.state == State::Active
+        if !self.dispatch.presented
+            && self.state == State::Active
             && let Some(turn_id) = &self.turn_id
         {
             let mut payload = json!({"turnId": turn_id, "status": "failed", "message": message});
@@ -1261,7 +1394,7 @@ impl Invocation {
             self.emit(
                 Event::new("turn.failed", payload)
                     .field("turnId", turn_id.as_str())
-                    .field("inputId", self.input_id()?),
+                    .optional_field("inputId", self.input_id.as_deref()),
             )?;
         }
         Ok(())
@@ -1271,15 +1404,22 @@ impl Invocation {
         let Some(child) = &mut self.child else {
             return Ok(());
         };
-        let status = child.exited().await?;
+        let status = child.stop(Duration::from_millis(75)).await?;
         self.child = None;
-        self.exit = Some(status);
-        let message = format!("Codex app-server exited: {status}");
+        self.exit = status;
+        if let Some(mut host) = self.presentation.take() {
+            host.stop().await;
+        }
+        let message = format!("Codex app-server transport closed ({status:?})");
         if self.start_id.is_some() {
             return self.fail(Error::new(-32005, message), json!({})).await;
         }
         self.fail_active_turn(&message, None)?;
-        if self.state == State::TurnStart {
+        if self.dispatch.presented {
+            if let Some(id) = self.pending_presented_input() {
+                self.submission_event("submission.lost", &id, json!({"reason":"teardown"}))?;
+            }
+        } else if self.state == State::TurnStart {
             self.emit(cancellation(self.input_id()?, true))?;
         }
         self.deadline = None;
@@ -1288,13 +1428,16 @@ impl Invocation {
         self.state = State::Exited;
         self.emit(Event::new(
             "invocation.exited",
-            Value::Object(exit_fields(status)),
+            Value::Object(status.map(exit_fields).unwrap_or_default()),
         ))
     }
 
     async fn kill(&mut self) -> io::Result<()> {
+        if let Some(mut host) = self.presentation.take() {
+            host.stop().await;
+        }
         if let Some(child) = &mut self.child {
-            self.exit = Some(child.terminate().await?);
+            self.exit = child.terminate().await?;
             self.child = None;
         }
         Ok(())
@@ -1310,8 +1453,11 @@ impl Invocation {
     fn report_transcript(&mut self) -> io::Result<()> {
         let mut event = Event::new("provider.transcript.reported", json!({
             "kind": "provider-transcript-jsonl", "provider": "codex", "artifactPath": self.transcript.path
-        })).field("inputId", self.input_id()?)
+        }))
             .field("driver", json!({"kind": DRIVER, "rawType": "provider-transcript.sidecar"}));
+        if let Some(input) = &self.input_id {
+            event = event.field("inputId", input.as_str());
+        }
         if let Some(turn_id) = &self.turn_id {
             event = event.field("turnId", turn_id.as_str());
         }
@@ -1384,7 +1530,7 @@ impl Invocation {
             "state": self.state.wire(), "driver": DRIVER, "startedAt": self.started_at,
             "lastActivityAt": self.last_activity_at, "turnsCompleted": self.turns_completed,
             "currentSeq": self.seq, "retentionFloorSeq": 0,
-            "capabilities": capabilities(self.ledger.is_some()), "pendingInputIds": [], "inputDispositions": {},
+            "capabilities": protocol::invocation_capabilities(self.ledger.is_some(), self.dispatch.presented), "pendingInputIds": [], "inputDispositions": {},
             "pendingPermissionRequests": [], "brokerQueue": self.queue_entries(),
             "turnManifests": self.turn_manifests, "process": process, "seat": self.seat()
         });

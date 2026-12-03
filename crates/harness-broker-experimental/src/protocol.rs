@@ -148,7 +148,15 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
     Ok(reply)
 }
 
+#[derive(Clone)]
+pub enum Terminal {
+    Tmux(Value),
+    Hrcpty(String),
+}
+
 pub struct Dispatch {
+    pub presented: bool,
+    pub terminal: Option<Terminal>,
     pub invocation_id: String,
     pub correlation: Option<Value>,
     pub command: String,
@@ -231,12 +239,9 @@ impl Dispatch {
                 "Lifecycle policy overlays are unsupported",
             ));
         }
-        if let Some(runtime) = params.get("runtime")
-            && !(object(runtime, "params.runtime")?.is_empty()
-                || runtime == &json!({"terminalSurfaceRequired": false}))
-        {
-            return Err(Error::unsupported("Runtime allocations are unsupported"));
-        }
+        let presented =
+            driver["presentation"] == "codex-tui" && driver["transport"] == "websocket-unix";
+        let terminal = terminal(params.get("runtime"), presented, durable)?;
         for key in ["launch", "sdk", "agent"] {
             if spec.get(key).is_some() {
                 return Err(Error::unsupported(format!(
@@ -251,9 +256,9 @@ impl Dispatch {
         let interaction = &spec["interaction"];
         object(interaction, &format!("{SPEC}.interaction"))?;
         let mode = string(&interaction["mode"], &format!("{SPEC}.interaction.mode"))?;
-        if mode != "headless" {
+        if mode != if presented { "interactive" } else { "headless" } {
             return Err(Error::unsupported(
-                "Only headless invocations are supported",
+                "Codex transport and interaction mode disagree",
             ));
         }
         literal(
@@ -268,7 +273,7 @@ impl Dispatch {
                 "expected none or fifo",
             ));
         }
-        validate_driver(driver)?;
+        validate_driver(driver, presented)?;
         let resume_thread_id = resume_thread_id(spec, driver)?;
         let default_images = driver
             .get("defaultImageAttachments")
@@ -371,7 +376,18 @@ impl Dispatch {
             .map(|input| initial_input(input, &default_images))
             .transpose()?;
 
+        if presented
+            && initial_input
+                .as_ref()
+                .is_some_and(|input| input.output_schema.is_some())
+        {
+            return Err(Error::unsupported(
+                "UnsupportedCapability: finalResponse.jsonSchema",
+            ));
+        }
         Ok(Self {
+            presented,
+            terminal,
             invocation_id,
             correlation,
             command,
@@ -392,7 +408,81 @@ impl Dispatch {
     }
 }
 
-fn validate_driver(driver: &Value) -> Result<()> {
+/// Compilation validates the unleased spec. Start additionally requires the
+/// lease supplied by the durable host.
+fn terminal(runtime: Option<&Value>, presented: bool, durable: bool) -> Result<Option<Terminal>> {
+    let Some(runtime) = runtime else {
+        return Ok(None);
+    };
+    let fields = object(runtime, "params.runtime")?;
+    if fields.is_empty() || runtime == &json!({"terminalSurfaceRequired": presented}) {
+        return Ok(None);
+    }
+    if !presented
+        || !durable
+        || fields
+            .keys()
+            .any(|key| !matches!(key.as_str(), "terminalSurface" | "terminalSurfaceRequired"))
+        || runtime
+            .get("terminalSurfaceRequired")
+            .is_some_and(|value| !value.is_boolean())
+    {
+        return Err(Error::unsupported("Unsupported runtime allocation"));
+    }
+    let lease = &runtime["terminalSurface"];
+    let socket = lease["socketPath"]
+        .as_str()
+        .filter(|path| Path::new(path).is_absolute() && !path.contains('\0'));
+    let ops = &lease["allowedOps"];
+    if let Some(socket) = socket
+        && lease["ownership"] == "hrc"
+        && ["inspect", "sendInput", "sendInterrupt"]
+            .iter()
+            .all(|key| ops[key] == true)
+    {
+        match lease["kind"].as_str() {
+            Some("hrcpty") if presented && ops["capture"] == true && ops["spawn"] == true => {
+                return Ok(Some(Terminal::Hrcpty(socket.into())));
+            }
+            Some("tmux-pane")
+                if [("sessionId", '$'), ("windowId", '@'), ("paneId", '%')]
+                    .into_iter()
+                    .all(|(key, prefix)| {
+                        lease[key]
+                            .as_str()
+                            .and_then(|id| id.strip_prefix(prefix))
+                            .is_some_and(|digits| {
+                                !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+                            })
+                    }) =>
+            {
+                return Ok(Some(Terminal::Tmux(lease.clone())));
+            }
+            _ => {}
+        }
+    }
+    Err(Error::unsupported("Invalid or missing HRC terminal lease"))
+}
+
+pub fn invocation_capabilities(durable: bool, presented: bool) -> Value {
+    let mut caps = capabilities(durable);
+    if presented {
+        caps["admission"]["classes"] = json!(["steer", "queue"]);
+        caps["bracketMintingMode"] = json!("observed");
+        caps["preempt"]["mode"] = Value::Null;
+        caps["finalResponse"]["jsonSchema"] = json!(false);
+        caps["input"]["steer"] = json!(false);
+        caps["input"]
+            .as_object_mut()
+            .map(|input| input.remove("busyPolicies"));
+        caps["control"]
+            .as_object_mut()
+            .map(|control| control.remove("snapshot"));
+    }
+    caps
+}
+
+fn validate_driver(driver: &Value, presented: bool) -> Result<()> {
     let path = format!("{SPEC}.driver");
     for key in ["model", "modelReasoningEffort", "developerInstructions"] {
         optional_string(driver, key, &format!("{path}.{key}"))?;
@@ -432,12 +522,13 @@ fn validate_driver(driver: &Value) -> Result<()> {
             ));
         }
     }
-    if driver
-        .get("presentation")
-        .is_some_and(|presentation| presentation != "none")
-        || driver
-            .get("transport")
-            .is_some_and(|transport| transport != "jsonrpc-stdio")
+    if !presented
+        && (driver
+            .get("presentation")
+            .is_some_and(|presentation| presentation != "none")
+            || driver
+                .get("transport")
+                .is_some_and(|transport| transport != "jsonrpc-stdio"))
     {
         return Err(Error::unsupported(
             "Codex presentation and non-stdio transport are unsupported",
