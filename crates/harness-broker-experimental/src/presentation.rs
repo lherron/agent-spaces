@@ -270,8 +270,11 @@ pub fn helper() -> io::Result<String> {
             .to_string_lossy()
             .into_owned());
     }
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../harness/harness-broker/bin/harness-broker.js");
+    let source = executable
+        .ancestors()
+        .map(|dir| dir.join("harness/harness-broker/bin/harness-broker.js"))
+        .find(|path| path.is_file())
+        .ok_or_else(|| io::Error::other("No Codex TUI helper alongside this development worker"))?;
     Ok(source.canonicalize()?.to_string_lossy().into_owned())
 }
 

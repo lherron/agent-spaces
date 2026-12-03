@@ -472,9 +472,7 @@ pub fn invocation_capabilities(durable: bool, presented: bool) -> Value {
         caps["preempt"]["mode"] = Value::Null;
         caps["finalResponse"]["jsonSchema"] = json!(false);
         caps["input"]["steer"] = json!(false);
-        caps["input"]
-            .as_object_mut()
-            .map(|input| input.remove("busyPolicies"));
+        caps["input"]["busyPolicies"] = json!(["reject", "queue", "steer"]);
         caps["control"]
             .as_object_mut()
             .map(|control| control.remove("snapshot"));
