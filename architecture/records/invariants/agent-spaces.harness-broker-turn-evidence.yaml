@@ -24,12 +24,17 @@ predicate: >
   delivery-acknowledged drivers may open a bracket after an answered harness
   handshake, while harness-evidence drivers open one only from a hook or
   transcript observation. Observed drivers open from a committed native turn
-  start before ownership is known and attribute separately from the first item:
-  only a user item carrying a pending broker client id is own, null or unknown
-  client ids are foreign human input, and a non-user first item is foreign
-  autonomous input. A terminal before any item attributes unknown. Identity on
-  every turn-scoped event flows only from own attribution; foreign and unknown
-  terminals never borrow a pending input id. Unknown attribution contests a
+  start before ownership is known and attribute separately from committed native
+  items. Only an initiating user item carrying a pending broker client id is own.
+  A non-steer user item whose client id does not match a pending initiator is
+  foreign human input. A non-user first item is foreign autonomous input except
+  while presented codex-app-server has a pending own-turn delivery. In that
+  case compaction and other non-user preludes leave ownership open for the
+  initiating user item. An exact native steer item settles its own context entry
+  while leaving initiating attribution untouched, including when it arrives
+  before the queued initiator. A terminal with unresolved ownership attributes
+  unknown. Identity on every turn-scoped event flows only from own attribution.
+  Foreign and unknown terminals never borrow a pending input id. Unknown attribution contests a
   pending delivery and its terminal records indeterminate submission.lost then
   non-retryable invocation.failed, while foreign attribution never contests.
   The declaration is advertised per driver and gates
@@ -122,8 +127,13 @@ predicate: >
   and a cancelled prompt response establishes its interruption.
 authority:
   repo: agent-spaces
-  surface: wrkq T-07849 rev 11 approved by Daedalus on Lance's authority; amended by Daedalus approvals of wrkq T-07962 rev 3 on 2026-09-03, wrkq T-08097 rev 13 on 2026-09-05, wrkq T-08204 rev 2 (C-19934) plus rev 3 attribution reconciliation, and wrkq T-08206 rev 2 (C-19948) on 2026-09-07; agent-harness child-handshake clauses superseded by Lance ruling T-08680 on 2026-09-21; Codex steer ambiguity changed to always fail-open by direct Lance ruling on 2026-09-21. Daedalus approved Antigravity ACP turn evidence in T-14980 revision 7 on 2026-12-01.
+  surface: wrkq T-07849 rev 11 approved by Daedalus on Lance's authority; amended by Daedalus approvals of wrkq T-07962 rev 3 on 2026-09-03, wrkq T-08097 rev 13 on 2026-09-05, wrkq T-08204 rev 2 (C-19934) plus rev 3 attribution reconciliation, and wrkq T-08206 rev 2 (C-19948) on 2026-09-07; agent-harness child-handshake clauses superseded by Lance ruling T-08680 on 2026-09-21; Codex steer ambiguity changed to always fail-open by direct Lance ruling on 2026-09-21. Daedalus approved Antigravity ACP turn evidence in T-14980 revision 7 on 2026-12-01 and aligned presented Codex attribution with T-13668 and T-13687 in T-15353 etag 4 on 2026-12-03.
 source:
+  - wrkq:T-15353 etag 4
+  - wrkq:EN-72003
+  - wrkq:T-13668
+  - wrkq:T-13687
+  - wrkq:EN-57007
   - wrkq:T-14980
   - wrkq:EN-68198
   - wrkq:T-12046
@@ -135,6 +145,7 @@ source:
   - wrkq:T-08204
   - wrkq:T-08206
   - harness/harness-broker/src/drivers/codex-app-server/driver.ts
+  - harness/harness-broker/src/drivers/codex-app-server/driver-events.ts
   - harness/harness-broker/src/drivers/codex-app-server/capabilities.ts
   - architecture/records/invariants/agent-spaces.codex-tui-app-server-presentation.yaml
   - harness/harness-broker/src/invocation-manager.ts
@@ -156,6 +167,7 @@ required_tests:
   - live claude-code-tmux matrix evidence exposes one disposition per tracked prompt without transcript snooping by consumers
   - recorded and live codex-cli-tmux cases prove two matching prompt turns, negative priming and operator controls, and fail-closed lost correlation with no later same-seat drain
   - recorded and live codex-tui cases prove observed start precedes output own foreign autonomous and unknown attribution never borrow identity and unknown terminal correlation fails closed
+  - presented Codex records one executed disposition for the queued initiator after a non-user prelude and records separate absorption when a matching steer item arrives before the initiating item
   - recorded Claude unrelated-terminal then delayed native-start replay emits no inferred cancellation and exactly one executed disposition while preserving absorption contains matching distinct identical inputs duplicate-record suppression recall and teardown
   - before-paste refusal paste-to-Enter failure and after-submit failure preserve truthful deliveryEvidence and possibly-written correlation through later native consumption without terminal rejection
   - an injected Claude body pending beyond 60 seconds does not fail the invocation lose its correlation or gain retry authority from elapsed time

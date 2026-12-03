@@ -49,11 +49,16 @@ predicate: >
   without initial input. Native thread resume preserves provider thread identity
   and the supplied missing-thread policy. Only a missing thread with an allowed
   fallback may start fresh, with explicit evidence. A start without initial input
-  reaches ready without a user message or turn. Other starts, including presented
-  or terminal-hosted execution, unsupported input and ambiguous qualification,
-  use the ordinary binding for the resolved route. The compilers decide before
-  emitting executionRelease, which carries one executable and its positive
-  manifest bindings.
+  reaches ready without a user message or turn. T-15353 extends the same staged
+  qualification to presented codex-app-server on HRC-leased tmux and on the
+  HRC-owned hrcpty supervisor. Both compilers qualify the resolved host and
+  canonical dispatch against the inspected alternative's admission. The hrcpty
+  route remains terminal-hosted with presentation=false and qualifies on its
+  resolved execution. The presented admission, evidence and lifecycle contracts
+  apply to both hosts. Unsupported dispatches, ambiguous qualification and
+  agents or projects outside the active opt-in use the ordinary binding for the
+  resolved route. The compilers decide before emitting executionRelease, which
+  carries one executable and its positive manifest bindings.
   A qualified opt-in with a missing or incompatible alternative refuses
   preparation. Removing the opt-in restores the default on the next new
   preparation. Live control and reattach retain HRC's frozen worker, and saved
@@ -85,8 +90,12 @@ authority: >
   revision 7 on 2026-12-01 and the isolated Codex canary in T-15286 revision 2 on
   2026-12-02. Daedalus approved the standard-HRC per-agent canary in T-15302
   revision 2 under Lance's W-15283 ruling on 2026-12-02 and the broadened headless
-  birth qualification in T-15348 etag 2 under EN-71830 on 2026-12-03.
+  birth qualification in T-15348 etag 2 under EN-71830 on 2026-12-03. Daedalus
+  approved both presented hosts in T-15353 etag 4 under EN-71862 on 2026-12-03.
 source:
+  - wrkq:T-15353 etag 4
+  - wrkq:EN-71862
+  - wrkq:EN-72003
   - wrkq:T-15348 etag 2
   - wrkq:EN-71830
   - wrkq:T-15302 revision 2
@@ -120,7 +129,10 @@ required_tests:
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
   - newly built ordinary v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
   - both release-bound Bun aspd and native raspd prepare headless Codex against the isolated Rust canary release and refuse a presented Codex request without executionRelease
-  - both standard release compilers select the inspected Rust alternative for qualified opted-in Faber fresh, resumed, JSON Schema, local-image and idle headless Codex births and positively bind Bun for same-project controls, other projects, and presented or terminal-hosted cases
+  - both standard release compilers select the inspected Rust alternative for qualified opted-in Faber fresh, resumed, JSON Schema, local-image and idle headless Codex births and positively bind Bun for same-project controls and other projects
+  - both standard release compilers agree on qualified opted-in Faber tmux and hrcpty preparations, including hrcpty with presentation=false, with positive worker bindings and the ordinary binding outside the staged qualification
+  - real standard HRC tmux and hrcpty Codex runs show the selected Rust worker, release-local helpers, one app-server, stock TUI attachment, cold and warm delivery, provider continuation, and lease cleanup
+  - durable reconnect evidence for presented Codex preserves the runtime and frozen worker identity through subsequent turn evidence
   - real headless Codex runs preserve saved-thread identity and missing-thread policy, accept supported local images, deliver per-turn JSON Schema on cold and warm guarded or exclusive turns, and reach ready on an idle start without a synthetic turn before accepting later input
   - standard HRC uses the exact selected payload and commits the fresh Faber and Bun control turns, and opt-out restores Bun for a fresh Faber birth while the existing Rust invocation remains on its frozen worker
   - neither caller input nor selectedProfile brokerDriver can select or override plan.execution.driver and its canonical start request
