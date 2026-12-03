@@ -41,14 +41,19 @@ predicate: >
   Both Bun aspd and native raspd select it only when one atomically published
   ASP namespace policy opts in the exact compile agent and project and the
   canonical dispatch qualifies. The first opt-in is Faber in agent-spaces.
-  Qualification requires a fresh, terminal-free Codex app-server birth over
-  stdio with nonempty text-only initial user input, text response mode,
-  deny-only permissions and the qualified HRC lifecycle. Other starts use the
-  ordinary binding for the resolved route, including carried continuations,
-  explicit thread resumes, structured responses, non-text input, presented
-  hosting and ambiguous qualification. The compilers decide before emitting
-  executionRelease, which carries one executable and its positive manifest
-  bindings.
+  T-15348 extends qualification for terminal-free Codex app-server births over
+  stdio with deny-only permissions and the qualified HRC lifecycle. Both
+  compilers qualify the canonical dispatch against the inspected alternative's
+  admission, including saved Codex continuations and explicit thread resumes,
+  text and supported local images, per-turn JSON Schema output, and starts
+  without initial input. Native thread resume preserves provider thread identity
+  and the supplied missing-thread policy. Only a missing thread with an allowed
+  fallback may start fresh, with explicit evidence. A start without initial input
+  reaches ready without a user message or turn. Other starts, including presented
+  or terminal-hosted execution, unsupported input and ambiguous qualification,
+  use the ordinary binding for the resolved route. The compilers decide before
+  emitting executionRelease, which carries one executable and its positive
+  manifest bindings.
   A qualified opt-in with a missing or incompatible alternative refuses
   preparation. Removing the opt-in restores the default on the next new
   preparation. Live control and reattach retain HRC's frozen worker, and saved
@@ -79,8 +84,11 @@ authority: >
   and Lance on 2026-09-21. Daedalus approved Antigravity hosting in T-14980
   revision 7 on 2026-12-01 and the isolated Codex canary in T-15286 revision 2 on
   2026-12-02. Daedalus approved the standard-HRC per-agent canary in T-15302
-  revision 2 under Lance's W-15283 ruling on 2026-12-02.
+  revision 2 under Lance's W-15283 ruling on 2026-12-02 and the broadened headless
+  birth qualification in T-15348 etag 2 under EN-71830 on 2026-12-03.
 source:
+  - wrkq:T-15348 etag 2
+  - wrkq:EN-71830
   - wrkq:T-15302 revision 2
   - wrkq:EN-71566
   - wrkq:EN-71556
@@ -112,7 +120,8 @@ required_tests:
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
   - newly built ordinary v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
   - both release-bound Bun aspd and native raspd prepare headless Codex against the isolated Rust canary release and refuse a presented Codex request without executionRelease
-  - both standard release compilers select the inspected Rust alternative for a qualified opted-in Faber birth and positively bind Bun for the same-project control, other project, presented or terminal-hosted, continuation and JSON-schema cases
+  - both standard release compilers select the inspected Rust alternative for qualified opted-in Faber fresh, resumed, JSON Schema, local-image and idle headless Codex births and positively bind Bun for same-project controls, other projects, and presented or terminal-hosted cases
+  - real headless Codex runs preserve saved-thread identity and missing-thread policy, accept supported local images, deliver per-turn JSON Schema on cold and warm guarded or exclusive turns, and reach ready on an idle start without a synthetic turn before accepting later input
   - standard HRC uses the exact selected payload and commits the fresh Faber and Bun control turns, and opt-out restores Bun for a fresh Faber birth while the existing Rust invocation remains on its frozen worker
   - neither caller input nor selectedProfile brokerDriver can select or override plan.execution.driver and its canonical start request
   - pi and pi-sdk remain unselectable even when retained implementation packages or bindings are present
