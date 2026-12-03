@@ -53,14 +53,11 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   (`resolveSigningIdentity` in `scripts/aspd-service/daemon-launch.ts`). A stable identity keeps macOS TCC grants
   across releases; an ad hoc cdhash changes every build and re-prompts. max3, hrcdev and mini were re-signed this way
   on 2026-12-01.
-- **Release retention at activation (21f205f3, R-00600).** After a successful activation, `<ns>/releases` is pruned
-  to the active release, the previous selection, the newest 3 by release-id timestamp, and any release whose path a
-  running process names on its command line (`ps -Ao command`; `scripts/aspd-service/release-retention.ts`). The
-  activation result's `retention` is `{kept, removed, inUse, failed}`, also in `activations.ndjson`; `aspd-status`
-  does not show it. A failed `ps` removes nothing and never fails the activation. So a rollback reaches only releases
-  retention kept, and any seat's `just install` prunes the system namespace: on 2026-11-08 it kept 8, all in use by
-  long-lived seats' `harness-broker` processes, and 057de3dc (the last legacy system release) was gone. On
-  2026-11-29 (ed9ff9fe) it kept 3 (2 in use) and removed 9, c842914d among them (`activations.ndjson`).
+- **Release retention at activation (T-15378).** Activation preserves every installed release path in
+  `<ns>/releases`, including the previous selection and older releases that frozen archive readers can still need.
+  The activation result and `activations.ndjson` record the installed directory inventory in `retention.kept`.
+  The legacy `removed`, `inUse` and `failed` arrays are empty on a successful inventory. Reclamation is a separate
+  operation. Release builds still prune their separate output root.
 - `aspd-status <ns>`: `namespace`, `socketPath`, `supervisor` (with `enabled`: null on launchd, the unit's
   `is-enabled` on systemd), `supervisorPid` (dfa8e838) and `launchdPid` (launchd or unsupervised only; omitted on
   systemd, where `frontDoor` reports `raspdSupervisor`/`raspdSupervisorPid`) (all null when unsupervised),
@@ -156,9 +153,8 @@ just aspd-activate $NS <pre-sole id>                       # refuses; still serv
 just aspd-front-door-disable $NS                           # refuses while sole
 just aspd-front-door-enable $NS; just aspd-front-door-disable $NS  # from sole -> fronted -> direct
 just install-asp-release $LEGACY $NS/releases                # a pre-c9f35e8f release; see Gotchas for where one survives
-sh -c 'sleep 300; :' $NS/releases/<older id>/libexec/harness-broker >/dev/null 2>&1 &   # holds one release "in use"
-just aspd-activate $NS <legacy id>                         # executableMode legacy-release; one legacy-fallback line; retention keeps the held one
-just aspd-activate $NS <fixed id>                          # after killing the sleeper: retention.removed names it
+just aspd-activate $NS <legacy id>                         # executableMode legacy-release; one legacy-fallback line
+just aspd-activate $NS <fixed id>                          # retention.kept inventories all installed releases
 just aspd-stop $NS; just aspd-status $NS                   # runningProcess null, unavailable
 just aspd-status ~/praesidium/var/aspd                     # same launchdPid and raspdLaunchdPid: untouched
 jq .pid ~/praesidium/var/run/cardo/kernels/aspd.json; stat -f %m ~/praesidium/var/run/cardo/kernels/aspd.json   # unchanged
@@ -230,10 +226,9 @@ inherits no seat variables and its kernel record stays in the scratch; `T-14890/
   list `raspd.sole/v1`. On a fronted namespace the legacy release refuses first (`namespace is fronted and
   release … does not contain raspd`), so the "sole-enable refuses on a pre-sole release" leg needs a scratch-clone build
   at a commit before a7bc2bf7 that has raspd.
-- To see retention on a scratch namespace, install more than five releases first: with seven installed, activating
-  the legacy one while a sleeper held af8c8306 removed 2336a218 and 356f3344 and kept af8c8306 as `inUse`; the next
-  fixed activation then removed af8c8306 (2026-11-09, `T-12763/06-aspd/activate-{legacy,fixed}.json`). Detach any such
-  sleeper (`>/dev/null 2>&1 &`) or `avs rec` waits on it.
+- To distinguish preservation from the old pruning rule, repeat activation with at least one installed release
+  older than the newest three and absent from the previous selection and live processes. Compare the full installed
+  directory inventory. Use the original frozen reader for any archived-evidence qualification.
 - A scratch activation in fixed mode writes and signs `<ns>/bin/*` inside the scratch, with no system write
   (2026-11-02, `T-12323/06-aspd/drive.txt`, when it signed ad hoc). It picks the signing identity like any activation,
   so on a node with the signing keychain it now signs as the node identity; set `codeSigningIdentity: "-"` to keep a

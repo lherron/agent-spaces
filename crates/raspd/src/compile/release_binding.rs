@@ -5,7 +5,7 @@ use crate::json::J;
 use crate::reads::jspath::{dirname, join, resolve};
 use crate::reads::patterns::validate_token;
 use crate::release::Release;
-use harness_broker_experimental::protocol::{DRIVER, Dispatch};
+use harness_broker_experimental::protocol::{CLAUDE, CLAUDE_TMUX, DRIVER, Dispatch};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::Path;
@@ -90,26 +90,32 @@ pub(super) fn execution_release(
     let (executable, mut hosted) = if use_rust {
         let alternative = manifest
             .get("workerAlternatives")
-            .and_then(|a| a.get(DRIVER));
-        let name = s(alternative.and_then(|a| a.get("executable")));
+            .and_then(|a| a.get(driver));
+        let executable_name = "harness-broker-experimental";
         let qualification = s(alternative.and_then(|a| a.get("qualification")));
-        let executable = match (name, qualification) {
-            (Some("harness-broker-experimental"), Some("headless-and-presented-codex/v1")) => {
-                worker_executable(&manifest, &root, "harness-broker-experimental")
-            }
-            (Some("harness-broker-experimental"), Some("fresh-headless-codex-text/v1"))
-                if !presented =>
-            {
-                worker_executable(&manifest, &root, "harness-broker-experimental")
-            }
-            _ => None,
-        }
+        let qualified = match (driver, qualification) {
+            (DRIVER, Some("fresh-headless-codex-text/v1")) => !presented,
+            (DRIVER, Some("headless-and-presented-codex/v1"))
+            | (CLAUDE, Some("claude-hrcpty-supervisor/v1"))
+            | (CLAUDE_TMUX, Some("claude-tmux-hrc-pane/v1")) => true,
+            _ => false,
+        };
+        let identity_bound = manifest
+            .get("executables")
+            .and_then(|e| e.get(executable_name))
+            .and_then(|e| e.get("embeddedIdentity"))
+            == Some(&J::Bool(true));
+        let executable = (qualified
+            && identity_bound
+            && s(alternative.and_then(|a| a.get("executable"))) == Some(executable_name))
+        .then(|| worker_executable(&manifest, &root, executable_name))
+        .flatten()
         .filter(|path| {
             use std::os::unix::fs::PermissionsExt;
             std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
         })
         .ok_or_else(|| fwd(crate::reason!("release_worker_driver_unavailable")))?;
-        (executable, vec![DRIVER.to_owned()])
+        (executable, vec![driver.to_owned()])
     } else {
         let Some((_, executable)) = workers.iter().find(|(d, _)| d == driver) else {
             return Err(fwd(crate::reason!("release_worker_driver_unavailable")));
@@ -207,8 +213,10 @@ fn read_worker_policy(root: &Path) -> Result<Option<WorkerPolicy>, Fwd> {
             overrides.iter().all(|entry| {
                 validate_token(&entry.agent, "agent").is_none()
                     && entry.scope == "all-projects"
-                    && entry.driver == DRIVER
-                    && seen.insert(&entry.agent)
+                    && (entry.driver == DRIVER
+                        || (entry.agent == "rector"
+                            && matches!(entry.driver.as_str(), CLAUDE | CLAUDE_TMUX)))
+                    && seen.insert((&entry.agent, &entry.driver))
             })
         }
     };
@@ -264,12 +272,85 @@ fn scope_subject(req: &J) -> Option<ScopeSubject<'_>> {
     })
 }
 
-pub(super) fn uses_rust_codex(
+pub(super) fn uses_rust_worker(
     release: &Release,
     req: &J,
     execution: &J,
     presented: bool,
 ) -> Result<bool, Fwd> {
+    let Some(driver @ (DRIVER | CLAUDE | CLAUDE_TMUX)) = s(execution.get("driver")) else {
+        return Ok(false);
+    };
+    let Some(subject) = scope_subject(req) else {
+        return Ok(false);
+    };
+    if !(if driver == DRIVER {
+        qualified_codex(req, execution, presented)
+    } else {
+        qualified_claude(execution, driver)
+    }) {
+        return Ok(false);
+    }
+    Ok(match read_worker_policy(&release.root)? {
+        Some(WorkerPolicy::Scoped { overrides }) => {
+            driver == DRIVER
+                && subject.scoped_match
+                && overrides.iter().any(|entry| {
+                    entry.agent == subject.agent
+                        && Some(entry.project.as_str()) == subject.project.as_deref()
+                })
+        }
+        Some(WorkerPolicy::Cohort { overrides }) => {
+            let opted_in = overrides.iter().any(|entry| {
+                entry.driver == driver
+                    && (entry.agent == subject.agent
+                        || entry.agent == subject.declared_agent
+                        || Some(entry.agent.as_str()) == subject.placed_agent.as_deref())
+            });
+            if opted_in && !subject.cohort_match {
+                return Err(fwd(crate::reason!("configured_context_mismatch")));
+            }
+            opted_in
+        }
+        None => false,
+    })
+}
+
+/// HRC allocates the terminal lease required by the selected hosting recipe.
+fn qualified_claude(execution: &J, driver: &str) -> bool {
+    let (host, process_execution) = if driver == CLAUDE {
+        ("hrcpty", "supervisor-process")
+    } else {
+        ("tmux", "broker-process")
+    };
+    let hosting = execution.get("hosting");
+    let spec = execution
+        .get("dispatchRequest")
+        .and_then(|d| d.get("startRequest"))
+        .and_then(|start| start.get("spec"));
+    let driver_spec = spec.and_then(|spec| spec.get("driver"));
+    let harness = spec.and_then(|spec| spec.get("harness"));
+    let process = spec.and_then(|spec| spec.get("process"));
+    let interaction = spec.and_then(|spec| spec.get("interaction"));
+    s(execution.get("protocol")) == Some("harness-broker/0.2")
+        && hosting.and_then(|h| h.get("terminalRequired")) == Some(&J::Bool(true))
+        && s(hosting.and_then(|h| h.get("terminalHost"))) == Some(host)
+        && s(hosting.and_then(|h| h.get("processExecution"))) == Some(process_execution)
+        && s(hosting.and_then(|h| h.get("executionTransport"))) == Some("pty")
+        && s(driver_spec.and_then(|d| d.get("kind"))) == Some(driver)
+        && s(driver_spec.and_then(|d| d.get("terminalHost"))) == Some(host)
+        && s(harness.and_then(|h| h.get("frontend"))) == Some("claude-code")
+        && s(harness.and_then(|h| h.get("provider"))) == Some("anthropic")
+        && s(harness.and_then(|h| h.get("driver"))) == Some(driver)
+        && s(process
+            .and_then(|p| p.get("harnessTransport"))
+            .and_then(|t| t.get("kind")))
+            == Some("pty")
+        && process.and_then(|p| p.get("execution")).is_none()
+        && s(interaction.and_then(|i| i.get("mode"))) == Some("interactive")
+}
+
+fn qualified_codex(req: &J, execution: &J, presented: bool) -> bool {
     let hosting = execution.get("hosting");
     let terminal_host = s(hosting.and_then(|h| h.get("terminalHost")));
     let process_execution = s(hosting.and_then(|h| h.get("processExecution")));
@@ -287,7 +368,6 @@ pub(super) fn uses_rust_codex(
         terminal_host.is_none() && process_execution == Some("broker-process")
     };
     if !qualified_host
-        || s(execution.get("driver")) != Some(DRIVER)
         || s(execution.get("protocol")) != Some("harness-broker/0.2")
         || s(hosting.and_then(|h| h.get("executionTransport"))) != Some("jsonrpc-stdio")
         || req
@@ -295,16 +375,13 @@ pub(super) fn uses_rust_codex(
             .and_then(|p| p.get("permissionPolicy"))
             .is_some_and(|p| s(p.get("mode")) != Some("deny"))
     {
-        return Ok(false);
-    }
-    let Some(subject) = scope_subject(req) else {
-        return Ok(false);
+        return false;
     };
     let Some(mut dispatch) = execution
         .get("dispatchRequest")
         .and_then(|d| serde_json::from_str::<serde_json::Value>(&d.to_json()).ok())
     else {
-        return Ok(false);
+        return false;
     };
     // HRC removes locked keys from the dispatch channel when freezing the start.
     let locked = dispatch["startRequest"]["spec"]["process"]["lockedEnv"].clone();
@@ -317,31 +394,7 @@ pub(super) fn uses_rust_codex(
     // The standard HRC unix route supplies its keep-alive overlay after compile
     // when omitted. Any supplied overlay is validated by the same worker parser.
     let driver = &dispatch["startRequest"]["spec"]["driver"];
-    if (driver["presentation"] == "codex-tui") != presented
-        || driver["permissionPolicy"] != serde_json::json!({"mode":"deny"})
-        || Dispatch::parse(&dispatch, true).is_err()
-    {
-        return Ok(false);
-    }
-    Ok(match read_worker_policy(&release.root)? {
-        Some(WorkerPolicy::Scoped { overrides }) => {
-            subject.scoped_match
-                && overrides.iter().any(|entry| {
-                    entry.agent == subject.agent
-                        && Some(entry.project.as_str()) == subject.project.as_deref()
-                })
-        }
-        Some(WorkerPolicy::Cohort { overrides }) => {
-            let opted_in = overrides.iter().any(|entry| {
-                entry.agent == subject.agent
-                    || entry.agent == subject.declared_agent
-                    || Some(entry.agent.as_str()) == subject.placed_agent.as_deref()
-            });
-            if opted_in && !subject.cohort_match {
-                return Err(fwd(crate::reason!("configured_context_mismatch")));
-            }
-            opted_in
-        }
-        None => false,
-    })
+    (driver["presentation"] == "codex-tui") == presented
+        && driver["permissionPolicy"] == serde_json::json!({"mode":"deny"})
+        && Dispatch::parse(&dispatch, true).is_ok()
 }

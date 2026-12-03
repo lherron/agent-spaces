@@ -3,7 +3,7 @@
 //! and the compile response with its execution release.
 use super::broker_spec::{EnvPairs, claude_driver, env_json, terminal_host};
 use super::plan::Plan;
-use super::release_binding::{execution_release, uses_rust_codex};
+use super::release_binding::{execution_release, uses_rust_worker};
 use super::selection::{Harness, Selection};
 use super::util::{hash, now_iso};
 use super::{Fwd, s};
@@ -267,7 +267,7 @@ pub(super) fn finalize(
         ]),
     );
     execution.set("dispatchRequest", dispatch_request);
-    let use_rust = uses_rust_codex(release, req, &execution, presented)?;
+    let use_rust = uses_rust_worker(release, req, &execution, presented)?;
     let execution_release =
         execution_release(release, "harness-broker/0.2", &worker, presented, use_rust)?;
     let mut artifacts = J::obj([("materializedBundleRoot", J::str(bundle_root))]);

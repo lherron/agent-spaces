@@ -1,13 +1,10 @@
 /**
- * Release retention at activation. Each install adds a ~270 MB read-only
- * release dir under `<ns>/releases`; without a bound they fill the disk (mini
- * reached 15 GiB free with 22 releases, R-00600).
+ * Bounded retention for sealed release build outputs. Installed releases are
+ * preserved at activation because archived invocations can still need them.
  *
  * Kept: the active release, the rollback (`previousReleaseId`), the newest
  * {@link RETAINED_RECENT_RELEASES} by release timestamp, and every release a
- * running process still runs from. Long-lived seats keep their broker and hook
- * binaries from the release they started on, so a newer activation does not
- * make an older release unused.
+ * running process still runs from.
  */
 import { spawnSync } from 'node:child_process'
 import { chmodSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'

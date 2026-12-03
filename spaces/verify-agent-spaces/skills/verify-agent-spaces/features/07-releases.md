@@ -33,8 +33,8 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   clone, 2026-11-09). With neither rbuild nor cargo on PATH it refuses `cargo is not on PATH; building raspd needs it…`,
   exit 1, after the Bun compiles.
 - **Build-root retention (c96e0364).** After a successful build the output root is pruned to the newest 5 releases,
-  the one just built and any release a running process names (`pruneReleases`, shared with feature 6's activation
-  retention; stderr `[asp-release] retention {kept, removed, inUse, failed}`). Only names matching the release-id
+  the one just built and any release a running process names (`pruneReleases`; stderr
+  `[asp-release] retention {kept, removed, inUse, failed}`). Only names matching the release-id
   pattern are candidates: hidden staging dirs and other names survive. The default root is shared with `just install`,
   so never point a drive's build at it. The root defaults to
   `$ASP_RELEASE_BUILD_ROOT` or `~/.local/state/praesidium/asp-release-builds`; a relative root refuses `output root

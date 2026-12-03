@@ -68,6 +68,7 @@ function binding(label: 'a'): AspdReleaseBinding {
   return {
     identity: releaseIdentity,
     releaseRoot,
+    rustWorkers: {},
     workers: {
       'codex-app-server': { executable, hostedDrivers },
       'claude-code-tmux': { executable, hostedDrivers },

@@ -18,10 +18,11 @@ import type { AspReleaseIdentity } from 'spaces-harness-broker-protocol'
 import { createRuntimeCompiler, runtimeDependencies } from '../runtime-compiler.js'
 import {
   LEGACY_RUST_CODEX_QUALIFICATION,
-  RUST_CODEX_ALTERNATIVE,
-  RUST_CODEX_DRIVER,
+  type RustWorkerDriver,
+  isRustWorkerDriver,
+  matchesRustWorkerAlternative,
   presentsInvocation,
-  usesRustCodex,
+  usesRustWorker,
   workerPolicyNamespace,
 } from '../worker-policy.js'
 import { asRecord } from './json-record.js'
@@ -39,14 +40,14 @@ export interface AspdReleaseBinding {
   identity: AspReleaseIdentity
   releaseRoot: string
   workers: Record<string, AspdWorkerBinding>
-  rustCodexWorker?: AspdWorkerBinding | undefined
+  rustWorkers: Partial<Record<RustWorkerDriver, AspdWorkerBinding>>
   claudeStatuslineSource: { path: string; sha256: string; required: true }
 }
 
 interface ReleaseManifest {
   releaseId?: unknown
   sourceCommit?: unknown
-  executables?: Record<string, { launcher?: unknown } | undefined>
+  executables?: Record<string, { launcher?: unknown; embeddedIdentity?: unknown } | undefined>
   workerBindings?: Record<string, unknown> | undefined
   workerAlternatives?: Record<string, { executable?: unknown; qualification?: unknown } | undefined>
   workerPresentation?: Record<string, unknown> | undefined
@@ -103,31 +104,33 @@ function bindWorkers(
   return workers
 }
 
-/** The qualified Rust Codex alternative, or undefined: an eligible request then refuses. */
-function bindRustCodexWorker(
+/** Bind only the declared, identity-bound alternatives for each qualified driver. */
+function bindRustWorkers(
   manifest: ReleaseManifest,
   releaseRoot: string,
   releaseId: string
-): AspdReleaseBinding['rustCodexWorker'] {
-  const alternative = manifest.workerAlternatives?.[RUST_CODEX_DRIVER]
-  if (
-    alternative?.executable !== RUST_CODEX_ALTERNATIVE.executable ||
-    (alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification &&
-      alternative.qualification !== LEGACY_RUST_CODEX_QUALIFICATION)
-  ) {
-    return undefined
-  }
-  const launcher = manifest.executables?.[alternative.executable]?.launcher
-  if (typeof launcher !== 'string') return undefined
-  try {
-    return {
-      executable: releaseExecutable(releaseRoot, releaseId, launcher),
-      hostedDrivers: [RUST_CODEX_DRIVER],
-      headlessOnly: alternative.qualification === LEGACY_RUST_CODEX_QUALIFICATION,
+): AspdReleaseBinding['rustWorkers'] {
+  const workers: AspdReleaseBinding['rustWorkers'] = {}
+  for (const [driver, alternative] of Object.entries(manifest.workerAlternatives ?? {})) {
+    if (
+      !isRustWorkerDriver(driver) ||
+      typeof alternative?.executable !== 'string' ||
+      !matchesRustWorkerAlternative(driver, alternative.executable, alternative.qualification)
+    )
+      continue
+    const executable = manifest.executables?.[alternative.executable]
+    if (executable?.embeddedIdentity !== true || typeof executable.launcher !== 'string') continue
+    try {
+      workers[driver] = {
+        executable: releaseExecutable(releaseRoot, releaseId, executable.launcher),
+        hostedDrivers: [driver],
+        headlessOnly: alternative.qualification === LEGACY_RUST_CODEX_QUALIFICATION,
+      }
+    } catch {
+      // Leave the alternative unavailable so an eligible preparation refuses.
     }
-  } catch {
-    return undefined
   }
+  return workers
 }
 
 function bindClaudeStatusline(
@@ -178,12 +181,11 @@ export function resolveAspdReleaseBinding(
     throw new Error(`release manifest does not match compiled-in identity ${releaseId}`)
   }
   const workers = bindWorkers(manifest, releaseRoot, releaseId)
-  const rustCodexWorker = bindRustCodexWorker(manifest, releaseRoot, releaseId)
   return {
     identity: { ...identity },
     releaseRoot,
     workers,
-    rustCodexWorker,
+    rustWorkers: bindRustWorkers(manifest, releaseRoot, releaseId),
     claudeStatuslineSource: bindClaudeStatusline(manifest, releaseRoot, releaseId),
   }
 }
@@ -219,7 +221,7 @@ export function createReleaseBoundAspcService(
       if (!response.ok) return response
       const brokerDriver = response.plan.execution.driver
       const defaultWorker = binding.workers[brokerDriver]
-      const rust = usesRustCodex(namespace, req.compileRequest, response.plan)
+      const rust = usesRustWorker(namespace, req.compileRequest, response.plan)
       if (rust === 'subject-mismatch') {
         return {
           schemaVersion: response.schemaVersion,
@@ -235,7 +237,8 @@ export function createReleaseBoundAspcService(
           ],
         }
       }
-      const worker = rust ? binding.rustCodexWorker : defaultWorker
+      const worker =
+        rust && isRustWorkerDriver(brokerDriver) ? binding.rustWorkers[brokerDriver] : defaultWorker
       if (worker === undefined || (worker.headlessOnly && presentsInvocation(response.plan))) {
         const diagnostic = {
           level: 'error' as const,

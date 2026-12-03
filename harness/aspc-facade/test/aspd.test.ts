@@ -96,6 +96,7 @@ function fakeRelease(base: string, manifestOverrides: Record<string, unknown> = 
 const binding: AspdReleaseBinding = {
   identity: IDENTITY,
   releaseRoot: '/releases/asp-x',
+  rustWorkers: {},
   workers: {
     'codex-app-server': {
       executable: '/releases/asp-x/harness-broker',

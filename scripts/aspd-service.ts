@@ -82,7 +82,6 @@ import {
   stopRaspd,
 } from './aspd-service/raspd.ts'
 import { supportsFixedExecutableReleaseRoot } from './aspd-service/release-compatibility.ts'
-import { pruneReleases } from './aspd-service/release-retention.ts'
 import {
   jobName,
   jobPid,
@@ -190,13 +189,14 @@ async function supervise(nsInput: string, name: string): Promise<Record<string, 
   }
 }
 
-/** Prune old releases after a successful activation; never fails the activation. */
-function retainReleases(releasesDir: string, selection: ActiveSelection): unknown {
+/** Report preserved installed paths without treating process visibility as reclamation authority. */
+function installedReleaseRetention(releasesDir: string): unknown {
   try {
-    return pruneReleases(releasesDir, {
-      activeReleaseId: selection.releaseId,
-      previousReleaseId: selection.previousReleaseId,
-    })
+    const kept = readdirSync(releasesDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()
+    return { kept, removed: [], inUse: [], failed: [] }
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) }
   }
@@ -266,7 +266,7 @@ async function activate(nsInput: string, releaseId: string): Promise<Record<stri
     executableMode: useFixedExecutables ? 'fixed' : 'legacy-release',
     ...(stableExecutables !== undefined ? { stableExecutables } : {}),
     ...(fronted ? { raspdRetired, raspdStarted: await startRaspd(p, config, selection) } : {}),
-    retention: retainReleases(p.releases, selection),
+    retention: installedReleaseRetention(p.releases),
     completedAt: new Date().toISOString(),
   }
   appendFileSync(p.activations, `${JSON.stringify(result)}\n`)

@@ -26,10 +26,12 @@ Builds require a clean checkout so `sourceCommit` names the exact input. The
 builder does not install Bun dependencies; prepare those before building.
 After a successful build and inspection, the builder prunes its output root,
 keeping the newest five releases, the build just completed, and any older release
-named in a running process's command line. This reuses aspd activation's reference
-scan, covering both the configured root and its real path. A failed reference or
+named in a running process's command line. The scan covers both the configured
+root and its real path. A failed reference or
 directory scan skips pruning. Hidden in-progress staging directories are untouched.
 Retention results or scan errors go to stderr; stdout remains the release inspection.
+ASP activation preserves all installed release directories, including releases
+that archived invocations still reference for evidence recovery.
 The native `raspd` build requires Cargo and its locked dependencies.
 On Apple silicon, an available `rbuild` sends the native build to build1 and pulls
 the macOS binary back; it falls back locally when build1 is unavailable. Without
@@ -111,9 +113,10 @@ immutable package tarballs into any other store that must satisfy the lock.
 Running producer `just install` independently on each node creates timestamp
 churn rather than deploying the same artifact.
 
-## Per-agent Rust Codex policy
+## Per-agent Rust worker policy
 
-A standard release includes the identity-bound Rust Codex alternative and keeps
+A standard release includes identity-bound Rust alternatives for Codex and the
+two managed Claude Code drivers. It keeps
 the existing `workerBindings` defaults. Both compilers read the same
 `worker-policy.json` in the ASP service namespace on each qualifying preparation.
 A missing policy or an empty `overrides` array selects the default workers.
@@ -135,9 +138,12 @@ projectless `agent:faber`:
 ```
 
 Both compilers use the resolved managed driver and its hosting configuration.
-This covers terminal-free Codex, tmux Codex, and hrcpty Codex with or without
-the viewer. Other agents and explicit non-Codex selections keep their ordinary
-manifest bindings. An eligible start whose serving release lacks the qualified
+Faber covers terminal-free Codex, tmux Codex, and hrcpty Codex with or without
+the viewer. Rector can opt in to `claude-code-hrcpty` and `claude-code-tmux` with
+one all-projects entry per driver, including for projectless `agent:rector`.
+Both Claude routes require their existing HRC terminal leases with either
+viewer setting. Routes outside the policy use their ordinary manifest
+bindings. An eligible start whose serving release lacks the qualified
 alternative returns `release_worker_driver_unavailable` before HRC hosts it.
 
 The earlier project-scoped format remains readable:
@@ -149,8 +155,11 @@ The earlier project-scoped format remains readable:
 }
 ```
 
-For rollback, publish `aspd-worker-policy/v1` with `"overrides": []`. The empty
-v1 policy also works with releases that predate v2. Policy changes
+Activate and verify a compatible release before adding Rector entries. To roll
+back Rector, publish the v2 policy with just the Rector Claude entries removed
+and verify the remaining entries, including Faber. Do this before any switch
+to an older producer that predates Claude alternatives. To disable all cohorts,
+the empty v1 policy also works with releases that predate v2. Policy changes
 take effect on the next preparation without restarting ASP or HRC. A live HRC
 runtime retains its frozen executable and release for warm turns and reattach.
 Keep its release available through drain. `prae runtime list --agent faber

@@ -10,6 +10,8 @@ export const WORKER_POLICY_FILE = 'worker-policy.json'
 const SCOPED_POLICY = 'aspd-worker-policy/v1'
 const COHORT_POLICY = 'aspd-worker-policy/v2'
 export const RUST_CODEX_DRIVER = 'codex-app-server'
+export const RUST_CLAUDE_DRIVER = 'claude-code-hrcpty'
+export const RUST_CLAUDE_TMUX_DRIVER = 'claude-code-tmux'
 export const RUST_CODEX_ALTERNATIVE = {
   executable: 'harness-broker-experimental',
   qualification: 'headless-and-presented-codex/v1',
@@ -17,11 +19,42 @@ export const RUST_CODEX_ALTERNATIVE = {
 
 export const LEGACY_RUST_CODEX_QUALIFICATION = 'fresh-headless-codex-text/v1'
 
+export const RUST_WORKER_ALTERNATIVES = {
+  [RUST_CODEX_DRIVER]: RUST_CODEX_ALTERNATIVE,
+  [RUST_CLAUDE_DRIVER]: {
+    executable: RUST_CODEX_ALTERNATIVE.executable,
+    qualification: 'claude-hrcpty-supervisor/v1',
+  },
+  [RUST_CLAUDE_TMUX_DRIVER]: {
+    executable: RUST_CODEX_ALTERNATIVE.executable,
+    qualification: 'claude-tmux-hrc-pane/v1',
+  },
+} as const
+
+export type RustWorkerDriver = keyof typeof RUST_WORKER_ALTERNATIVES
+
+export function isRustWorkerDriver(driver: unknown): driver is RustWorkerDriver {
+  return typeof driver === 'string' && Object.hasOwn(RUST_WORKER_ALTERNATIVES, driver)
+}
+
+export function matchesRustWorkerAlternative(
+  driver: RustWorkerDriver,
+  executable: unknown,
+  qualification: unknown
+): boolean {
+  const expected = RUST_WORKER_ALTERNATIVES[driver]
+  return (
+    executable === expected.executable &&
+    (qualification === expected.qualification ||
+      (driver === RUST_CODEX_DRIVER && qualification === LEGACY_RUST_CODEX_QUALIFICATION))
+  )
+}
+
 type WorkerPolicy =
   | { schemaVersion: typeof SCOPED_POLICY; overrides: { agent: string; project: string }[] }
   | {
       schemaVersion: typeof COHORT_POLICY
-      overrides: { agent: string; scope: 'all-projects'; driver: typeof RUST_CODEX_DRIVER }[]
+      overrides: { agent: string; scope: 'all-projects'; driver: RustWorkerDriver }[]
     }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -47,14 +80,17 @@ export function parseWorkerPolicy(contents: string): WorkerPolicy {
         typeof entry['agent'] !== 'string' ||
         validateToken(entry['agent'], 'agent') !== undefined ||
         entry['scope'] !== 'all-projects' ||
-        entry['driver'] !== RUST_CODEX_DRIVER
+        !isRustWorkerDriver(entry['driver']) ||
+        (entry['driver'] !== RUST_CODEX_DRIVER && entry['agent'] !== 'rector')
       ) {
         throw new Error('invalid ASP worker policy override')
       }
       const agent = entry['agent']
-      if (seen.has(agent)) throw new Error(`duplicate ASP worker policy override: ${agent}`)
-      seen.add(agent)
-      return { agent, scope: entry['scope'], driver: entry['driver'] } as const
+      const driver = entry['driver']
+      const key = `${agent}:${driver}`
+      if (seen.has(key)) throw new Error(`duplicate ASP worker policy override: ${key}`)
+      seen.add(key)
+      return { agent, scope: entry['scope'], driver } as const
     })
     return { schemaVersion: COHORT_POLICY, overrides }
   }
@@ -171,16 +207,69 @@ export function presentsInvocation(
   )
 }
 
-/** Mirror the qualified unix worker's Dispatch::parse for compiler-produced plans. */
-export function usesRustCodex(
+type CompilePlan = Extract<AspcCompileHarnessInvocationResponse, { ok: true }>['plan']
+
+/** HRC allocates the terminal lease required by the selected hosting recipe. */
+function qualifiedClaude(plan: CompilePlan, kind: RustWorkerDriver): boolean {
+  const { dispatchRequest, hosting, protocol } = plan.execution
+  const { driver, harness, process, interaction } = dispatchRequest.startRequest.spec
+  const hrcpty = kind === RUST_CLAUDE_DRIVER
+  const host = hrcpty ? 'hrcpty' : 'tmux'
+  return (
+    protocol === 'harness-broker/0.2' &&
+    hosting.executionTransport === 'pty' &&
+    hosting.terminalRequired &&
+    hosting.terminalHost === host &&
+    hosting.processExecution === (hrcpty ? 'supervisor-process' : 'broker-process') &&
+    driver.kind === kind &&
+    'terminalHost' in driver &&
+    driver['terminalHost'] === host &&
+    harness.frontend === 'claude-code' &&
+    harness.provider === 'anthropic' &&
+    harness.driver === kind &&
+    process?.harnessTransport?.kind === 'pty' &&
+    process.execution === undefined &&
+    interaction?.mode === 'interactive'
+  )
+}
+
+export function usesRustWorker(
   namespace: string | undefined,
   req: AspcCompileHarnessInvocationRequest['compileRequest'],
-  plan: Extract<AspcCompileHarnessInvocationResponse, { ok: true }>['plan']
+  plan: CompilePlan
 ): boolean | 'subject-mismatch' {
-  const { execution } = plan
-  if (namespace === undefined || execution.driver !== RUST_CODEX_DRIVER) return false
+  const { driver } = plan.execution
+  if (namespace === undefined || !isRustWorkerDriver(driver)) return false
   const subject = scopeSubject(req)
   if (subject === undefined) return false
+  const codex = driver === RUST_CODEX_DRIVER
+  if (!(codex ? qualifiedCodex(req, plan) : qualifiedClaude(plan, driver))) return false
+  const policy = readWorkerPolicy(namespace)
+  if (policy.schemaVersion === COHORT_POLICY) {
+    const optedIn = policy.overrides.some(
+      (entry) =>
+        entry.driver === driver &&
+        (entry.agent === subject.agent ||
+          entry.agent === req.agent.id ||
+          entry.agent === subject.placedAgent)
+    )
+    return optedIn && (subject.cohortMatch || 'subject-mismatch')
+  }
+  return (
+    codex &&
+    subject.scopedMatch &&
+    policy.overrides.some(
+      ({ agent, project }) => agent === subject.agent && project === subject.project
+    )
+  )
+}
+
+/** Mirror the qualified unix worker's Dispatch::parse for compiler-produced Codex plans. */
+function qualifiedCodex(
+  req: AspcCompileHarnessInvocationRequest['compileRequest'],
+  plan: CompilePlan
+): boolean {
+  const { execution } = plan
   const { startRequest, runtime, lifecyclePolicy, dispatchEnv } = execution.dispatchRequest
   const { spec, initialInput } = startRequest
   const { driver, interaction, process } = spec
@@ -276,19 +365,5 @@ export function usesRustCodex(
   ) {
     return false
   }
-  if (!qualifiedEnvironment(process.lockedEnv ?? {}, dispatchEnv ?? {})) return false
-  const policy = readWorkerPolicy(namespace)
-  if (policy.schemaVersion === COHORT_POLICY) {
-    const optedIn = policy.overrides.some(
-      ({ agent }) =>
-        agent === subject.agent || agent === req.agent.id || agent === subject.placedAgent
-    )
-    return optedIn && (subject.cohortMatch || 'subject-mismatch')
-  }
-  return (
-    subject.scopedMatch &&
-    policy.overrides.some(
-      ({ agent, project }) => agent === subject.agent && project === subject.project
-    )
-  )
+  return qualifiedEnvironment(process.lockedEnv ?? {}, dispatchEnv ?? {})
 }

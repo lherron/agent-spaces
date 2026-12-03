@@ -26,14 +26,16 @@ import {
 import { pruneReleases } from './aspd-service/release-retention.ts'
 
 import {
-  LEGACY_RUST_CODEX_QUALIFICATION,
+  RUST_CLAUDE_DRIVER,
+  RUST_CLAUDE_TMUX_DRIVER,
   RUST_CODEX_ALTERNATIVE,
   RUST_CODEX_DRIVER,
+  RUST_WORKER_ALTERNATIVES,
+  isRustWorkerDriver,
+  matchesRustWorkerAlternative,
 } from '../harness/aspc-facade/src/worker-policy.ts'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
-const RUST_CLAUDE_DRIVER = 'claude-code-hrcpty'
-const RUST_CLAUDE_TMUX_DRIVER = 'claude-code-tmux'
 const RUST_CLAUDE_DRIVERS: ReadonlySet<string> = new Set([
   RUST_CLAUDE_DRIVER,
   RUST_CLAUDE_TMUX_DRIVER,
@@ -150,7 +152,7 @@ export type AspReleaseManifest = {
   /** Additive in v1. Historical releases omit this and retain their compiled semantics. */
   workerBindings?: Record<string, ExecutableName> | undefined
   workerPresentation?: Record<string, 'headless-only'> | undefined
-  workerAlternatives?: Record<string, typeof RUST_CODEX_ALTERNATIVE> | undefined
+  workerAlternatives?: Record<string, { executable: string; qualification: string }> | undefined
   /** Additive in v1. Historical releases may not carry release-owned assets. */
   assets?: Partial<Record<ReleaseAssetName, ReleaseAsset>> | undefined
 }
@@ -179,7 +181,7 @@ export type ReleaseInspection = {
   >
   workerBindings?: Record<string, ExecutableName> | undefined
   workerPresentation?: Record<string, 'headless-only'> | undefined
-  workerAlternatives?: Record<string, typeof RUST_CODEX_ALTERNATIVE> | undefined
+  workerAlternatives?: AspReleaseManifest['workerAlternatives']
   assetResolution?: Partial<Record<ReleaseAssetName, { path: string; sha256: string }>> | undefined
   runtimeClosure: 'bun-compiled'
   mutableCheckoutReferences: false
@@ -660,20 +662,24 @@ function inspectWorkerBindings(
     fail('Rust Codex worker requires a headless-only binding')
   }
   const alternatives = manifest.workerAlternatives
-  if (alternatives !== undefined) {
-    const alternative = alternatives?.[RUST_CODEX_DRIVER]
+  if (
+    alternatives !== undefined &&
+    (typeof alternatives !== 'object' || alternatives === null || Array.isArray(alternatives))
+  ) {
+    fail('invalid Rust worker alternatives')
+  }
+  const alternativeBindings: [string, string][] = []
+  for (const [driver, alternative] of Object.entries(alternatives ?? {})) {
     if (
-      typeof alternatives !== 'object' ||
-      alternatives === null ||
-      Object.keys(alternatives).length !== 1 ||
-      alternative?.executable !== RUST_CODEX_ALTERNATIVE.executable ||
-      (alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification &&
-        alternative.qualification !== LEGACY_RUST_CODEX_QUALIFICATION) ||
-      workerBindings?.[RUST_CODEX_DRIVER] !== 'harness-broker' ||
-      manifest.workerPresentation?.[RUST_CODEX_DRIVER] !== undefined
+      !isRustWorkerDriver(driver) ||
+      !matchesRustWorkerAlternative(driver, alternative?.executable, alternative?.qualification) ||
+      Object.keys(alternative).length !== 2 ||
+      workerBindings?.[driver] !== 'harness-broker' ||
+      manifest.workerPresentation?.[driver] !== undefined
     ) {
-      fail('invalid Rust Codex worker alternative')
+      fail(`invalid Rust worker alternative: ${driver}`)
     }
+    alternativeBindings.push([driver, alternative.executable])
   }
   if (workerBindings === undefined) return
   if (
@@ -684,9 +690,7 @@ function inspectWorkerBindings(
     fail('invalid worker binding table')
   }
   const inventories = new Map<ExecutableName, Map<string, boolean>>()
-  const bindings = Object.entries(workerBindings)
-  if (alternatives !== undefined)
-    bindings.push([RUST_CODEX_DRIVER, RUST_CODEX_ALTERNATIVE.executable])
+  const bindings = [...Object.entries(workerBindings), ...alternativeBindings]
   for (const [driver, executableName] of bindings) {
     if (
       driver.length === 0 ||
@@ -948,9 +952,13 @@ async function buildRelease(
         ...(rustCodexCanary ? { 'codex-app-server': 'harness-broker-experimental' as const } : {}),
         ...(rustClaudeCanary ? { [rustClaudeCanary]: 'harness-broker-experimental' as const } : {}),
       },
-      ...(rustCodexCanary
-        ? { workerPresentation: { [RUST_CODEX_DRIVER]: 'headless-only' } }
-        : { workerAlternatives: { [RUST_CODEX_DRIVER]: RUST_CODEX_ALTERNATIVE } }),
+      workerAlternatives: Object.fromEntries(
+        Object.entries(RUST_WORKER_ALTERNATIVES).filter(
+          ([driver]) =>
+            driver !== rustClaudeCanary && !(rustCodexCanary && driver === RUST_CODEX_DRIVER)
+        )
+      ),
+      ...(rustCodexCanary ? { workerPresentation: { [RUST_CODEX_DRIVER]: 'headless-only' } } : {}),
       assets,
     }
     writeFileSync(join(staging, 'release.json'), `${JSON.stringify(manifest, null, 2)}\n`, {
@@ -958,7 +966,7 @@ async function buildRelease(
     })
     sealAndRename(staging, destination)
     const inspection = inspectRelease(destination)
-    // Reuse activation's fail-closed live-process reference scan. Only sealed
+    // Use the fail-closed live-process reference scan. Only sealed
     // release IDs are candidates, so concurrent hidden staging dirs survive.
     // Protect this build even if five newer builds finished in the meantime.
     try {

@@ -16,6 +16,7 @@ const IDENTITY: AspReleaseIdentity = {
 const RELEASE_BINDING = {
   identity: IDENTITY,
   releaseRoot: '/releases/asp-runtime-observation-red',
+  rustWorkers: {},
   workers: {
     'codex-app-server': {
       executable: '/releases/asp-runtime-observation-red/harness-broker',
