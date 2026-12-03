@@ -30,9 +30,16 @@ predicate: >
   before a successful v2 result or any hosting effect. The selected driver is
   compiler output carried by plan.execution.driver and the single canonical
   dispatch start request; neither caller input nor a selectedProfile brokerDriver
-  chooses it. The identity-bound agent-harness release executable binds both
-  agent-harness drivers and directly serves the standard broker protocol as a
-  native worker. Pi implementation packages may remain shared infrastructure,
+  chooses it. The isolated T-15286 developer canary may bind codex-app-server
+  to the Rust worker for the headless Codex app-server execution only. The
+  immutable binding carries that restriction. Both release-bound Bun aspd and
+  native raspd enforce it against the resolved execution and return
+  release_worker_driver_unavailable without executionRelease for a mismatch,
+  before HRC can allocate hosting. Ordinary releases keep the Bun Codex worker
+  and the existing presentation coverage. The identity-bound agent-harness
+  release executable binds both agent-harness drivers and directly serves the
+  standard broker protocol as a native worker. Pi implementation packages may
+  remain shared infrastructure,
   but pi and pi-sdk are not selectable harnesses and a deferred generic Pi SDK
   binding is not part of the v2 activation matrix. ASP-owned Claude and Pi hook
   and tmux helpers execute through the selected release payload, and the
@@ -45,8 +52,10 @@ predicate: >
   except the participant-owned codex-desktop broker (T-08594, 2026-09-17,
   ruled by Lance, recorded hrc-runtime T-08567 C-23749): hook-started from the
   active release and served in-process, never HRC-hosted.
-authority: Daedalus approval of wrkq T-08561 revision de063d73 and Pi SDK scope-narrowing amendment c6d821ce on 2026-09-16; T-08594 Desktop amendment under Lance ruling (hrc-runtime T-08567 C-23749); T-08680 native agent-harness worker amendment ruled by Lance 2026-09-21; producer-owned selection amendment approved by EN-15959 and Lance on 2026-09-21. Daedalus approved Antigravity hosting in T-14980 revision 7 on 2026-12-01.
+authority: Daedalus approval of wrkq T-08561 revision de063d73 and Pi SDK scope-narrowing amendment c6d821ce on 2026-09-16; T-08594 Desktop amendment under Lance ruling (hrc-runtime T-08567 C-23749); T-08680 native agent-harness worker amendment ruled by Lance 2026-09-21; producer-owned selection amendment approved by EN-15959 and Lance on 2026-09-21. Daedalus approved Antigravity hosting in T-14980 revision 7 on 2026-12-01 and the isolated Codex canary in T-15286 revision 2 on 2026-12-02.
 source:
+  - wrkq:T-15286
+  - wrkq:EN-71437
   - wrkq:T-14980
   - wrkq:EN-68198
   - wrkq:T-12046
@@ -71,7 +80,8 @@ required_tests:
   - the identity-bound agent-harness executable passes release closure and identity inspection advertises both agent-harness drivers and owns both explicit bindings
   - aspd preparation for either agent-harness driver returns that exact executable with the selected driver in positive hostedDrivers and refuses missing or mismatched evidence before executionRelease
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
-  - newly built v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
+  - newly built ordinary v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
+  - both release-bound Bun aspd and native raspd prepare headless Codex against the isolated Rust canary release and refuse a presented Codex request without executionRelease
   - neither caller input nor selectedProfile brokerDriver can select or override plan.execution.driver and its canonical start request
   - pi and pi-sdk remain unselectable even when retained implementation packages or bindings are present
   - an unbound selected driver returns release_worker_driver_unavailable before executionRelease and creates no worker pane or native harness
@@ -86,6 +96,7 @@ reopen_when:
   - release worker selection stops deriving from the inspected binding table
   - hostedDrivers is inferred from registry inventory or changes from positive per-executable binding evidence
   - an unbound driver can receive executionRelease or cause a hosting effect
+  - a restricted canary binding can prepare an execution outside its declared scope or can be selected for ordinary service
   - a release worker resolves an ASP-owned Claude or Pi helper or required statusline asset outside its immutable release payload
   - a retained v1 release is rewritten or is accepted as a v2-compatible producer fallback reader or rollback path
   - any compiler-selectable driver lacks a positive v2 release binding or Codex receives an exemption
