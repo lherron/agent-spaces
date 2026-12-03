@@ -607,14 +607,14 @@ function readDriverInventory(launcher: string, executableName: ExecutableName, c
         | undefined
       if (
         capabilities?.input?.user !== true ||
-        (kind === RUST_CODEX_DRIVER && capabilities.input.steer !== true) ||
+        (kind === RUST_CODEX_DRIVER &&
+          (capabilities.input.steer !== true || capabilities.control?.snapshot !== true)) ||
         (kind === RUST_CLAUDE_DRIVER &&
           (capabilities.bracketMintingMode !== 'harness-evidence' ||
             capabilities.continuation?.provider !== 'anthropic' ||
             capabilities.continuation.keyKind !== 'session' ||
             capabilities.control?.attach !== true)) ||
         capabilities.control?.stop !== true ||
-        capabilities.control.snapshot !== true ||
         capabilities.control.dispose !== true ||
         JSON.stringify(capabilities.lifecycle?.runtimeRetention) !== '["keep-alive"]' ||
         JSON.stringify(capabilities.lifecycle?.harnessRecovery) !== '["none"]' ||

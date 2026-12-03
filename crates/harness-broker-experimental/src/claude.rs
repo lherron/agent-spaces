@@ -1,6 +1,6 @@
 //! Claude hook and provider JSONL evidence, independent of Codex RPC state.
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     fs::{File, OpenOptions},
     io::{self, BufRead, BufReader, Seek, SeekFrom, Write},
     os::unix::fs::OpenOptionsExt,
@@ -31,6 +31,8 @@ pub struct Claude {
     pub evidence: Evidence,
     pub context: Option<(Value, Option<String>)>,
     pub absorbed_prompt: Option<String>,
+    pub native_queue: VecDeque<String>,
+    pub dequeued: VecDeque<String>,
 }
 
 impl Claude {
@@ -50,6 +52,8 @@ impl Claude {
             evidence: Evidence::new(directory)?,
             context: None,
             absorbed_prompt: None,
+            native_queue: VecDeque::new(),
+            dequeued: VecDeque::new(),
         })
     }
 

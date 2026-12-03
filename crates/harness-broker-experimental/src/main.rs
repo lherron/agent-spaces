@@ -1591,7 +1591,9 @@ impl Invocation {
 
     fn capabilities(&self) -> Value {
         if self.dispatch.claude {
-            protocol::claude_capabilities()
+            let mut caps = protocol::claude_capabilities();
+            caps["input"]["busyPolicies"] = json!(["reject", "queue", "steer"]);
+            caps
         } else {
             protocol::invocation_capabilities(self.ledger.is_some(), self.dispatch.presented)
         }

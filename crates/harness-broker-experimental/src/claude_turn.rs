@@ -644,9 +644,7 @@ impl Invocation {
                 Some("assistant") if self.state == State::Active => {
                     self.claude_assistant(&row, &provenance)?
                 }
-                Some("user") if self.state == State::Active => {
-                    self.claude_user(&row, &provenance)?
-                }
+                Some("user") => self.claude_user(&row, &provenance)?,
                 Some("attachment") if row["attachment"]["type"] == "queued_command" => {
                     let prompt = claude::text(&row["attachment"]["prompt"]);
                     self.claude_absorb(&prompt, &provenance)?;
@@ -740,8 +738,27 @@ impl Invocation {
     }
 
     fn claude_user(&mut self, row: &Value, evidence: &Value) -> io::Result<()> {
-        self.flush_claude_assistant(false)?;
         let content = &row["message"]["content"];
+        let text = claude::text(content);
+        if matches!(self.state, State::Ready | State::TurnStart) {
+            let driver = self.claude.as_mut().expect("Claude driver");
+            // Claude can fire UserPromptSubmit during the prior turn, then
+            // drain the queue into a fresh turn without firing a second hook.
+            // Dequeue plus the matching native user row is the next bracket.
+            let matches_dequeue = driver
+                .dequeued
+                .front()
+                .is_some_and(|dequeued| !dequeued.is_empty() && text.contains(dequeued.trim()));
+            if row["isMeta"] == true || !matches_dequeue {
+                return Ok(());
+            }
+            driver.dequeued.pop_front();
+            self.claude_prompt(&text, evidence)?;
+        }
+        if self.state != State::Active {
+            return Ok(());
+        }
+        self.flush_claude_assistant(false)?;
         for block in content.as_array().into_iter().flatten() {
             let Some(id) = block["tool_use_id"]
                 .as_str()
@@ -755,7 +772,6 @@ impl Invocation {
             self.claude_emit("tool.call.completed", json!({"toolCallId":id,"name":name,
                 "isError":block["is_error"] == true,"result":{"content":[{"type":"text","text":result}]}}), evidence)?;
         }
-        let text = claude::text(content);
         if text.starts_with("[Request interrupted by user")
             || row["interruptedMessageId"].is_string()
         {
@@ -787,20 +803,47 @@ impl Invocation {
     fn claude_queue(&mut self, row: &Value, evidence: &Value) -> io::Result<()> {
         let driver = self.claude.as_mut().expect("Claude driver");
         match row["operation"].as_str() {
-            Some("popAll")
-                if driver.pending.as_ref().is_some_and(|pending| {
-                    pending.written
-                        && row["content"]
-                            .as_str()
-                            .is_some_and(|content| content.contains(&pending.body))
-                }) =>
-            {
-                let pending = driver.pending.take().expect("matched queued input");
-                self.claude_emit(
-                    "submission.cancelled",
-                    json!({"submissionId":pending.id,"reason":"recalled"}),
-                    evidence,
-                )?;
+            Some("enqueue") => {
+                let content = claude::text(&row["content"]);
+                if !content.is_empty() {
+                    driver.native_queue.push_back(content);
+                }
+            }
+            Some("dequeue") => {
+                if let Some(prompt) = driver.native_queue.pop_front() {
+                    driver.dequeued.push_back(prompt);
+                }
+            }
+            Some("remove") => {
+                let content = claude::text(&row["content"]);
+                if let Some(index) = driver
+                    .native_queue
+                    .iter()
+                    .position(|prompt| prompt == &content)
+                {
+                    driver.native_queue.remove(index);
+                }
+            }
+            Some("popAll") => {
+                let recalled = claude::text(&row["content"]);
+                driver
+                    .native_queue
+                    .retain(|prompt| !recalled.contains(prompt.trim()));
+                if driver
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| pending.matches(&recalled))
+                {
+                    let pending = driver.pending.take().expect("matched queued input");
+                    self.emit(
+                        claude::event(
+                            "submission.cancelled",
+                            json!({"submissionId":pending.id,"reason":"recalled"}),
+                            evidence,
+                        )
+                        .field("inputId", pending.id.as_str()),
+                    )?;
+                }
             }
             _ => {}
         }

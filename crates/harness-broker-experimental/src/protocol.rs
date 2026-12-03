@@ -82,13 +82,20 @@ pub fn claude_capabilities() -> Value {
     caps["bracketMintingMode"] = json!("harness-evidence");
     caps["input"]["steer"] = json!(false);
     caps["input"]["localImages"] = json!(false);
-    caps["input"]["busyPolicies"] = json!(["reject", "queue", "steer", "interrupt_then_apply"]);
+    caps["input"]
+        .as_object_mut()
+        .expect("input capabilities")
+        .remove("busyPolicies");
     caps["turns"]["interrupt"] = json!("process");
     caps["interrupt"]["landingEvidence"] = json!("transcript");
     caps["preempt"]["mode"] = json!("quiescence");
     caps["continuation"] = json!({"supported":true,"provider":"anthropic","keyKind":"session"});
     caps["finalResponse"]["strict"] = json!(false);
     caps["events"]["assistantDeltas"] = json!(false);
+    caps["control"]
+        .as_object_mut()
+        .expect("control capabilities")
+        .remove("snapshot");
     caps["control"]["attach"] = json!(true);
     caps["control"]["driverAttachExistingSurface"] = json!(false);
     caps
