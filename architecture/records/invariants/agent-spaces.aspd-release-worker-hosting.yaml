@@ -5,10 +5,16 @@ owner_project: agent-spaces
 scope: immutable ASP release worker selection, helper closure, and positive hosting evidence
 predicate: >
   Amendment T-12048 (2026-10-29), approved T-12046 REV 5: claude-hrcpty
-  selects claude-code-hrcpty, positively bound to harness-broker, with pty
-  execution, hrcpty terminal host, supervisor-process ownership and a required
-  terminal in both presentation variants. HRC allocates the supervisor socket
-  lease; the compiler carries launch intent for spawn, never tmux paste.
+  selects claude-code-hrcpty with pty execution, hrcpty terminal host,
+  supervisor-process ownership and a required terminal in both presentation
+  variants. HRC allocates the supervisor socket lease; the compiler carries
+  launch intent for spawn, never tmux paste. Ordinary releases bind
+  claude-code-hrcpty to harness-broker. T-15375 permits an inspected scratch ASP
+  release to bind claude-code-hrcpty to harness-broker-experimental for the
+  existing typed route in isolated HRC qualification, with either viewer
+  setting. Both compilers use the staged binding and HRC freezes the selected
+  worker on the existing supervisor lease. Shared Rector selection requires
+  its separate cohort ruling.
   Under agent-spaces.producer-owned-harness-selection, a v2 ASP release is
   activatable only when its immutable binding table positively covers every
   driver its catalog can select. The T-14980 release binds antigravity-acp
@@ -104,8 +110,13 @@ authority: >
   birth qualification in T-15348 etag 2 under EN-71830 on 2026-12-03. Daedalus
   approved both presented hosts in T-15353 etag 4 under EN-71862 on 2026-12-03.
   Daedalus approved the Faber managed Codex cohort in T-15361 etag 3 under
-  Lance's EN-72255 ruling on 2026-12-03.
+  Lance's EN-72255 ruling on 2026-12-03, and the isolated Claude hrcpty
+  qualification in T-15375 etag 4 under Lance's W-15373 ruling on 2026-12-03.
 source:
+  - wrkq:T-15375 etag 4
+  - wrkq:EN-72485
+  - wrkq:EN-72604
+  - wrkq:EN-72662
   - wrkq:T-15361 etag 3
   - wrkq:EN-72255
   - wrkq:EN-72270
@@ -145,6 +156,9 @@ required_tests:
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
   - newly built ordinary v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
   - both release-bound Bun aspd and native raspd prepare headless Codex against the isolated Rust canary release and refuse a presented Codex request without executionRelease
+  - both release-bound Bun aspd and native raspd select the inspected scratch Rust Claude hrcpty binding for both viewer settings while ordinary releases retain the Bun Claude binding and the exact Faber Codex alternative
+  - installed scratch HRC retains the Rust Claude worker and supervisor lease through reconnect and observes the same worker's committed stop exit and dispose sequence independently of HRC termination and lease cleanup
+  - real managed Claude on svc returns a broker-generated schema-validation block through the release-local Stop helper under the captured HRC service PATH and the same turn completes after a corrected response
   - both standard release compilers select the inspected Rust alternative for qualified opted-in Faber fresh, resumed, JSON Schema, local-image and idle headless Codex births and positively bind Bun outside the staged v1 policy
   - both standard release compilers agree on qualified opted-in Faber tmux and hrcpty preparations, including hrcpty with presentation=false, with positive worker bindings and the ordinary binding outside the staged qualification
   - both installed compilers match the all-project opt-in for qualified project and projectless Faber Codex, preserve ordinary bindings for non-Codex Faber and other agents, and emit only the selected executable's positive manifest bindings
