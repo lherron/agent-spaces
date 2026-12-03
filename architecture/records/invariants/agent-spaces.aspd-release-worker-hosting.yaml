@@ -39,8 +39,9 @@ predicate: >
   defaults and may carry an inspected, immutable Rust Codex alternative under
   T-15302. The release declares the alternative's positive driver binding.
   Both Bun aspd and native raspd select it only when one atomically published
-  ASP namespace policy opts in the exact compile agent and project and the
-  canonical dispatch qualifies. The first opt-in is Faber in agent-spaces.
+  ASP namespace policy opts in the exact compile subject and the canonical
+  dispatch qualifies. The v1 staged policy matches an exact agent and project.
+  The first staged opt-in is Faber in agent-spaces.
   T-15348 extends qualification for terminal-free Codex app-server births over
   stdio with deny-only permissions and the qualified HRC lifecycle. Both
   compilers qualify the canonical dispatch against the inspected alternative's
@@ -59,6 +60,16 @@ predicate: >
   agents or projects outside the active opt-in use the ordinary binding for the
   resolved route. The compilers decide before emitting executionRelease, which
   carries one executable and its positive manifest bindings.
+  T-15361 authorizes an explicit all-project opt-in for Faber's qualified managed
+  codex-app-server births after the independent installed grade for T-15353.
+  The opt-in matches the exact canonical compile agent, including `agent:faber`
+  without a project, and uses the resolved driver, transport and hosting.
+  Both compilers refuse inconsistent subject fields at the compile authority
+  boundary. Explicit non-Codex Faber routes and all other agents keep their
+  ordinary bindings and existing compile dispositions. The project-scoped v1
+  policy remains readable, and an empty v1 policy restores ordinary bindings
+  for new preparations on the cohort release and earlier policy-aware v2
+  releases.
   A qualified opt-in with a missing or incompatible alternative refuses
   preparation. Removing the opt-in restores the default on the next new
   preparation. Live control and reattach retain HRC's frozen worker, and saved
@@ -92,7 +103,12 @@ authority: >
   revision 2 under Lance's W-15283 ruling on 2026-12-02 and the broadened headless
   birth qualification in T-15348 etag 2 under EN-71830 on 2026-12-03. Daedalus
   approved both presented hosts in T-15353 etag 4 under EN-71862 on 2026-12-03.
+  Daedalus approved the Faber managed Codex cohort in T-15361 etag 3 under
+  Lance's EN-72255 ruling on 2026-12-03.
 source:
+  - wrkq:T-15361 etag 3
+  - wrkq:EN-72255
+  - wrkq:EN-72270
   - wrkq:T-15353 etag 4
   - wrkq:EN-71862
   - wrkq:EN-72003
@@ -129,8 +145,9 @@ required_tests:
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
   - newly built ordinary v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
   - both release-bound Bun aspd and native raspd prepare headless Codex against the isolated Rust canary release and refuse a presented Codex request without executionRelease
-  - both standard release compilers select the inspected Rust alternative for qualified opted-in Faber fresh, resumed, JSON Schema, local-image and idle headless Codex births and positively bind Bun for same-project controls and other projects
+  - both standard release compilers select the inspected Rust alternative for qualified opted-in Faber fresh, resumed, JSON Schema, local-image and idle headless Codex births and positively bind Bun outside the staged v1 policy
   - both standard release compilers agree on qualified opted-in Faber tmux and hrcpty preparations, including hrcpty with presentation=false, with positive worker bindings and the ordinary binding outside the staged qualification
+  - both installed compilers match the all-project opt-in for qualified project and projectless Faber Codex, preserve ordinary bindings for non-Codex Faber and other agents, and emit only the selected executable's positive manifest bindings
   - real standard HRC tmux and hrcpty Codex runs show the selected Rust worker, release-local helpers, one app-server, stock TUI attachment, cold and warm delivery, provider continuation, and lease cleanup
   - durable reconnect evidence for presented Codex preserves the runtime and frozen worker identity through subsequent turn evidence
   - real headless Codex runs preserve saved-thread identity and missing-thread policy, accept supported local images, deliver per-turn JSON Schema on cold and warm guarded or exclusive turns, and reach ready on an idle start without a synthetic turn before accepting later input
@@ -149,7 +166,7 @@ reopen_when:
   - release worker selection stops deriving from the inspected binding table
   - hostedDrivers is inferred from registry inventory or changes from positive per-executable binding evidence
   - an unbound driver can receive executionRelease or cause a hosting effect
-  - a restricted canary binding prepares an execution outside its declared qualification or standard release policy selects it without an exact enabled agent and project
+  - a restricted canary binding prepares an execution outside its declared qualification or standard release policy selects it outside the exact enabled subject, resolved driver or approved hosting qualification
   - a release worker resolves an ASP-owned Claude or Pi helper or required statusline asset outside its immutable release payload
   - a retained v1 release is rewritten or is accepted as a v2-compatible producer fallback reader or rollback path
   - any compiler-selectable driver lacks a positive v2 release binding or Codex receives an exemption
