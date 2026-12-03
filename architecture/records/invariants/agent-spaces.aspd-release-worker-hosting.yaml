@@ -2,7 +2,7 @@ id: agent-spaces.aspd-release-worker-hosting
 kind: invariant
 status: active
 owner_project: agent-spaces
-scope: immutable ASP release worker selection, helper closure, and positive hosting evidence
+scope: immutable ASP release worker selection, helper closure, hosting evidence, and installed-release retention
 predicate: >
   Amendment T-12048 (2026-10-29), approved T-12046 REV 5: claude-hrcpty
   selects claude-code-hrcpty with pty execution, hrcpty terminal host,
@@ -13,8 +13,7 @@ predicate: >
   release to bind claude-code-hrcpty to harness-broker-experimental for the
   existing typed route in isolated HRC qualification, with either viewer
   setting. Both compilers use the staged binding and HRC freezes the selected
-  worker on the existing supervisor lease. Shared Rector selection requires
-  its separate cohort ruling.
+  worker on the existing supervisor lease.
   T-15376 permits an inspected scratch ASP release to bind claude-code-tmux
   to harness-broker-experimental for the existing typed HRC claude selection
   in isolated qualification, with either viewer setting. The resolved route
@@ -22,8 +21,7 @@ predicate: >
   compilers derive the frozen worker from the positive release binding. HRC
   retains the worker and pane lease through reconnect and owns pane cleanup.
   Ordinary releases bind both Claude Code drivers to harness-broker and retain
-  Faber's exact Codex alternative. The shared Rector cohort requires its own
-  rollout ruling.
+  Faber's exact Codex alternative.
   Under agent-spaces.producer-owned-harness-selection, a v2 ASP release is
   activatable only when its immutable binding table positively covers every
   driver its catalog can select. The T-14980 release binds antigravity-acp
@@ -37,11 +35,11 @@ predicate: >
   resolves inside that release, advertises every driver bound to it, and matches
   its recorded digests. That release's compiled aspd selects a worker only
   through the declared binding, freezes the selected executable in the existing
-  per-preparation executionRelease.worker.executable, and emits
-  executionRelease.worker.hostedDrivers as the sorted set of manifest bindings
-  assigned to that executable. hostedDrivers is positive hosting evidence, not
-  an inference from extra registered drivers; a missing selected-driver binding
-  returns release_worker_driver_unavailable on the compile failure envelope
+  per-preparation executionRelease.worker.executable, and for an ordinary
+  binding emits executionRelease.worker.hostedDrivers as the sorted set of
+  manifest bindings assigned to that executable. Positive hostedDrivers evidence
+  comes from manifest bindings. A missing selected-driver binding returns
+  release_worker_driver_unavailable on the compile failure envelope
   before a successful v2 result or any hosting effect. The selected driver is
   compiler output carried by plan.execution.driver and the single canonical
   dispatch start request; neither caller input nor a selectedProfile brokerDriver
@@ -80,17 +78,41 @@ predicate: >
   The opt-in matches the exact canonical compile agent, including `agent:faber`
   without a project, and uses the resolved driver, transport and hosting.
   Both compilers refuse inconsistent subject fields at the compile authority
-  boundary. Explicit non-Codex Faber routes and all other agents keep their
-  ordinary bindings and existing compile dispositions. The project-scoped v1
-  policy remains readable, and an empty v1 policy restores ordinary bindings
-  for new preparations on the cohort release and earlier policy-aware v2
-  releases.
+  boundary. Explicit non-Codex Faber routes and agents outside an authorized
+  cohort keep their ordinary bindings and existing compile dispositions. The
+  project-scoped v1 policy remains readable, and an empty v1 policy restores
+  ordinary bindings for new preparations on the cohort release and earlier
+  policy-aware v2 releases.
   A qualified opt-in with a missing or incompatible alternative refuses
   preparation. Removing the opt-in restores the default on the next new
   preparation. Live control and reattach retain HRC's frozen worker, and saved
   Codex continuations remain eligible for a later Bun resume. HRC retains its
-  existing executionRelease contract and hosting authority. Rector
-  remains outside the rollout pending separate interactive Claude qualification.
+  existing executionRelease contract and hosting authority.
+  T-15378 authorizes exact canonical Rector, including projectless
+  agent:rector, for fresh and resumed managed Claude Code on max3, svc and
+  hrcdev. Namespace worker policy v2 matches the exact canonical agent and
+  resolved driver, accepts distinct approved drivers for one agent, and
+  refuses duplicate pairs and unsupported entries. Both compilers qualify the
+  resolved start request and hosting facts before selecting an inspected Rust
+  alternative.
+  The two eligible Claude routes require PTY and the existing supervisor lease
+  with supervisor execution for claude-code-hrcpty, or the existing HRC pane
+  lease with broker execution for claude-code-tmux. Both remain terminal-hosted
+  with either viewer setting. Other Rector routes keep their ordinary bindings
+  and existing compile dispositions. Each alternative positively declares only
+  its selected driver, including Faber's codex-app-server alternative on the
+  same executable. An eligible binding that is missing or incompatible refuses
+  before executionRelease and hosting. Existing Faber policy and v1 staging
+  remain readable and keep their behavior. Rector policy rollback removes only
+  its two Claude entries on the compatible producer, preserving Faber and
+  frozen invocations. The next qualified Rector preparation uses the ordinary
+  binding until policy restoration. Existing Rector invocations keep their
+  selected workers through natural rotation.
+  ASP activation preserves every installed release directory at its original
+  path, including the active and previous selections. Bounded pruning applies
+  to the separate build output directory. Installed-release reclamation is
+  separate owner work and requires HRC reference evidence that no live, retained,
+  or archived invocation still needs the release.
   The identity-bound agent-harness release executable binds both agent-harness
   drivers and directly serves the standard broker protocol as a native worker.
   Pi implementation packages may
@@ -122,8 +144,15 @@ authority: >
   Lance's EN-72255 ruling on 2026-12-03, and the isolated Claude hrcpty
   qualification in T-15375 etag 4 under Lance's W-15373 ruling on 2026-12-03.
   Daedalus approved isolated Claude tmux qualification in T-15376 etag 3
-  under the same W-15373 ruling on 2026-12-03.
+  under the same W-15373 ruling on 2026-12-03. Daedalus approved the Rector
+  cohort and separation of activation from reclamation in T-15378 revision 2
+  etag 5 under Lance's EN-72485, EN-72604 and EN-72840 rulings on 2026-12-03.
 source:
+  - wrkq:T-15378 etag 5
+  - wrkq:EN-72846
+  - wrkq:EN-72840
+  - wrkq:T-15402
+  - scripts/aspd-service.ts
   - wrkq:T-15376 etag 3
   - wrkq:EN-72754
   - wrkq:T-15375 etag 4
@@ -182,6 +211,9 @@ required_tests:
   - durable reconnect evidence for presented Codex preserves the runtime and frozen worker identity through subsequent turn evidence
   - real headless Codex runs preserve saved-thread identity and missing-thread policy, accept supported local images, deliver per-turn JSON Schema on cold and warm guarded or exclusive turns, and reach ready on an idle start without a synthetic turn before accepting later input
   - standard HRC uses the exact selected payload and commits the fresh Faber and Bun control turns, and opt-out restores Bun for a fresh Faber birth while the existing Rust invocation remains on its frozen worker
+  - installed Bun and raspd select the inspected Rector Claude alternative for both managed hosts and applicable scopes while preserving Faber and ordinary bindings, and a qualified missing or wrong alternative refuses before hosting
+  - Rector policy rollback on each home gives a fresh Bun birth while a retained Rust invocation completes a warm turn and drains on its frozen release, Faber stays eligible, and restoring the two entries yields a fresh Rust birth
+  - ASP activation on each home keeps every installed release path and a real archive outside the old active previous newest-three and live process keep set recovers through its original frozen reader after activation
   - neither caller input nor selectedProfile brokerDriver can select or override plan.execution.driver and its canonical start request
   - pi and pi-sdk remain unselectable even when retained implementation packages or bindings are present
   - an unbound selected driver returns release_worker_driver_unavailable before executionRelease and creates no worker pane or native harness
@@ -203,5 +235,6 @@ reopen_when:
   - caller input or a selectedProfile brokerDriver chooses the release worker instead of the compiler's singular execution and canonical dispatch request
   - pi or pi-sdk becomes a public selectable harness or an activation prerequisite for the v2 matrix
   - worker hosting lifecycle placement or routing authority moves from HRC
+  - activation removes or moves any installed release directory or installed-release reclamation proceeds without HRC reference evidence
 supersedes: []
 superseded_by: null
