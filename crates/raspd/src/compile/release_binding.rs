@@ -1,9 +1,14 @@
 //! What the selected release's release.json binds a compile to: the Claude
 //! statusline asset and the selected driver's worker (`executionRelease`).
-use super::{Fwd, claude_bundle, fwd, s};
+use super::{Fwd, claude_bundle, fwd, s, scope::parse_scope_ref};
 use crate::json::J;
 use crate::reads::jspath::{dirname, join, resolve};
+use crate::reads::patterns::validate_token;
 use crate::release::Release;
+use harness_broker_experimental::protocol::{DRIVER, Dispatch};
+use serde::Deserialize;
+use std::collections::HashSet;
+use std::path::Path;
 
 pub(super) fn release_statusline(release: &Release) -> Result<claude_bundle::Statusline, Fwd> {
     let manifest = release_manifest(release)?;
@@ -29,7 +34,7 @@ pub(super) fn release_statusline(release: &Release) -> Result<claude_bundle::Sta
 
 /// The static hook command resolves to the same packaged broker as the worker.
 pub(super) fn antigravity_hook_bin_dir(release: &Release, driver: &str) -> Result<String, Fwd> {
-    let binding = execution_release(release, "harness-broker/0.2", driver, false)?;
+    let binding = execution_release(release, "harness-broker/0.2", driver, false, false)?;
     let executable = s(binding
         .get("worker")
         .and_then(|worker| worker.get("executable")))
@@ -50,6 +55,7 @@ pub(super) fn execution_release(
     protocol: &str,
     driver: &str,
     presented: bool,
+    use_rust: bool,
 ) -> Result<J, Fwd> {
     let manifest = release_manifest(release)?;
     if let Some(restrictions) = manifest.get("workerPresentation") {
@@ -77,25 +83,39 @@ pub(super) fn execution_release(
         let name = executable
             .as_str()
             .ok_or_else(|| fwd(crate::reason!("release_workers")))?;
-        let launcher = s(manifest
-            .get("executables")
-            .and_then(|e| e.get(name))
-            .and_then(|e| e.get("launcher")))
-        .ok_or_else(|| fwd(crate::reason!("release_workers")))?;
-        let real = std::fs::canonicalize(join(&[&root, launcher]))
-            .map_err(|_| fwd(crate::reason!("release_workers")))?
-            .to_string_lossy()
-            .into_owned();
+        let real = worker_executable(&manifest, &root, name)
+            .ok_or_else(|| fwd(crate::reason!("release_workers")))?;
         workers.push((driver.to_owned(), real));
     }
-    let Some((_, executable)) = workers.iter().find(|(d, _)| d == driver) else {
-        return Err(fwd(crate::reason!("release_worker_driver_unavailable")));
+    let (executable, mut hosted) = if use_rust {
+        let alternative = manifest
+            .get("workerAlternatives")
+            .and_then(|a| a.get(DRIVER));
+        let name = s(alternative.and_then(|a| a.get("executable")));
+        let qualification = s(alternative.and_then(|a| a.get("qualification")));
+        let executable = match (name, qualification) {
+            (Some("harness-broker-experimental"), Some("fresh-headless-codex-text/v1")) => {
+                worker_executable(&manifest, &root, "harness-broker-experimental")
+            }
+            _ => None,
+        }
+        .filter(|path| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
+        })
+        .ok_or_else(|| fwd(crate::reason!("release_worker_driver_unavailable")))?;
+        (executable, vec![DRIVER.to_owned()])
+    } else {
+        let Some((_, executable)) = workers.iter().find(|(d, _)| d == driver) else {
+            return Err(fwd(crate::reason!("release_worker_driver_unavailable")));
+        };
+        let hosted = workers
+            .iter()
+            .filter(|(_, e)| e == executable)
+            .map(|(d, _)| d.clone())
+            .collect();
+        (executable.clone(), hosted)
     };
-    let mut hosted: Vec<String> = workers
-        .iter()
-        .filter(|(_, e)| e == executable)
-        .map(|(d, _)| d.clone())
-        .collect();
     hosted.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     Ok(J::obj([
         ("releaseId", J::str(&release.release_id)),
@@ -118,4 +138,138 @@ pub(super) fn execution_release(
             ]),
         ),
     ]))
+}
+
+fn worker_executable(manifest: &J, root: &str, name: &str) -> Option<String> {
+    let launcher = s(manifest.get("executables")?.get(name)?.get("launcher"))?;
+    let path = std::fs::canonicalize(join(&[root, launcher])).ok()?;
+    (path.starts_with(root) && path != Path::new(root) && path.is_file())
+        .then(|| path.to_string_lossy().into_owned())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct WorkerPolicy {
+    schema_version: String,
+    overrides: Vec<WorkerOverride>,
+}
+
+#[derive(Deserialize, Eq, Hash, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct WorkerOverride {
+    agent: String,
+    project: String,
+}
+
+fn read_worker_policy(root: &Path) -> Result<Option<WorkerPolicy>, Fwd> {
+    let Some(releases) = root
+        .parent()
+        .filter(|p| p.file_name().is_some_and(|n| n == "releases"))
+    else {
+        return Ok(None);
+    };
+    let Some(namespace) = releases.parent() else {
+        return Ok(None);
+    };
+    let invalid = || fwd(crate::reason!("release_workers"));
+    let bytes = match std::fs::read(namespace.join("worker-policy.json")) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(invalid()),
+    };
+    let policy: WorkerPolicy = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    let mut seen = HashSet::new();
+    if policy.schema_version != "aspd-worker-policy/v1"
+        || policy.overrides.iter().any(|entry| {
+            validate_token(&entry.agent, "agent").is_some()
+                || validate_token(&entry.project, "project").is_some()
+                || !seen.insert(entry)
+        })
+    {
+        return Err(invalid());
+    }
+    Ok(Some(policy))
+}
+
+fn scope_subject(req: &J) -> Option<WorkerOverride> {
+    let subject = s(req.get("agent")?.get("id"))?;
+    let scope = parse_scope_ref(s(req.get("correlation")?.get("scopeRef"))?)?;
+    let project = scope.project_id?;
+    if scope.agent_id != subject {
+        return None;
+    }
+    if let Some(placement) = req.get("placement") {
+        if let Some(placed) = placement
+            .get("correlation")
+            .and_then(|c| c.get("sessionRef"))
+            .and_then(|session| session.get("scopeRef"))
+        {
+            let placed = parse_scope_ref(placed.as_str()?)?;
+            if placed.agent_id != subject || placed.project_id.as_deref() != Some(&project) {
+                return None;
+            }
+        }
+        if let Some(bundle) = placement.get("bundle")
+            && s(bundle.get("kind")) == Some("agent-project")
+            && s(bundle.get("agentName")) != Some(subject)
+        {
+            return None;
+        }
+    }
+    Some(WorkerOverride {
+        agent: subject.to_owned(),
+        project,
+    })
+}
+
+pub(super) fn uses_rust_codex(
+    release: &Release,
+    req: &J,
+    execution: &J,
+    presented: bool,
+) -> Result<bool, Fwd> {
+    let hosting = execution.get("hosting");
+    if presented
+        || s(execution.get("driver")) != Some(DRIVER)
+        || s(execution.get("protocol")) != Some("harness-broker/0.2")
+        || s(hosting.and_then(|h| h.get("executionTransport"))) != Some("jsonrpc-stdio")
+        || s(hosting.and_then(|h| h.get("processExecution"))) != Some("broker-process")
+        || hosting.is_some_and(|h| h.has("terminalHost"))
+        || req.has("continuation")
+        || req
+            .get("hrcPolicy")
+            .and_then(|p| p.get("permissionPolicy"))
+            .is_some_and(|p| s(p.get("mode")) != Some("deny"))
+    {
+        return Ok(false);
+    }
+    let Some(subject) = scope_subject(req) else {
+        return Ok(false);
+    };
+    let Some(mut dispatch) = execution
+        .get("dispatchRequest")
+        .and_then(|d| serde_json::from_str::<serde_json::Value>(&d.to_json()).ok())
+    else {
+        return Ok(false);
+    };
+    // HRC removes locked keys from the dispatch channel when freezing the start.
+    let locked = dispatch["startRequest"]["spec"]["process"]["lockedEnv"].clone();
+    if let Some(env) = dispatch
+        .get_mut("dispatchEnv")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        env.retain(|key, _| locked.get(key).is_none());
+    }
+    // The standard HRC unix route supplies its keep-alive overlay after compile
+    // when omitted. Any supplied overlay is validated by the same worker parser.
+    if dispatch["startRequest"]["spec"]["driver"]["permissionPolicy"]
+        != serde_json::json!({"mode":"deny"})
+        || Dispatch::parse(&dispatch, true).is_err()
+    {
+        return Ok(false);
+    }
+    Ok(
+        read_worker_policy(&release.root)?
+            .is_some_and(|policy| policy.overrides.contains(&subject)),
+    )
 }

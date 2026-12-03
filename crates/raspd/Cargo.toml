@@ -10,6 +10,7 @@ aspd-domain = { path = "../aspd-domain" }
 cardo-core.workspace = true
 cardo-app.workspace = true
 cardo-runtime.workspace = true
+harness-broker-experimental = { path = "../harness-broker-experimental" }
 serde.workspace = true
 serde_json.workspace = true
 crossbeam-channel.workspace = true

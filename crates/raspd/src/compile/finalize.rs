@@ -3,7 +3,7 @@
 //! and the compile response with its execution release.
 use super::broker_spec::{EnvPairs, claude_driver, env_json, terminal_host};
 use super::plan::Plan;
-use super::release_binding::execution_release;
+use super::release_binding::{execution_release, uses_rust_codex};
 use super::selection::{Harness, Selection};
 use super::util::{hash, now_iso};
 use super::{Fwd, s};
@@ -174,7 +174,6 @@ pub(super) fn finalize(
             .get("presentation")
             .is_some_and(|p| p.as_str() != Some("none"))
         || s(driver.get("transport")) == Some("websocket-unix");
-    let execution_release = execution_release(release, "harness-broker/0.2", &worker, presented)?;
     // buildCompatibilityMaterial narrows a codex-app-server driver.
     let driver_material = if codex {
         if let Some(m) = driver.get("model") {
@@ -268,6 +267,9 @@ pub(super) fn finalize(
         ]),
     );
     execution.set("dispatchRequest", dispatch_request);
+    let use_rust = uses_rust_codex(release, req, &execution, presented)?;
+    let execution_release =
+        execution_release(release, "harness-broker/0.2", &worker, presented, use_rust)?;
     let mut artifacts = J::obj([("materializedBundleRoot", J::str(bundle_root))]);
     if let Some(p) = &system_prompt_path {
         artifacts.set("systemPromptFile", J::str(p));

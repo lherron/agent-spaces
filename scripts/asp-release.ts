@@ -25,6 +25,11 @@ import {
 } from './aspd-service/release-compatibility.ts'
 import { pruneReleases } from './aspd-service/release-retention.ts'
 
+import {
+  RUST_CODEX_ALTERNATIVE,
+  RUST_CODEX_DRIVER,
+} from '../harness/aspc-facade/src/worker-policy.ts'
+
 const REPO_ROOT = resolve(import.meta.dir, '..')
 const RELEASE_SCHEMA = 'asp-standalone-release/v1' as const
 const require = createRequire(import.meta.url)
@@ -138,6 +143,7 @@ export type AspReleaseManifest = {
   /** Additive in v1. Historical releases omit this and retain their compiled semantics. */
   workerBindings?: Record<string, ExecutableName> | undefined
   workerPresentation?: Record<string, 'headless-only'> | undefined
+  workerAlternatives?: Record<string, typeof RUST_CODEX_ALTERNATIVE> | undefined
   /** Additive in v1. Historical releases may not carry release-owned assets. */
   assets?: Partial<Record<ReleaseAssetName, ReleaseAsset>> | undefined
 }
@@ -166,6 +172,7 @@ export type ReleaseInspection = {
   >
   workerBindings?: Record<string, ExecutableName> | undefined
   workerPresentation?: Record<string, 'headless-only'> | undefined
+  workerAlternatives?: Record<string, typeof RUST_CODEX_ALTERNATIVE> | undefined
   assetResolution?: Partial<Record<ReleaseAssetName, { path: string; sha256: string }>> | undefined
   runtimeClosure: 'bun-compiled'
   mutableCheckoutReferences: false
@@ -573,6 +580,33 @@ function readDriverInventory(launcher: string, executableName: ExecutableName, c
     const available = summary['available']
     if (typeof kind !== 'string' || typeof available !== 'boolean') continue
     if (inventory.has(kind)) fail(`worker ${executableName} advertises duplicate driver: ${kind}`)
+    if (executableName === RUST_CODEX_ALTERNATIVE.executable) {
+      const capabilities = summary['capabilities'] as
+        | {
+            input?: { user?: unknown; steer?: unknown }
+            control?: { stop?: unknown; snapshot?: unknown; dispose?: unknown }
+            lifecycle?: {
+              runtimeRetention?: unknown
+              harnessRecovery?: unknown
+              turnRetry?: unknown
+            }
+            turns?: { concurrency?: unknown }
+          }
+        | undefined
+      if (
+        capabilities?.input?.user !== true ||
+        capabilities.input.steer !== true ||
+        capabilities.control?.stop !== true ||
+        capabilities.control.snapshot !== true ||
+        capabilities.control.dispose !== true ||
+        JSON.stringify(capabilities.lifecycle?.runtimeRetention) !== '["keep-alive"]' ||
+        JSON.stringify(capabilities.lifecycle?.harnessRecovery) !== '["none"]' ||
+        JSON.stringify(capabilities.lifecycle?.turnRetry) !== '["none"]' ||
+        capabilities.turns?.concurrency !== 'single'
+      ) {
+        fail(`Rust worker lacks qualified unix control and retention capabilities: ${kind}`)
+      }
+    }
     inventory.set(kind, available)
   }
   return inventory
@@ -603,6 +637,21 @@ function inspectWorkerBindings(
   ) {
     fail('Rust Codex worker requires a headless-only binding')
   }
+  const alternatives = manifest.workerAlternatives
+  if (alternatives !== undefined) {
+    const alternative = alternatives?.[RUST_CODEX_DRIVER]
+    if (
+      typeof alternatives !== 'object' ||
+      alternatives === null ||
+      Object.keys(alternatives).length !== 1 ||
+      alternative?.executable !== RUST_CODEX_ALTERNATIVE.executable ||
+      alternative.qualification !== RUST_CODEX_ALTERNATIVE.qualification ||
+      workerBindings?.[RUST_CODEX_DRIVER] !== 'harness-broker' ||
+      manifest.workerPresentation?.[RUST_CODEX_DRIVER] !== undefined
+    ) {
+      fail('invalid Rust Codex worker alternative')
+    }
+  }
   if (workerBindings === undefined) return
   if (
     typeof workerBindings !== 'object' ||
@@ -612,7 +661,10 @@ function inspectWorkerBindings(
     fail('invalid worker binding table')
   }
   const inventories = new Map<ExecutableName, Map<string, boolean>>()
-  for (const [driver, executableName] of Object.entries(workerBindings)) {
+  const bindings = Object.entries(workerBindings)
+  if (alternatives !== undefined)
+    bindings.push([RUST_CODEX_DRIVER, RUST_CODEX_ALTERNATIVE.executable])
+  for (const [driver, executableName] of bindings) {
     if (
       driver.length === 0 ||
       typeof executableName !== 'string' ||
@@ -758,6 +810,9 @@ export function inspectRelease(inputPath: string): ReleaseInspection {
     immutable: true,
     executableResolution: resolution,
     ...(workerBindings !== undefined ? { workerBindings: { ...workerBindings } } : {}),
+    ...(manifest.workerAlternatives !== undefined
+      ? { workerAlternatives: { ...manifest.workerAlternatives } }
+      : {}),
     ...(manifest.workerPresentation !== undefined
       ? { workerPresentation: { ...manifest.workerPresentation } }
       : {}),
@@ -824,7 +879,6 @@ async function buildRelease(
 
     for (const name of Object.keys(NATIVE_EXECUTABLES) as NativeExecutableName[]) {
       const payload = join(staging, 'libexec', name)
-      if (name === 'harness-broker-experimental' && !rustCodexCanary) continue
       buildNativeExecutable(
         name,
         payload,
@@ -868,7 +922,9 @@ async function buildRelease(
         ...WORKER_BINDINGS,
         ...(rustCodexCanary ? { 'codex-app-server': 'harness-broker-experimental' as const } : {}),
       },
-      ...(rustCodexCanary ? { workerPresentation: { 'codex-app-server': 'headless-only' } } : {}),
+      ...(rustCodexCanary
+        ? { workerPresentation: { [RUST_CODEX_DRIVER]: 'headless-only' } }
+        : { workerAlternatives: { [RUST_CODEX_DRIVER]: RUST_CODEX_ALTERNATIVE } }),
       assets,
     }
     writeFileSync(join(staging, 'release.json'), `${JSON.stringify(manifest, null, 2)}\n`, {

@@ -110,3 +110,40 @@ in its own `.npmrc`. Publish the coherent set once, then mirror those exact
 immutable package tarballs into any other store that must satisfy the lock.
 Running producer `just install` independently on each node creates timestamp
 churn rather than deploying the same artifact.
+
+## Per-agent Rust Codex canary
+
+A standard release includes the identity-bound Rust Codex alternative and keeps
+the existing `workerBindings` defaults. Both compilers read the same
+`worker-policy.json` in the ASP service namespace on each qualifying preparation.
+A missing policy or an empty `overrides` array selects the default workers.
+Use the ASP operator command to validate and atomically publish the entire policy:
+
+```bash
+bun scripts/aspd-service.ts worker-policy "$HOME/praesidium/var/aspd" /absolute/policy.json
+bun scripts/aspd-service.ts worker-policy "$HOME/praesidium/var/aspd"
+```
+
+The initial policy is:
+
+```json
+{
+  "schemaVersion": "aspd-worker-policy/v1",
+  "overrides": [{ "agent": "faber", "project": "agent-spaces" }]
+}
+```
+
+For rollback, publish the same schema with `"overrides": []`. Policy changes
+take effect on the next preparation without restarting ASP or HRC. A live HRC
+runtime retains its frozen executable and release for warm turns and reattach.
+Keep its release available through drain. `prae runtime list --agent faber
+--all --json` exposes the frozen selection for an exact runtime. The policy is
+an ASP namespace operator file. Runtime selection is visible through Praesidium.
+
+Faber's agent-spaces project target requests headless `codex`. Rust is limited
+to fresh terminal-free Codex app-server starts with a stdio child, deny-only
+permissions, text-only initial user input and a text response. Saved
+continuations, structured responses, and routes with allocated terminals use
+their ordinary workers. Rector's interactive Claude route awaits qualification.
+The separately staged `--codex-canary rust` build retains its private
+headless-only default binding for comparison.

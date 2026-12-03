@@ -974,6 +974,7 @@ dependencies = [
  "cardo-runtime",
  "chrono",
  "crossbeam-channel",
+ "harness-broker-experimental",
  "icu_collator",
  "libc",
  "regex",

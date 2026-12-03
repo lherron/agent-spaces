@@ -91,3 +91,7 @@ compose = ["space:project:verify-agent-spaces"]
 [targets.foundry]
 compose_mode = "merge"
 compose = ["space:project:verify-agent-spaces"]
+
+[targets.faber.provisioning]
+harness = "codex"
+presentation = false

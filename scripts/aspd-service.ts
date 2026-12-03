@@ -30,8 +30,23 @@
  * This file holds the verbs, which pair the two roles; each role's lifecycle
  * lives in aspd-service/bun-aspd.ts and aspd-service/raspd.ts.
  */
-import { appendFileSync, existsSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
+import {
+  WORKER_POLICY_FILE,
+  parseWorkerPolicy,
+  readWorkerPolicy,
+} from '../harness/aspc-facade/src/worker-policy.ts'
 import { inspectRelease } from './asp-release.ts'
 import {
   restartSupervisedBun,
@@ -192,6 +207,7 @@ async function activate(nsInput: string, releaseId: string): Promise<Record<stri
   const config = requireConfig(p)
   const releasePath = realpathSync(join(p.releases, releaseId))
   const inspection = inspectRelease(releasePath)
+  readWorkerPolicy(p.ns)
   if (inspection.executableResolution.aspd?.embeddedIdentity !== true) {
     fail(`release ${releaseId} does not contain an identity-bound aspd`)
   }
@@ -445,7 +461,7 @@ export async function main(args: string[]): Promise<void> {
   const [command, ns, arg] = args
   if (ns === undefined) {
     fail(
-      'usage: <init|start|stop|restart|activate|supervise|log-dir|status|front-door-enable|front-door-disable|front-door-status|sole-enable> <namespace> [arg]'
+      'usage: <init|start|stop|restart|activate|supervise|log-dir|status|front-door-enable|front-door-disable|front-door-status|sole-enable|worker-policy> <namespace> [arg]'
     )
   }
   let result: unknown
@@ -474,6 +490,25 @@ export async function main(args: string[]): Promise<void> {
       if (arg === undefined) fail('activate requires a release id')
       result = await activate(ns, arg)
       break
+    case 'worker-policy': {
+      const p = namespacePaths(ns)
+      requireConfig(p)
+      if (arg === undefined) {
+        result = readWorkerPolicy(p.ns)
+        break
+      }
+      const policy = parseWorkerPolicy(readFileSync(arg, 'utf8'))
+      const path = join(p.ns, WORKER_POLICY_FILE)
+      const staged = `${path}.${randomUUID()}.tmp`
+      try {
+        writeFileSync(staged, `${JSON.stringify(policy, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
+        renameSync(staged, path)
+      } finally {
+        rmSync(staged, { force: true })
+      }
+      result = policy
+      break
+    }
     case 'status':
       result = await configured(ns, status)
       break

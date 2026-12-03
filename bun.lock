@@ -325,6 +325,7 @@
         "aspc-facade": "./bin/aspc-facade.js",
       },
       "dependencies": {
+        "agent-scope": "workspace:*",
         "agent-spaces": "workspace:*",
         "spaces-aspc": "workspace:*",
         "spaces-aspc-protocol": "workspace:*",

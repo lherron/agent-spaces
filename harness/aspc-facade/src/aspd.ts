@@ -50,6 +50,13 @@ import type { BrokerErrorCode } from 'spaces-harness-broker-protocol'
 import { type ProtocolServer, createProtocolServer } from 'spaces-harness-broker/protocol-server'
 import packageManifest from '../package.json'
 import { createRuntimeCompiler, runtimeDependencies } from './runtime-compiler.js'
+import {
+  RUST_CODEX_ALTERNATIVE,
+  RUST_CODEX_DRIVER,
+  presentsInvocation,
+  usesRustCodex,
+  workerPolicyNamespace,
+} from './worker-policy.js'
 
 export const ASPD_WORKER_ARGV_PREFIX = ['run', '--transport', 'unix'] as const
 
@@ -58,6 +65,7 @@ export interface AspdReleaseBinding {
   identity: AspReleaseIdentity
   releaseRoot: string
   workers: Record<string, { executable: string; hostedDrivers: string[]; headlessOnly?: boolean }>
+  rustCodexWorker?: { executable: string; hostedDrivers: string[] } | undefined
   claudeStatuslineSource: { path: string; sha256: string; required: true }
 }
 
@@ -90,6 +98,10 @@ export function resolveAspdReleaseBinding(
     sourceCommit?: unknown
     executables?: Record<string, { launcher?: unknown } | undefined>
     workerBindings?: Record<string, unknown> | undefined
+    workerAlternatives?: Record<
+      string,
+      { executable?: unknown; qualification?: unknown } | undefined
+    >
     workerPresentation?: Record<string, unknown> | undefined
     assets?: Record<string, { path?: unknown; sha256?: unknown } | undefined> | undefined
   }
@@ -146,6 +158,26 @@ export function resolveAspdReleaseBinding(
   }
   for (const hostedDrivers of hostedByExecutable.values()) hostedDrivers.sort()
 
+  const alternative = manifest.workerAlternatives?.[RUST_CODEX_DRIVER]
+  let rustCodexWorker: AspdReleaseBinding['rustCodexWorker']
+  if (
+    alternative?.executable === RUST_CODEX_ALTERNATIVE.executable &&
+    alternative.qualification === RUST_CODEX_ALTERNATIVE.qualification
+  ) {
+    try {
+      const launcher = manifest.executables?.[alternative.executable]?.launcher
+      if (typeof launcher === 'string') {
+        const executable = realpathSync(join(releaseRoot, launcher))
+        if (executable.startsWith(`${releaseRoot}${sep}`)) {
+          accessSync(executable, constants.X_OK)
+          rustCodexWorker = { executable, hostedDrivers: [RUST_CODEX_DRIVER] }
+        }
+      }
+    } catch {
+      // An eligible request refuses if the inspected alternative is absent.
+    }
+  }
+
   const statusline = manifest.assets?.['claude-statusline']
   if (typeof statusline?.path !== 'string' || typeof statusline.sha256 !== 'string') {
     throw new Error(`release ${identity.releaseId} has no Claude statusline asset`)
@@ -158,25 +190,9 @@ export function resolveAspdReleaseBinding(
     identity: { ...identity },
     releaseRoot,
     workers,
+    rustCodexWorker,
     claudeStatuslineSource: { path: statuslinePath, sha256: statusline.sha256, required: true },
   }
-}
-
-function presentsInvocation(
-  plan: Extract<AspcCompileHarnessInvocationResponse, { ok: true }>['plan']
-): boolean {
-  const { execution } = plan
-  const spec = execution.dispatchRequest.startRequest.spec
-  return (
-    plan.selection.presentation ||
-    execution.hosting.terminalRequired ||
-    execution.presentationSurface !== undefined ||
-    spec.interaction?.mode !== 'headless' ||
-    ('presentation' in spec.driver &&
-      spec.driver.presentation !== undefined &&
-      spec.driver.presentation !== 'none') ||
-    ('transport' in spec.driver && spec.driver.transport === 'websocket-unix')
-  )
 }
 
 /**
@@ -188,6 +204,7 @@ export function createReleaseBoundAspcService(
   service: AspcService,
   binding: AspdReleaseBinding
 ): AspcService {
+  const namespace = workerPolicyNamespace(binding.releaseRoot)
   return {
     ...service,
     async hello(req: AspcHelloRequest): Promise<AspcHelloResponse> {
@@ -208,8 +225,14 @@ export function createReleaseBoundAspcService(
       const response = await service.compileHarnessInvocation(req)
       if (!response.ok) return response
       const brokerDriver = response.plan.execution.driver
-      const worker = binding.workers[brokerDriver]
-      if (worker === undefined || (worker.headlessOnly && presentsInvocation(response.plan))) {
+      const defaultWorker = binding.workers[brokerDriver]
+      const worker = usesRustCodex(namespace, req.compileRequest, response.plan)
+        ? binding.rustCodexWorker
+        : defaultWorker
+      if (
+        worker === undefined ||
+        (defaultWorker?.headlessOnly && presentsInvocation(response.plan))
+      ) {
         const diagnostic = {
           level: 'error' as const,
           code: 'release_worker_driver_unavailable',

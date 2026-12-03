@@ -1,6 +1,5 @@
 mod codex;
 mod events;
-mod protocol;
 mod submission;
 mod unix;
 
@@ -13,6 +12,7 @@ use std::{
 };
 
 use chrono::{SecondsFormat, Utc};
+use harness_broker_experimental::protocol;
 use serde_json::{Value, json};
 use tokio::{
     signal::unix::{SignalKind, signal},
