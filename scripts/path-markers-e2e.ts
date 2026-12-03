@@ -378,7 +378,7 @@ async function serve(socketPath: string, metricsVarRoot: string, logPath: string
   const { createRuntimeCompiler, runtimeDependencies } = await import(
     '../harness/aspc-facade/src/runtime-compiler.js'
   )
-  const { startAspdServer } = await import('../harness/aspc-facade/src/aspd.js')
+  const { startAspdServer } = await import('../harness/aspc-facade/src/aspd/server.js')
   const server = await startAspdServer({
     socketPath,
     service: createAspcService({ compiler: createRuntimeCompiler(), runtimeDependencies }),

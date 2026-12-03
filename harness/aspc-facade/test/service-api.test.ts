@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
 import { ASPC_COMPILE_METHODS, createAspcService } from 'spaces-aspc'
 import { AspcUnixClient } from 'spaces-aspc-protocol/unix-client'
-import { startAspdServer } from '../src/aspd.js'
+import { startAspdServer } from '../src/aspd/server.js'
 
 interface RpcReply {
   result?: {

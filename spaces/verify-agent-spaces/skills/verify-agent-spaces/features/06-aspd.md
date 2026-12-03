@@ -4,7 +4,7 @@
 immutable release in an explicit namespace. HRC compiles every launch through it. Code: `scripts/aspd-service.ts`
 (the verbs: init, start, stop, restart, supervise, activate, log-dir, status, front-door-*, sole-enable; Bun aspd, raspd, the
 supervisor layer (`supervisor.ts`: launchd on darwin, systemd on linux, `daemon-launch.ts`) and namespace records under
-`scripts/aspd-service/`), `harness/aspc-facade/src/aspd.ts`, methods and
+`scripts/aspd-service/`), `harness/aspc-facade/src/aspd/`, methods and
 validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`, the client
 `spaces-aspc-protocol/unix-client`. Doc: `docs/aspd.md`.
 
@@ -248,7 +248,7 @@ inherits no seat variables and its kernel record stays in the scratch; `T-14890/
 - An unknown method is answered `-32601` and has a canonical `rpc.request` line, but no legacy `request.answered`.
   Params refusals have both; legacy outcome remains `error:INVALID_ASPC_COMMAND`.
 - Grep the request log a moment after the call. Both sinks flush every 250 ms by default
-  (`harness/aspc-facade/src/aspd.ts#createAspdFileLog`, `crates/raspd/src/logs.rs#Log.open`), so a grep in
+  (`harness/aspc-facade/src/aspd/log.ts#createAspdFileLog`, `crates/raspd/src/logs.rs#Log.open`), so a grep in
   the same second can miss the refusal's `error:INVALID_ASPC_COMMAND` line (2026-10-05, `T-10364/06-aspd/drive.txt`).
   The system `aspd.log` and `raspd.log` held 0 non-JSON lines on 2026-11-02 (the prefixed pre-T-11829 lines have
   rotated out).

@@ -4,7 +4,8 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 import { createAspcService } from 'spaces-aspc'
 import { createUsageMetrics } from 'spaces-config/usage-metrics'
-import { aspdVarRoot, startAspdServer } from '../src/aspd.js'
+import { aspdVarRoot } from '../src/aspd/release.js'
+import { startAspdServer } from '../src/aspd/server.js'
 
 // Failure modes: metrics change a reply byte, a refused or unknown op goes
 // uncounted, counts are sampled instead of exact, a connection's request count

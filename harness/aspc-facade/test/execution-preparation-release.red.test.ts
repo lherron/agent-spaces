@@ -22,12 +22,9 @@ import { join } from 'node:path'
 import { type AspcService, createAspcService } from 'spaces-aspc'
 import { AspcUnixClient } from 'spaces-aspc-protocol/unix-client'
 import type { AspReleaseIdentity } from 'spaces-harness-broker-protocol'
-import * as aspdModule from '../src/aspd.js'
-import {
-  type AspdReleaseBinding,
-  createReleaseBoundAspcService,
-  startAspdServer,
-} from '../src/aspd.js'
+import * as aspdModule from '../src/aspd/release.js'
+import { type AspdReleaseBinding, createReleaseBoundAspcService } from '../src/aspd/release.js'
+import { startAspdServer } from '../src/aspd/server.js'
 import { createRuntimeCompiler } from '../src/runtime-compiler.js'
 
 type UnknownRecord = Record<string, unknown>

@@ -28,8 +28,8 @@ import {
   type AspdReleaseBinding,
   createReleaseBoundAspcService,
   resolveAspdReleaseBinding,
-  startAspdServer,
-} from '../src/aspd.js'
+} from '../src/aspd/release.js'
+import { startAspdServer } from '../src/aspd/server.js'
 
 const IDENTITY: AspReleaseIdentity = {
   releaseId: 'asp-0123456789ab-20260916T120000Z-abcdef',

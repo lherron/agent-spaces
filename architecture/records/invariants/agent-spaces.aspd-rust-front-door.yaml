@@ -93,7 +93,8 @@ source:
   - core/config/src/store/snapshot.ts
   - compiler/agent-spaces/src/compile-plan-finalize.ts
   - contracts/spaces-runtime-contracts/src/hash.ts
-  - harness/aspc-facade/src/aspd.ts
+  - harness/aspc-facade/src/aspd/surface.ts
+  - harness/aspc-facade/src/aspd/server.ts
   - harness/harness-broker/src/protocol-server.ts
 required_tests:
   - Bun versus Bun at identical restored paths passes the measured parity comparison and a deliberately altered subject fails

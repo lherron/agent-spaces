@@ -61,7 +61,7 @@ just aspd-restart <absolute-namespace>
 ```
 
 The namespace layout, log format and lifecycle recipes below remain implemented
-by `scripts/aspd-service.ts` and `harness/aspc-facade/src/aspd.ts`; the pilot
+by `scripts/aspd-service.ts` and `harness/aspc-facade/src/aspd/`; the pilot
 protocol and acceptance sections describe historical evidence. Current read and
 preparation methods are registered in `harness/aspc/src/registration.ts`.
 

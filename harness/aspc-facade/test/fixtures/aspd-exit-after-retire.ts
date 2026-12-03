@@ -1,7 +1,7 @@
 // Child process for aspd.test.ts: serves a slow, large compile and, like the
 // aspd CLI, exits the moment retirement resolves after SIGTERM.
 import type { AspcService } from 'spaces-aspc'
-import { startAspdServer } from '../../src/aspd.js'
+import { startAspdServer } from '../../src/aspd/server.js'
 
 const socketPath = process.argv[2] as string
 let release: (() => void) | undefined

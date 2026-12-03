@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { type AspcService, createAspcService } from 'spaces-aspc'
 import { UnixSocketTransport } from 'spaces-harness-broker-client'
 import type { AspReleaseIdentity } from 'spaces-harness-broker-protocol'
-import { type AspdServer, createReleaseBoundAspcService, startAspdServer } from '../src/aspd.js'
+import { createReleaseBoundAspcService } from '../src/aspd/release.js'
+import { type AspdServer, startAspdServer } from '../src/aspd/server.js'
 
 const IDENTITY: AspReleaseIdentity = {
   releaseId: 'asp-runtime-observation-red',
