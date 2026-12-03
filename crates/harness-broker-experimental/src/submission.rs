@@ -1,5 +1,5 @@
 //! Headless own turns and the Codex one-door steer path.
-use std::io;
+use std::{io, time::Duration};
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -43,10 +43,10 @@ impl Submission {
             ));
         }
         protocol::optional_bool(params, "freshContext", "params.freshContext")?;
-        if params["freshContext"] == true {
-            return Err(Error::unsupported(
-                "Fresh context requires a new invocation",
-            ));
+        for key in ["scopeRef", "envelopeId"] {
+            if let Some(field) = params["origin"].get(key) {
+                protocol::string(field, &format!("params.origin.{key}"))?;
+            }
         }
         let output_schema =
             protocol::output_schema(params.get("responseFormat"), "params.responseFormat")?;
@@ -75,6 +75,12 @@ impl Submission {
     }
 }
 
+pub(super) struct Admission {
+    pub(super) origin: Value,
+    fingerprint: Option<Value>,
+    response: Value,
+}
+
 pub(super) struct PendingSteer {
     pub(super) submission: Submission,
     pub(super) rpc: u64,
@@ -82,21 +88,88 @@ pub(super) struct PendingSteer {
 }
 
 impl Invocation {
+    pub(super) fn register_initial_submission(&mut self, id: &str) -> io::Result<()> {
+        let origin = json!({"principalRef":"legacy:invocation.input"});
+        self.emit(admission(
+            "admission.requested",
+            json!({"submissionId":id,"class":"exclusive","origin":origin,"turnPolicy":"open"}),
+        ))?;
+        self.emit(admission(
+            "admission.admitted",
+            json!({"submissionId":id,"class":"exclusive"}),
+        ))?;
+        self.submissions.insert(
+            id.to_owned(),
+            Admission {
+                origin,
+                fingerprint: None,
+                response: Value::Null,
+            },
+        );
+        Ok(())
+    }
+
     pub(super) async fn admit(
         &mut self,
         method: &str,
         params: &Value,
     ) -> io::Result<protocol::Result<Value>> {
         let steer = method == "submission.steer";
-        let class = if steer { "steer" } else { "exclusive" };
+        let class = match method {
+            "submission.steer" => "steer",
+            "submission.enqueue" => "queue",
+            "submission.preempt" => "preempt",
+            _ => "exclusive",
+        };
+        let queued = matches!(class, "queue" | "preempt");
+        let ttl = match params.get("ttlMs") {
+            None => None,
+            Some(value) => match value.as_f64().filter(|ms| queued && *ms > 0.0) {
+                Some(ms) => Some(Duration::from_secs_f64(
+                    ms.min(f64::from(i32::MAX)) / 1000.0,
+                )),
+                None => {
+                    return Ok(Err(Error::invalid(
+                        "params.ttlMs",
+                        "invalid_value",
+                        "expected a positive queue lifetime in milliseconds",
+                    )));
+                }
+            },
+        };
+        for key in protocol::object(params, "params")
+            .into_iter()
+            .flat_map(|obj| obj.keys())
+        {
+            let allowed = match key.as_str() {
+                "invocationId" | "submissionId" | "body" | "origin" | "responseFormat"
+                | "freshContext" => true,
+                "turnPolicy" => !steer,
+                "ttlMs" => queued,
+                _ => false,
+            };
+            if !allowed {
+                return Ok(Err(Error::invalid(
+                    &format!("params.{key}"),
+                    "unexpected_key",
+                    "field is not accepted",
+                )));
+            }
+        }
         let submission = match Submission::parse(params, steer) {
             Ok(submission) => submission,
             Err(error) => return Ok(Err(error)),
         };
         let id = &submission.id;
-        if let Some((old_class, old_params, response)) = self.submissions.get(id) {
-            return Ok(if old_class == class && old_params == params {
-                Ok(response.clone())
+        let origin = &params["origin"];
+        let fingerprint = json!({
+            "class":class, "body":submission.body, "origin":origin,
+            "outputSchema":submission.output_schema, "turnPolicy":params["turnPolicy"],
+            "ttlMs":params["ttlMs"], "freshContext":params["freshContext"]
+        });
+        if let Some(previous) = self.submissions.get(id) {
+            return Ok(if previous.fingerprint.as_ref() == Some(&fingerprint) {
+                Ok(previous.response.clone())
             } else {
                 Err(Error::invalid(
                     "params.submissionId",
@@ -118,36 +191,113 @@ impl Invocation {
                 "submissionId identifies an earlier input",
             )));
         }
-        if self.state.terminal() || (!steer && self.state != State::Ready) {
-            return Ok(Err(Error::new(
-                -32002,
-                format!("Cannot admit {class} in state {}", self.state.wire()),
-            )));
+        let mut requested = json!({"submissionId":id,"class":class,"origin":origin});
+        if !steer {
+            requested["turnPolicy"] = json!(submission.policy);
         }
-        let response = json!({"submissionId":id,"admission":"admitted"});
-        self.emit(admission("admission.requested", json!({
-            "submissionId":id,"class":class,"origin":params["origin"],"turnPolicy":submission.policy
-        })).field("inputId", id.as_str()))?;
-        self.emit(
-            admission(
-                "admission.admitted",
-                json!({"submissionId":id,"class":class}),
-            )
-            .field("inputId", id.as_str()),
-        )?;
+        if let Some(fresh) = params.get("freshContext") {
+            requested["freshContext"] = fresh.clone();
+        }
+        self.emit(admission("admission.requested", requested).field("inputId", id.as_str()))?;
+
+        let rejection = if params["freshContext"] == true {
+            Some(("capability", "fresh-context-unsupported".into()))
+        } else if (self.state == State::TurnStart || self.state == State::Active)
+            && class == "exclusive"
+        {
+            Some(("state", "busy".into()))
+        } else if !(matches!(self.state, State::Ready | State::Active | State::TurnStart)
+            || steer && self.state.wire() == "starting")
+        {
+            Some(("state", format!("invalid-state:{}", self.state.wire())))
+        } else if class == "queue" && self.broker_queue.len() >= 64 {
+            Some(("state", "queue_full".into()))
+        } else {
+            None
+        };
+        let response = if let Some((layer, reason)) = rejection {
+            self.emit(
+                admission(
+                    "admission.rejected",
+                    json!({"submissionId":id,"class":class,"layer":layer,"reason":reason}),
+                )
+                .field("inputId", id.as_str()),
+            )?;
+            self.submission_event("submission.rejected", id, json!({"reason":reason}))?;
+            json!({"submissionId":id,"admission":"rejected","reason":reason})
+        } else {
+            self.emit(
+                admission(
+                    "admission.admitted",
+                    json!({"submissionId":id,"class":class}),
+                )
+                .field("inputId", id.as_str()),
+            )?;
+            json!({"submissionId":id,"admission":"admitted"})
+        };
         self.submissions.insert(
             id.clone(),
-            (class.to_owned(), params.clone(), response.clone()),
+            Admission {
+                origin: origin.clone(),
+                fingerprint: Some(fingerprint),
+                response: response.clone(),
+            },
         );
-        if steer {
-            self.held_steers.push_back(submission);
-        } else {
-            self.begin_submission(submission).await?;
+        if response["admission"] == "admitted" {
+            if steer {
+                self.held_steers.push_back(submission);
+            } else if queued {
+                self.hold_submission(submission, class, ttl, &params["ttlMs"])?;
+            } else {
+                self.begin_submission(submission).await?;
+            }
         }
         Ok(Ok(response))
     }
 
-    async fn begin_submission(&mut self, submission: Submission) -> io::Result<()> {
+    pub(super) async fn actuate_submissions(&mut self) -> io::Result<()> {
+        self.expire_controls()?;
+        self.actuate_preempt().await?;
+        if self.state == State::Ready && !self.broker_queue.is_empty() {
+            // The terminal can arrive before the interrupt reply. Keep the
+            // preempt held until that reply can still reject its unwritten body.
+            let awaiting_preempt = self
+                .interrupts
+                .values()
+                .filter_map(|pending| pending.replacement())
+                .any(|id| {
+                    self.broker_queue
+                        .iter()
+                        .any(|entry| entry.submission.id == id)
+                });
+            if !awaiting_preempt && let Some(entry) = self.broker_queue.pop_front() {
+                return self.begin_submission(entry.submission).await;
+            }
+            return Ok(());
+        }
+        self.actuate_steers().await
+    }
+
+    pub(super) fn submission_event(
+        &mut self,
+        kind: &'static str,
+        id: &str,
+        mut payload: Value,
+    ) -> io::Result<()> {
+        payload["submissionId"] = json!(id);
+        self.emit(admission(kind, payload).field("inputId", id))
+    }
+
+    pub(super) fn cancel_held_submissions(&mut self) -> io::Result<()> {
+        while let Some(entry) = self.broker_queue.pop_front() {
+            let id = &entry.submission.id;
+            self.submission_event("queue.cancelled", id, json!({"principalRef":"broker"}))?;
+            self.submission_event("submission.cancelled", id, json!({"reason":"teardown"}))?;
+        }
+        self.cancel_steers()
+    }
+
+    pub(super) async fn begin_submission(&mut self, submission: Submission) -> io::Result<()> {
         self.turn_policy = submission.policy;
         self.start_turn(protocol::TurnInput {
             id: submission.id,
@@ -158,7 +308,7 @@ impl Invocation {
         .await
     }
 
-    pub(super) async fn actuate_steers(&mut self) -> io::Result<()> {
+    async fn actuate_steers(&mut self) -> io::Result<()> {
         if self.steering.is_some() {
             return Ok(());
         }
@@ -191,13 +341,12 @@ impl Invocation {
                 let Some(submission) = self.held_steers.pop_front() else {
                     return Ok(());
                 };
-                let rpc = self.next_steer_rpc;
-                self.next_steer_rpc += 1;
                 let params = json!({
                     "threadId":thread_id,
                     "expectedTurnId":turn_id,"clientUserMessageId":submission.id,
                     "input":codex::input_parts(&submission.body, &self.dispatch.default_images)
                 });
+                let rpc = self.next_rpc();
                 self.steering = Some(PendingSteer {
                     submission,
                     rpc,
@@ -282,30 +431,26 @@ impl Invocation {
         }
     }
 
-    pub(super) fn cancel_submission(&mut self, id: &str, possibly_written: bool) -> io::Result<()> {
-        let evidence = if possibly_written {
-            "possibly_written"
-        } else {
-            "not_written"
-        };
-        self.emit(
-            admission(
-                "submission.cancelled",
-                json!({
-                    "submissionId":id,"reason":"teardown","deliveryEvidence":evidence
-                }),
-            )
-            .field("inputId", id),
-        )
-    }
-
-    pub(super) fn cancel_steers(&mut self) -> io::Result<()> {
+    fn cancel_steers(&mut self) -> io::Result<()> {
         if let Some(steer) = self.steering.take() {
-            self.cancel_submission(&steer.submission.id, true)?;
+            self.emit(cancellation(&steer.submission.id, true))?;
         }
         while let Some(steer) = self.held_steers.pop_front() {
-            self.cancel_submission(&steer.id, steer.possibly_written)?;
+            self.emit(cancellation(&steer.id, steer.possibly_written))?;
         }
         Ok(())
     }
+}
+
+pub(super) fn cancellation(id: &str, possibly_written: bool) -> Event {
+    let evidence = if possibly_written {
+        "possibly_written"
+    } else {
+        "not_written"
+    };
+    admission(
+        "submission.cancelled",
+        json!({"submissionId":id,"reason":"teardown","deliveryEvidence":evidence}),
+    )
+    .field("inputId", id)
 }

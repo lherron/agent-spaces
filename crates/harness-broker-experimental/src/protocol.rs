@@ -61,7 +61,11 @@ pub fn capabilities(durable: bool) -> Value {
             "generationFencing": false, "permissionCancellation": false}
     });
     if durable {
-        capabilities["admission"]["classes"] = json!(["steer", "exclusive"]);
+        capabilities["admission"]["classes"] = json!(["steer", "queue", "exclusive", "preempt"]);
+        capabilities["input"]["queue"] = json!(true);
+        capabilities["turns"]["interrupt"] = json!("protocol");
+        capabilities["interrupt"]["landingEvidence"] = json!("ack");
+        capabilities["preempt"]["mode"] = json!("atomic");
         capabilities["input"]["steer"] = json!(true);
         capabilities["steer"]["landingEvidence"] = json!("transcript");
         capabilities["control"]["stop"] = json!(true);

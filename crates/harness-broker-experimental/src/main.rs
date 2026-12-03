@@ -1,5 +1,7 @@
 mod codex;
 mod events;
+mod interrupt;
+mod queue;
 mod submission;
 mod unix;
 
@@ -22,8 +24,10 @@ use tokio::{
 
 use codex::{Codex, Transcript};
 use events::{Event, Normalizer};
+use interrupt::PendingInterrupt;
 use protocol::{DRIVER, Dispatch, Error, TurnInput, VERSION, capabilities};
-use submission::{PendingSteer, Submission};
+use queue::HeldSubmission;
+use submission::{Admission, PendingSteer, Submission, cancellation};
 use unix::{Client, Ledger, Output, STDIO};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -80,10 +84,13 @@ struct Invocation {
     ledger: Option<Ledger>,
     turn_policy: String,
     turn_manifests: Vec<Value>,
-    submissions: HashMap<String, (String, Value, Value)>,
+    submissions: HashMap<String, Admission>,
     held_steers: VecDeque<Submission>,
     steering: Option<PendingSteer>,
-    next_steer_rpc: u64,
+    next_native_rpc: u64,
+    broker_queue: VecDeque<HeldSubmission>,
+    interrupts: HashMap<u64, PendingInterrupt>,
+    preempt_interrupt_turn: Option<String>,
     continuation: Option<Value>,
     input_id: Option<String>,
     turn_id: Option<String>,
@@ -114,6 +121,7 @@ enum Input {
     Native(io::Result<Option<String>>),
     Stderr(io::Result<Option<String>>),
     Timeout,
+    ControlTimeout,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -233,7 +241,7 @@ impl Broker {
                 }
             }
             if let Some(invocation) = &mut self.invocation {
-                invocation.actuate_steers().await?;
+                invocation.actuate_submissions().await?;
             }
         }
     }
@@ -332,12 +340,33 @@ impl Broker {
                 "invocation.snapshot" | "invocation.dispose" => {
                     self.inspect_or_dispose(method, params)?
                 }
+                "submission.withdraw" if durable => match queue::Withdraw::parse(params) {
+                    Ok(selector) => match &mut self.invocation {
+                        Some(invocation) => Ok(invocation.withdraw(selector)?),
+                        None => Ok(json!({"outcome":"unknown"})),
+                    },
+                    Err(error) => Err(error),
+                },
+                "invocation.interrupt" if durable => {
+                    let invocation = match Self::control_invocation(&mut self.invocation, params) {
+                        Ok(invocation) => invocation,
+                        Err(error) => return self.output.reply(client, id, Err(error)),
+                    };
+                    return invocation.interrupt(client, id, params).await;
+                }
                 "invocation.status"
                 | "invocation.eventsSince"
                 | "invocation.ackEvents"
                 | "invocation.stop"
                 | "submission.invoke"
                 | "submission.steer"
+                | "submission.enqueue"
+                | "submission.preempt"
+                | "queue.list"
+                | "queue.jump"
+                | "queue.cancel"
+                | "seat.probe"
+                | "turn.manifest"
                     if durable =>
                 {
                     self.control(method, params).await?
@@ -401,17 +430,25 @@ impl Broker {
         })))
     }
 
+    fn control_invocation<'a>(
+        invocation: &'a mut Option<Invocation>,
+        params: &Value,
+    ) -> protocol::Result<&'a mut Invocation> {
+        let id = protocol::string(&params["invocationId"], "params.invocationId")?;
+        invocation
+            .as_mut()
+            .filter(|inv| inv.dispatch.invocation_id == id)
+            .ok_or_else(|| Error::new(-32001, format!("Unknown invocation: {id}")))
+    }
+
     async fn control(
         &mut self,
         method: &str,
         params: &Value,
     ) -> io::Result<protocol::Result<Value>> {
-        let Some(invocation) = self
-            .invocation
-            .as_mut()
-            .filter(|inv| params["invocationId"] == inv.dispatch.invocation_id)
-        else {
-            return Ok(Err(Error::new(-32001, "Unknown invocation")));
+        let invocation = match Self::control_invocation(&mut self.invocation, params) {
+            Ok(invocation) => invocation,
+            Err(error) => return Ok(Err(error)),
         };
         match method {
             "invocation.status" => {
@@ -448,7 +485,13 @@ impl Broker {
                 Ok(acknowledged)
             }
             "invocation.stop" => Ok(Ok(invocation.stop(&params["reason"]).await?)),
-            "submission.invoke" | "submission.steer" => invocation.admit(method, params).await,
+            "submission.invoke" | "submission.steer" | "submission.enqueue"
+            | "submission.preempt" => invocation.admit(method, params).await,
+            "queue.list" => Ok(Ok(json!({"entries":invocation.queue_entries()}))),
+            "queue.jump" | "queue.cancel" => invocation.edit_queue(method, params),
+            "seat.probe" => Ok(Ok(json!({"invocationId":invocation.dispatch.invocation_id,
+                "seat":invocation.seat(), "brokerHeldDepth":invocation.broker_queue.len()}))),
+            "turn.manifest" => Ok(invocation.turn_manifest(params)),
             _ => unreachable!("only supported Unix control methods are routed"),
         }
     }
@@ -543,7 +586,10 @@ impl Invocation {
             submissions: HashMap::new(),
             held_steers: VecDeque::new(),
             steering: None,
-            next_steer_rpc: 4,
+            next_native_rpc: 4,
+            broker_queue: VecDeque::new(),
+            interrupts: HashMap::new(),
+            preempt_interrupt_turn: None,
             continuation: None,
             input_id: None,
             turn_id: None,
@@ -628,7 +674,7 @@ impl Invocation {
             self.exit = Some(child.stop(self.dispatch.stop_grace).await?);
         }
         if previous == State::TurnStart {
-            self.cancel_submission(&self.input_id()?.to_owned(), true)?;
+            self.emit(cancellation(self.input_id()?, true))?;
         }
         if previous == State::Active
             && let Some(turn_id) = &self.turn_id
@@ -642,7 +688,8 @@ impl Invocation {
                 .field("inputId", self.input_id()?),
             )?;
         }
-        self.cancel_steers()?;
+        self.cancel_held_submissions()?;
+        self.close_interrupts()?;
         self.state = State::Exited;
         self.emit(Event::new(
             "invocation.exited",
@@ -659,6 +706,12 @@ impl Invocation {
     }
 
     async fn next(&mut self, input: &mut mpsc::Receiver<ClientInput>) -> Input {
+        let control_deadline = self
+            .broker_queue
+            .iter()
+            .filter_map(|entry| entry.expires_at)
+            .chain(self.interrupts.values().map(|pending| pending.expires_at))
+            .min();
         let Some(child) = &mut self.child else {
             return Input::Client(input.recv().await);
         };
@@ -673,6 +726,12 @@ impl Invocation {
             line = child.stdout.next_line() => Input::Native(line),
             line = child.stderr.next_line(), if self.stderr_open => Input::Stderr(line),
             _ = timeout => Input::Timeout,
+            _ = async {
+                match control_deadline {
+                    Some(at) => sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            } => Input::ControlTimeout,
         }
     }
 
@@ -693,6 +752,7 @@ impl Invocation {
                 Ok(())
             }
             Input::Timeout => self.timed_out().await,
+            Input::ControlTimeout => self.expire_controls(),
             Input::Client(_) => unreachable!("client input handled by the broker"),
         }
     }
@@ -703,19 +763,27 @@ impl Invocation {
     }
 
     async fn write_native(&mut self, frame: Value) -> io::Result<()> {
-        let result = match &mut self.child {
+        if let Err(error) = self.send_native(frame).await {
+            self.fail(Error::new(-32005, error.to_string()), json!({}))
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn send_native(&mut self, frame: Value) -> io::Result<()> {
+        match &mut self.child {
             Some(child) => child.send(frame).await,
             None => Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
                 "Codex child is absent",
             )),
-        };
-        if let Err(error) = result {
-            return self
-                .fail(Error::new(-32005, error.to_string()), json!({}))
-                .await;
         }
-        Ok(())
+    }
+
+    fn next_rpc(&mut self) -> u64 {
+        let id = self.next_native_rpc;
+        self.next_native_rpc += 1;
+        id
     }
 
     async fn native(&mut self, line: &str) -> io::Result<()> {
@@ -763,6 +831,23 @@ impl Invocation {
             .is_some_and(|steer| frame["id"] == steer.rpc)
         {
             return self.steer_reply(&frame);
+        }
+        if let Some(pending) = frame["id"]
+            .as_u64()
+            .and_then(|id| self.interrupts.remove(&id))
+        {
+            let reason = match frame.get("error") {
+                Some(error) => Some(
+                    error["message"]
+                        .as_str()
+                        .unwrap_or("Codex turn/interrupt failed"),
+                ),
+                None if frame.get("result").is_none() => {
+                    Some("Codex turn/interrupt returned no result")
+                }
+                None => None,
+            };
+            return self.finish_interrupt(pending, reason);
         }
         let expected_id = match self.state {
             State::Initialize => 1,
@@ -897,16 +982,7 @@ impl Invocation {
         let Some(input) = self.dispatch.initial_input.take() else {
             return self.reply_started();
         };
-        let id = &input.id;
-        self.emit(admission(
-            "admission.requested",
-            json!({"submissionId": id, "class": "exclusive",
-            "origin": {"principalRef": "legacy:invocation.input"}, "turnPolicy": "open"}),
-        ))?;
-        self.emit(admission(
-            "admission.admitted",
-            json!({"submissionId": id, "class": "exclusive"}),
-        ))?;
+        self.register_initial_submission(&input.id)?;
         self.start_turn(input).await
     }
 
@@ -1161,7 +1237,8 @@ impl Invocation {
                 .field("inputId", input_id),
             )?;
         }
-        self.cancel_steers()?;
+        self.cancel_held_submissions()?;
+        self.close_interrupts()?;
         self.state = State::Failed;
         self.deadline = None;
         payload["message"] = json!(error.message);
@@ -1202,8 +1279,12 @@ impl Invocation {
             return self.fail(Error::new(-32005, message), json!({})).await;
         }
         self.fail_active_turn(&message, None)?;
+        if self.state == State::TurnStart {
+            self.emit(cancellation(self.input_id()?, true))?;
+        }
         self.deadline = None;
-        self.cancel_steers()?;
+        self.cancel_held_submissions()?;
+        self.close_interrupts()?;
         self.state = State::Exited;
         self.emit(Event::new(
             "invocation.exited",
@@ -1264,6 +1345,31 @@ impl Invocation {
         self.output.event(params)
     }
 
+    fn seat(&self) -> Value {
+        match self.state {
+            State::Ready => json!({"state":"idle"}),
+            State::Active => {
+                json!({"state":"turn-active","turnId":self.turn_id,"policy":self.turn_policy})
+            }
+            State::Stopping => json!({"state":"stopping"}),
+            state if state.terminal() => json!({"state":"terminal"}),
+            _ => json!({"state":"starting"}),
+        }
+    }
+
+    fn turn_manifest(&self, params: &Value) -> protocol::Result<Value> {
+        let turn = protocol::string(&params["turnId"], "params.turnId")?;
+        self.turn_manifests
+            .iter()
+            .find(|manifest| manifest["turnId"] == turn)
+            .cloned()
+            .ok_or_else(|| Error {
+                code: -32002,
+                message: format!("Turn not attributed: {turn}"),
+                data: Some(json!({"invocationId":self.dispatch.invocation_id,"turnId":turn})),
+            })
+    }
+
     fn snapshot(&self) -> Value {
         let active = self.state == State::Active;
         let mut process = Map::from_iter([
@@ -1279,20 +1385,11 @@ impl Invocation {
             "lastActivityAt": self.last_activity_at, "turnsCompleted": self.turns_completed,
             "currentSeq": self.seq, "retentionFloorSeq": 0,
             "capabilities": capabilities(self.ledger.is_some()), "pendingInputIds": [], "inputDispositions": {},
-            "pendingPermissionRequests": [], "brokerQueue": [], "turnManifests": self.turn_manifests, "process": process,
-            "seat": {"state": match self.state {
-                State::Ready => "idle",
-                State::Active => "turn-active",
-                State::Failed | State::Exited | State::Disposed => "terminal",
-                _ => "starting"
-            }}
+            "pendingPermissionRequests": [], "brokerQueue": self.queue_entries(),
+            "turnManifests": self.turn_manifests, "process": process, "seat": self.seat()
         });
-        if let Some(turn_id) = &self.turn_id {
-            if active {
-                snapshot["currentTurnId"] = json!(turn_id);
-                snapshot["seat"] =
-                    json!({"state": "turn-active", "turnId": turn_id, "policy": self.turn_policy});
-            }
+        if active {
+            snapshot["currentTurnId"] = json!(self.turn_id);
         }
         if let Some(continuation) = &self.continuation {
             snapshot["continuation"] = continuation.clone();
