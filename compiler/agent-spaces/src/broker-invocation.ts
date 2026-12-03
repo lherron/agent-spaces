@@ -22,6 +22,7 @@ import type { ContextResolverContext } from 'spaces-runtime'
 import { createCanonicalHasher } from 'spaces-runtime-contracts'
 
 import { CodedError } from './client-support.js'
+import { reportCompileDiagnostic } from './compile-phases.js'
 import type { PreparedPlacementCliRuntime } from './prepare-cli-runtime.js'
 import type {
   BuildHarnessBrokerInvocationRequest,
@@ -108,10 +109,10 @@ export function deriveHandleParts(placement: RuntimePlacement): HandleParts {
       // mislabel would silently flow into broker correlation labels with no
       // trace of the parse having failed. (Best-effort fallback is retained.)
       const reason = error instanceof Error ? error.message : String(error)
-      process.stderr.write(
-        `[asp-diag] deriveHandleParts: parseScopeRef failed for scopeRef=${JSON.stringify(
-          scopeRef
-        )} (${reason}); using shorthand fallback\n`
+      reportCompileDiagnostic(
+        'identity.shorthand-fallback',
+        'deriveHandleParts: parseScopeRef failed; using shorthand fallback',
+        { scopeRef, reason }
       )
       const shorthand = parseShorthandHandle(scopeRef)
       parts.agentId = shorthand.agentId

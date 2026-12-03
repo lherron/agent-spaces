@@ -225,14 +225,15 @@ export async function observeRequest(options: ObservedRequest): Promise<unknown>
   let bytes: number | undefined
   let phases: Record<string, number> | undefined
   try {
-    let result: unknown
-    if (PHASED_METHODS.has(method)) {
-      const recorded = await recordCompilePhases(() => handler(request))
-      result = recorded.result
-      phases = recorded.phases
-    } else {
-      result = await handler(request)
-    }
+    // Every request runs in a compile scope so compiler diagnostics are L2
+    // lines in aspd's own log, never raw stderr text (T-15399); only compiles
+    // report their phases.
+    const recorded = await recordCompilePhases(() => handler(request), {
+      onDiagnostic: (event, data) =>
+        log(formatAspdLogLine('warn', 'compile', event, { ...base, ...data })),
+    })
+    const result: unknown = recorded.result
+    if (PHASED_METHODS.has(method)) phases = recorded.phases
     outcome = resultOutcome(result)
     errorText = resultError(result)
     bytes = replyBytes(result)

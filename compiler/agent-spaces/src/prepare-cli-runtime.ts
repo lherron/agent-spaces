@@ -25,7 +25,7 @@ import {
 import { type MaterializedSpec, materializeSpec } from './client-materialization.js'
 import { CodedError, formatDisplayCommand } from './client-support.js'
 import { UnsafeClaudeToolPolicyArgumentsError } from './compile-diagnostics.js'
-import { timeCompilePhase } from './compile-phases.js'
+import { reportCompileDiagnostic, timeCompilePhase } from './compile-phases.js'
 import { composeAgentLocalEnv } from './compose-agent-local-env.js'
 import { catalogProcessImplementationForFrontend } from './harness-selection/catalog-projections.js'
 import { preparePathFilter } from './path-filter.js'
@@ -339,10 +339,13 @@ export async function preparePlacementCliRuntime(
               placement.cwd ??
               (placement.bundle.kind === 'agent-project' ? placement.bundle.projectRoot : undefined)
             pathMarker('prepare.identity', 'placement-fallback')
-            console.warn(
-              `[asp-diag] agent-project materialization missing semantic scopeRef identity; falling back to placement fields agentId=${JSON.stringify(
-                placement.bundle.agentName
-              )} projectRoot=${JSON.stringify(fallbackProjectRoot ?? 'missing-project')}`
+            reportCompileDiagnostic(
+              'identity.placement-fallback',
+              'agent-project materialization missing semantic scopeRef identity; falling back to placement fields',
+              {
+                agentId: placement.bundle.agentName,
+                projectRoot: fallbackProjectRoot ?? 'missing-project',
+              }
             )
             return {
               agentId: placement.bundle.agentName,
