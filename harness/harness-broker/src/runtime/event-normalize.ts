@@ -23,7 +23,8 @@ import type {
   InvocationEventPayloadMap,
   InvocationEventType,
 } from 'spaces-harness-broker-protocol'
-import { toolCallSummary } from './tool-call-summary'
+import { stripDisplayCommand } from './display-command'
+import { toolCallCommand, toolCallSummary } from './tool-call-summary'
 
 const TRUNCATED = '[TRUNCATED]'
 
@@ -82,7 +83,7 @@ export interface NormalizeEventPayloadResult<K extends InvocationEventType> {
  * 1. Constrain `invocation.started` to {pid, command, args, cwd}.
  * 2. Normalize final-contract terminal payloads (`invocation.ready`,
  *    `invocation.disposed`) to their canonical shape regardless of emitter.
- *    Add `summary` to exec-shaped `tool.call.started` payloads.
+ *    Add `summary` and derive `displayCommand` for exec-shaped `tool.call.started` payloads.
  * 3. Truncate oversized payloads deterministically against `maxEventBytes`,
  *    emitting a broker diagnostic describing what was truncated.
  *
@@ -108,7 +109,8 @@ export function normalizeEventPayload<K extends InvocationEventType>(
 
   // 3. Deterministic size enforcement.
   if (maxEventBytes !== undefined && maxEventBytes > 0) {
-    const result = truncateToBudget(safe, maxEventBytes)
+    const result = truncateToBudget(safe, maxEventBytes, type === 'tool.call.started')
+    safe = result.payload
     if (result.truncatedPaths.length > 0) {
       const diagnostic: DiagnosticPayload = {
         level: 'warn',
@@ -135,7 +137,14 @@ function withToolCallSummary(payload: unknown): unknown {
   const p = payload as Record<string, unknown>
   if (typeof p['name'] !== 'string') return payload
   const summary = toolCallSummary(p['name'], p['input'], p['summary'])
-  return summary === undefined ? payload : { ...p, summary }
+  const command = toolCallCommand(p['name'], p['input'])
+  const displayCommand = command === undefined ? undefined : stripDisplayCommand(command)
+  if (summary === undefined && displayCommand === undefined) return payload
+  return {
+    ...p,
+    ...(summary === undefined ? {} : { summary }),
+    ...(displayCommand === undefined ? {} : { displayCommand }),
+  }
 }
 
 interface TruncateResult {
@@ -155,7 +164,11 @@ function byteLength(value: string): number {
  * behavior deterministic. If the payload cannot be serialized at all it is
  * replaced with a safe marker rather than crashing the broker.
  */
-function truncateToBudget(payload: unknown, maxBytes: number): TruncateResult {
+function truncateToBudget(
+  payload: unknown,
+  maxBytes: number,
+  dropDisplayCommand: boolean
+): TruncateResult {
   let serialized: string
   try {
     serialized = JSON.stringify(payload) ?? 'null'
@@ -170,7 +183,18 @@ function truncateToBudget(payload: unknown, maxBytes: number): TruncateResult {
     return { payload, truncatedPaths: [] }
   }
 
-  const clone = JSON.parse(serialized) as unknown
+  let clone = JSON.parse(serialized) as unknown
+  // Give the original event its usual budget before truncating any of its fields.
+  if (
+    dropDisplayCommand &&
+    clone !== null &&
+    typeof clone === 'object' &&
+    'displayCommand' in clone
+  ) {
+    const { displayCommand: _displayCommand, ...original } = clone
+    clone = original
+    if (byteLength(JSON.stringify(clone)) <= maxBytes) return { payload: clone, truncatedPaths: [] }
+  }
   const leaves: { path: string[]; len: number }[] = []
   collectStringLeaves(clone, [], leaves)
   leaves.sort((a, b) => b.len - a.len || a.path.join('.').localeCompare(b.path.join('.')))

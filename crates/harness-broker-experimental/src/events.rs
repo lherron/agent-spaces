@@ -203,6 +203,9 @@ fn item_event(method: &str, params: &Value) -> Option<Event> {
             if let Some(executable) = command.split_whitespace().next() {
                 payload["summary"] = json!(format!("Running {executable}..."));
             }
+            if let Some(display_command) = crate::display_command::strip(command) {
+                payload["displayCommand"] = json!(display_command);
+            }
             Event::new("tool.call.started", payload)
         }
         ("commandExecution", false) => completed_command(item_id, item),

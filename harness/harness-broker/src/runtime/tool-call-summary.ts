@@ -13,6 +13,15 @@
 const NON_EXEC_TOOLS = new Set(['apply_patch'])
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'])
 
+export function toolCallCommand(name: string, input: unknown): string | string[] | undefined {
+  if (NON_EXEC_TOOLS.has(name) || input === null || typeof input !== 'object') return undefined
+  const fields = input as Record<string, unknown>
+  if (typeof fields['codeMode'] === 'string') return undefined
+  const command = typeof fields['cmd'] === 'string' ? fields['cmd'] : fields['command']
+  if (typeof command === 'string' || isArgv(command)) return command
+  return undefined
+}
+
 export function toolCallSummary(
   name: string,
   input: unknown,
@@ -26,10 +35,10 @@ export function toolCallSummary(
   if (typeof fields['codeMode'] === 'string') {
     programs = codeModePrograms(fields['codeMode'])
   } else {
-    const command = typeof fields['cmd'] === 'string' ? fields['cmd'] : fields['command']
+    const command = toolCallCommand(name, input)
     if (typeof command === 'string') {
       programs = listOf(scriptProgram(command))
-    } else if (isArgv(command)) {
+    } else if (command !== undefined) {
       programs = listOf(argvProgram(command))
     }
   }

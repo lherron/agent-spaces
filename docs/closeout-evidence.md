@@ -17,6 +17,28 @@ real-behavior claim closed on weaker evidence is NOT done.
 
 ## Smoke procedures
 
+### Exec tool-call display fields
+
+`tool.call.started` carries the optional `summary` line described in
+[`ToolCallStartedPayload`](../contracts/harness-broker-protocol/src/events.ts).
+Its optional `displayCommand` string is the script left after stripping a known
+wrapper from an exec call. The broker preserves the original `input.command`
+or `input.cmd`. When `displayCommand` is absent, render the raw input. Absence
+covers unmatched or malformed wrappers, older events, and events where the
+derived field would exceed the broker's payload budget.
+
+Edit [display-command-rules.json](../harness/harness-broker/src/runtime/display-command-rules.json)
+to add a wrapper rule. Both the TypeScript and Rust brokers embed this file.
+Version 1 tries rules in order. Each rule has a stable `id`, an anchored
+`prefix` regular expression that consumes the wrapper and its trailing
+horizontal whitespace, and an `unquote` boolean. Use syntax supported by
+both JavaScript and Rust regular expressions. After the prefix, a string must
+have one quoted shell argument. Adjacent quoted fragments and escaped quotes
+can form that argument. An argv command must have exactly one argument after
+the prefix and already carries the decoded argument. `unquote` controls whether
+string-form quoting is decoded. Display normalization never executes shell
+expansions.
+
 ### Harness broker matrix
 
 Run the matrix after any harness-broker change. Use `bun run smoke:matrix` for

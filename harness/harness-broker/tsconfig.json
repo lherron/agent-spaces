@@ -6,6 +6,6 @@
     "composite": true,
     "noEmit": false
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "src/runtime/display-command-rules.json"],
   "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

@@ -1,4 +1,5 @@
 mod codex;
+mod display_command;
 mod events;
 mod interrupt;
 mod presentation;

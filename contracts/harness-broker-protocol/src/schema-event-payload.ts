@@ -495,6 +495,7 @@ const EVENT_PAYLOAD_VALIDATORS = {
     requireString(payload['toolCallId'], 'payload.toolCallId', issues)
     requireString(payload['name'], 'payload.name', issues)
     optionalString(payload['summary'], 'payload.summary', issues)
+    optionalString(payload['displayCommand'], 'payload.displayCommand', issues)
   },
   'tool.call.delta': (payload, issues) => {
     requireString(payload['toolCallId'], 'payload.toolCallId', issues)

@@ -475,6 +475,8 @@ export interface ToolCallStartedPayload {
    * other tools and on events recorded before it existed.
    */
   summary?: string | undefined
+  /** Display-only script after a wrapper rule matches. Otherwise absent. */
+  displayCommand?: string | undefined
 }
 
 export interface ToolCallDeltaPayload {

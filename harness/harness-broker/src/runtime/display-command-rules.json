@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "shell-command",
+      "prefix": "^(?:[A-Za-z0-9_./-]*/)?(?:sh|bash|zsh|dash|ksh)[ \\t]+-l?c[ \\t]+",
+      "unquote": true
+    }
+  ]
+}
