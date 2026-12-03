@@ -16,8 +16,9 @@ use tokio::{
 };
 
 use crate::{
+    claude_tmux::Pane,
     presentation::{self, Fence, Notice, Supervisor, quote},
-    protocol::Dispatch,
+    protocol::{Dispatch, Terminal},
 };
 
 const HOOK_EVENTS: &[&str] = &[
@@ -41,16 +42,21 @@ const HUMAN_WINDOW_LIMIT: Duration = Duration::from_secs(90);
 
 pub struct Host {
     root: PathBuf,
-    supervisor: Supervisor,
+    terminal: ClaudeTerminal,
     pub surface: Value,
     pub pid: Option<u32>,
     pub notices: mpsc::Receiver<Notice>,
-    events: JoinHandle<()>,
+    events: Option<JoinHandle<()>>,
     hooks: JoinHandle<()>,
     guarded_input: bool,
     blocked_since: Option<Instant>,
     last_empty_input: bool,
     interrupt_restore_until: Option<Instant>,
+}
+
+enum ClaudeTerminal {
+    Hrcpty(Supervisor),
+    Tmux(Pane),
 }
 
 pub enum Delivery {
@@ -60,39 +66,29 @@ pub enum Delivery {
 }
 
 impl Host {
-    pub async fn start(dispatch: &Dispatch, socket: &str) -> io::Result<Self> {
-        let supervisor = Supervisor::open(Path::new(socket)).await?;
-        let (_, hello) = supervisor.connect_with_hello().await?;
-        let guarded_input = hello["capabilities"]
-            .as_array()
-            .is_some_and(|caps| caps.iter().any(|cap| cap == "inputIfIdle"));
-        let mut events = supervisor.events().await?;
+    pub async fn start(dispatch: &Dispatch, lease: &Terminal) -> io::Result<Self> {
         let root = fs::canonicalize("/tmp")?.join(format!("hb-{}", uuid::Uuid::new_v4().simple()));
-        fs::DirBuilder::new().mode(0o700).create(&root)?;
         let (tx, notices) = mpsc::channel(128);
-        let surface = json!({"kind":"hrcpty-socket","socketPath":socket});
-        let event_tx = tx.clone();
+        let (terminal, surface) = match lease {
+            Terminal::Hrcpty(socket) => (
+                ClaudeTerminal::Hrcpty(Supervisor::open(Path::new(socket)).await?),
+                json!({"kind":"hrcpty-socket","socketPath":socket}),
+            ),
+            Terminal::Tmux(lease) => (
+                ClaudeTerminal::Tmux(Pane::open(lease).await?),
+                presentation::surface(lease),
+            ),
+        };
+        fs::DirBuilder::new().mode(0o700).create(&root)?;
         let mut host = Self {
             root,
-            supervisor,
+            terminal,
             surface,
             pid: None,
             notices,
-            events: tokio::spawn(async move {
-                while let Ok(Some(line)) = events.next_line().await {
-                    if let Ok(frame) = serde_json::from_str::<Value>(&line)
-                        && frame["method"] == "child.exited"
-                    {
-                        let _ = event_tx.send(Notice::Control(frame)).await;
-                        return;
-                    }
-                }
-                let _ = event_tx
-                    .send(Notice::Control(json!({"method":"lease.closed"})))
-                    .await;
-            }),
+            events: None,
             hooks: tokio::spawn(async {}),
-            guarded_input,
+            guarded_input: false,
             blocked_since: None,
             last_empty_input: false,
             interrupt_restore_until: None,
@@ -104,17 +100,59 @@ impl Host {
             runtime: dispatch.env.get("HARNESS_BROKER_RUNTIME_ID").cloned(),
             path: path.clone(),
         };
-        host.hooks = tokio::spawn(presentation::listen(listener, tx, fence, true));
-        let spawn = launch(dispatch, &path, &hello["size"])?;
-        let child = host.supervisor.call("spawn", spawn).await?;
-        host.pid = child["pid"]
-            .as_u64()
-            .and_then(|pid| u32::try_from(pid).ok());
+        host.hooks = tokio::spawn(presentation::listen(listener, tx.clone(), fence, true));
+        let mut launch = launch(dispatch, &path)?;
+        match &host.terminal {
+            ClaudeTerminal::Hrcpty(supervisor) => {
+                let (_, hello) = supervisor.connect_with_hello().await?;
+                host.guarded_input = hello["capabilities"]
+                    .as_array()
+                    .is_some_and(|caps| caps.iter().any(|cap| cap == "inputIfIdle"));
+                let mut events = supervisor.events().await?;
+                host.events = Some(tokio::spawn(async move {
+                    while let Ok(Some(line)) = events.next_line().await {
+                        if let Ok(frame) = serde_json::from_str::<Value>(&line)
+                            && frame["method"] == "child.exited"
+                        {
+                            let _ = tx.send(Notice::Control(frame)).await;
+                            return;
+                        }
+                    }
+                    let _ = tx
+                        .send(Notice::Control(json!({"method":"lease.closed"})))
+                        .await;
+                }));
+                launch["cols"] = hello["size"]["cols"].clone();
+                launch["rows"] = hello["size"]["rows"].clone();
+                let child = supervisor.call("spawn", launch).await?;
+                host.pid = child["pid"]
+                    .as_u64()
+                    .and_then(|pid| u32::try_from(pid).ok());
+            }
+            ClaudeTerminal::Tmux(pane) => {
+                if let Some(prompts) = &dispatch.launch {
+                    launch["prompts"] = prompts.clone();
+                }
+                let launch_file = host.root.join("claude.launch.json");
+                fs::write(&launch_file, serde_json::to_vec(&launch)?)?;
+                let script = format!(
+                    "exec {} tmux-launch --launch-file {}",
+                    quote(&presentation::helper()?),
+                    quote(&launch_file.to_string_lossy())
+                );
+                pane.launch(&host.root, &script).await?;
+            }
+        }
         Ok(host)
     }
 
     async fn call(&self, method: &str, params: Value) -> io::Result<Value> {
-        timeout(IO_LIMIT, self.supervisor.call(method, params)).await?
+        let ClaudeTerminal::Hrcpty(supervisor) = &self.terminal else {
+            return Err(io::Error::other(
+                "This Claude terminal has no hrcpty supervisor",
+            ));
+        };
+        timeout(IO_LIMIT, supervisor.call(method, params)).await?
     }
 
     async fn input(&self, text: &str, if_idle: bool) -> io::Result<Value> {
@@ -175,6 +213,9 @@ impl Host {
     }
 
     pub async fn deliver(&mut self, body: &str, steer: bool) -> Delivery {
+        if let ClaudeTerminal::Tmux(pane) = &self.terminal {
+            return pane.deliver(&self.root, body, steer).await;
+        }
         let Ok(Some(input)) = self.input_box().await else {
             self.last_empty_input = false;
             return Delivery::Held;
@@ -260,12 +301,19 @@ impl Host {
     }
 
     pub async fn interrupt(&mut self) -> io::Result<()> {
+        if let ClaudeTerminal::Tmux(pane) = &self.terminal {
+            return pane.interrupt().await;
+        }
         self.call("interrupt", json!({})).await?;
         self.interrupt_restore_until = Some(Instant::now() + Duration::from_secs(8));
         Ok(())
     }
 
     pub async fn stop(&mut self, grace: Duration) -> io::Result<Value> {
+        if matches!(&self.terminal, ClaudeTerminal::Tmux(_)) {
+            // HRC closes the leased pane and its tmux server after worker drain.
+            return Ok(Value::Null);
+        }
         let mut status = self.call("status", json!({})).await?;
         if status["child"]["state"] == "running" {
             let _ = self.call("signal", json!({"signal":"TERM"})).await;
@@ -292,7 +340,9 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
-        self.events.abort();
+        if let Some(events) = &self.events {
+            events.abort();
+        }
         self.hooks.abort();
         let _ = fs::remove_dir_all(&self.root);
     }
@@ -303,7 +353,7 @@ struct InputBox {
     row: usize,
 }
 
-fn launch(dispatch: &Dispatch, socket: &Path, size: &Value) -> io::Result<Value> {
+fn launch(dispatch: &Dispatch, socket: &Path) -> io::Result<Value> {
     let helper = quote(&presentation::helper()?);
     let quoted_socket = quote(&socket.to_string_lossy());
     let mut hooks = serde_json::Map::new();
@@ -365,5 +415,5 @@ fn launch(dispatch: &Dispatch, socket: &Path, size: &Value) -> io::Result<Value>
         settings_path.to_string_lossy().into_owned(),
     ]);
     argv.extend_from_slice(&dispatch.args[split..]);
-    Ok(json!({"argv":argv,"env":env,"cwd":dispatch.cwd,"cols":size["cols"],"rows":size["rows"]}))
+    Ok(json!({"argv":argv,"env":env,"cwd":dispatch.cwd}))
 }

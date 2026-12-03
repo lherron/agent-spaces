@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub const CLAUDE: &str = "claude-code-hrcpty";
+pub const CLAUDE_TMUX: &str = "claude-code-tmux";
 pub const DRIVER: &str = "codex-app-server";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const PROTOCOL: &str = "harness-broker/0.2";
@@ -169,13 +170,13 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
             authority[family] = json!("hook");
         }
         authority["submission-disposition"] = json!("native");
-        reply["drivers"]
-            .as_array_mut()
-            .expect("driver inventory")
-            .push(json!({
-                "kind":CLAUDE,"version":"0.1.0","available":true,
+        let drivers = reply["drivers"].as_array_mut().expect("driver inventory");
+        for kind in [CLAUDE, CLAUDE_TMUX] {
+            drivers.push(json!({
+                "kind":kind,"version":"0.1.0","available":true,
                 "capabilities":claude_capabilities(),"evidenceAuthority":authority
             }));
+        }
         reply["capabilities"]["transports"] =
             json!(["stdio-jsonrpc-ndjson", "unix-jsonrpc-ndjson"]);
         reply["capabilities"]["attachReplay"] = json!(true);
@@ -214,6 +215,7 @@ pub struct Dispatch {
     pub turn_timeout: Duration,
     pub stop_grace: Duration,
     pub driver: Value,
+    pub launch: Option<Value>,
     pub resume_thread_id: Option<String>,
     pub default_images: Vec<String>,
     pub initial_input: Option<TurnInput>,
@@ -247,7 +249,7 @@ impl Dispatch {
         string(&harness["frontend"], &format!("{SPEC}.harness.frontend"))?;
         string(&harness["provider"], &format!("{SPEC}.harness.provider"))?;
         literal(&harness["driver"], &format!("{SPEC}.harness.driver"), kind)?;
-        let claude = kind == CLAUDE && durable;
+        let claude = matches!(kind, CLAUDE | CLAUDE_TMUX) && durable;
         if kind != DRIVER && !claude {
             return Err(Error::new(-32009, format!("Driver unavailable: {kind}")));
         }
@@ -288,8 +290,15 @@ impl Dispatch {
         let presented =
             driver["presentation"] == "codex-tui" && driver["transport"] == "websocket-unix";
         let terminal = terminal(params.get("runtime"), presented || claude, durable)?;
-        if claude && !matches!(terminal, None | Some(Terminal::Hrcpty(_))) {
+        if kind == CLAUDE && !matches!(terminal, None | Some(Terminal::Hrcpty(_))) {
             return Err(Error::unsupported("Claude requires an HRC hrcpty lease"));
+        }
+        if kind == CLAUDE_TMUX
+            && terminal.as_ref().is_some_and(|terminal| {
+                !matches!(terminal, Terminal::Tmux(lease) if lease["allowedOps"]["capture"] == true)
+            })
+        {
+            return Err(Error::unsupported("Claude tmux requires an HRC tmux pane lease with capture"));
         }
         for key in ["launch", "sdk", "agent"] {
             if spec.get(key).is_some() && !(claude && key == "launch") {
@@ -344,7 +353,11 @@ impl Dispatch {
             literal(
                 &driver["terminalHost"],
                 &format!("{SPEC}.driver.terminalHost"),
-                "hrcpty",
+                if kind == CLAUDE_TMUX {
+                    "tmux"
+                } else {
+                    "hrcpty"
+                },
             )?;
             if let Some(continuation) = spec.get("continuation") {
                 let path = format!("{SPEC}.continuation");
@@ -498,11 +511,16 @@ impl Dispatch {
             turn_timeout,
             stop_grace,
             driver: driver.clone(),
+            launch: spec.get("launch").cloned(),
             resume_thread_id,
             default_images,
             initial_input,
             policy: policy.cloned(),
         })
+    }
+
+    pub fn driver_kind(&self) -> &str {
+        self.driver["kind"].as_str().expect("validated driver kind")
     }
 }
 

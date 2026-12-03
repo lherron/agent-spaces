@@ -33,6 +33,11 @@ import {
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
 const RUST_CLAUDE_DRIVER = 'claude-code-hrcpty'
+const RUST_CLAUDE_TMUX_DRIVER = 'claude-code-tmux'
+const RUST_CLAUDE_DRIVERS: ReadonlySet<string> = new Set([
+  RUST_CLAUDE_DRIVER,
+  RUST_CLAUDE_TMUX_DRIVER,
+])
 const RELEASE_SCHEMA = 'asp-standalone-release/v1' as const
 const require = createRequire(import.meta.url)
 
@@ -609,7 +614,7 @@ function readDriverInventory(launcher: string, executableName: ExecutableName, c
         capabilities?.input?.user !== true ||
         (kind === RUST_CODEX_DRIVER &&
           (capabilities.input.steer !== true || capabilities.control?.snapshot !== true)) ||
-        (kind === RUST_CLAUDE_DRIVER &&
+        (RUST_CLAUDE_DRIVERS.has(kind) &&
           (capabilities.bracketMintingMode !== 'harness-evidence' ||
             capabilities.continuation?.provider !== 'anthropic' ||
             capabilities.continuation.keyKind !== 'session' ||
@@ -704,7 +709,7 @@ function inspectWorkerBindings(
     if (!inventory.has(driver)) fail(`worker ${name} does not advertise bound driver: ${driver}`)
     if (
       name === 'harness-broker-experimental' &&
-      (!([RUST_CODEX_DRIVER, RUST_CLAUDE_DRIVER] as string[]).includes(driver) ||
+      (!(driver === RUST_CODEX_DRIVER || RUST_CLAUDE_DRIVERS.has(driver)) ||
         inventory.get(driver) !== true)
     ) {
       fail(`Rust worker binding requires a qualified, available driver: ${driver}`)
@@ -852,7 +857,7 @@ function assertCleanSource(): string {
 async function buildRelease(
   outputRootInput: string,
   rustCodexCanary: boolean,
-  rustClaudeCanary: boolean
+  rustClaudeCanary?: typeof RUST_CLAUDE_DRIVER | typeof RUST_CLAUDE_TMUX_DRIVER
 ): Promise<ReleaseInspection> {
   const outputRoot = assertAbsolute(outputRootInput, 'output root')
   mkdirSync(outputRoot, { recursive: true })
@@ -941,9 +946,7 @@ async function buildRelease(
       workerBindings: {
         ...WORKER_BINDINGS,
         ...(rustCodexCanary ? { 'codex-app-server': 'harness-broker-experimental' as const } : {}),
-        ...(rustClaudeCanary
-          ? { [RUST_CLAUDE_DRIVER]: 'harness-broker-experimental' as const }
-          : {}),
+        ...(rustClaudeCanary ? { [rustClaudeCanary]: 'harness-broker-experimental' as const } : {}),
       },
       ...(rustCodexCanary
         ? { workerPresentation: { [RUST_CODEX_DRIVER]: 'headless-only' } }
@@ -1019,7 +1022,7 @@ function statExists(path: string): boolean {
 
 function usage(): never {
   fail(
-    'usage: build --output-root <absolute-dir> [--codex-canary rust | --claude-hrcpty-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
+    'usage: build --output-root <absolute-dir> [--codex-canary rust | --claude-hrcpty-canary rust | --claude-tmux-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
   )
 }
 
@@ -1031,13 +1034,20 @@ export async function main(args: string[]): Promise<void> {
     case 'build': {
       const canary = flags.get('codex-canary')
       if (canary !== undefined && canary !== 'rust') fail('expected --codex-canary rust')
-      const claude = flags.get('claude-hrcpty-canary')
-      if (claude !== undefined && claude !== 'rust') fail('expected --claude-hrcpty-canary rust')
-      if (canary !== undefined && claude !== undefined) fail('select only one worker canary')
+      const hrcpty = flags.get('claude-hrcpty-canary')
+      const tmux = flags.get('claude-tmux-canary')
+      if (hrcpty !== undefined && hrcpty !== 'rust') fail('expected --claude-hrcpty-canary rust')
+      if (tmux !== undefined && tmux !== 'rust') fail('expected --claude-tmux-canary rust')
+      if ([canary, hrcpty, tmux].filter((value) => value !== undefined).length > 1)
+        fail('select only one worker canary')
       inspection = await buildRelease(
         requiredFlag(flags, 'output-root'),
         canary === 'rust',
-        claude === 'rust'
+        tmux === 'rust'
+          ? RUST_CLAUDE_TMUX_DRIVER
+          : hrcpty === 'rust'
+            ? RUST_CLAUDE_DRIVER
+            : undefined
       )
       break
     }

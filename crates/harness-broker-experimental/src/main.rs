@@ -1,5 +1,6 @@
 mod claude;
 mod claude_host;
+mod claude_tmux;
 mod claude_turn;
 mod codex;
 mod display_command;
@@ -635,21 +636,24 @@ impl Invocation {
             })?)
         };
         let claude = if dispatch.claude {
-            let Some(protocol::Terminal::Hrcpty(socket)) = dispatch.terminal.as_ref() else {
+            let Some(lease) = dispatch.terminal.as_ref() else {
                 return Err(Error::unsupported("Claude requires an HRC terminal lease"));
             };
+            let driver_kind = dispatch.driver_kind();
             let host = tokio::time::timeout(
                 dispatch.startup_timeout,
-                claude_host::Host::start(&dispatch, socket),
+                claude_host::Host::start(&dispatch, lease),
             )
             .await
-            .map_err(|_| Error::new(-32006, "Timed out opening Claude hrcpty"))?
+            .map_err(|_| Error::new(-32006, format!("Timed out opening {driver_kind}")))?
             .map_err(|error| {
-                Error::new(-32005, format!("Unable to start Claude hrcpty: {error}"))
+                Error::new(-32005, format!("Unable to start {driver_kind}: {error}"))
             })?;
-            Some(claude::Claude::new(host, directory).map_err(|error| {
-                Error::new(-32007, format!("Unable to open Claude evidence: {error}"))
-            })?)
+            Some(
+                claude::Claude::new(host, directory, driver_kind).map_err(|error| {
+                    Error::new(-32007, format!("Unable to open Claude evidence: {error}"))
+                })?,
+            )
         } else {
             None
         };
@@ -786,6 +790,9 @@ impl Invocation {
     async fn stop(&mut self, reason: &Value) -> io::Result<Value> {
         if self.state.terminal() {
             return Ok(json!({"accepted":false,"state":self.state.wire()}));
+        }
+        if self.dispatch.driver_kind() == protocol::CLAUDE_TMUX {
+            self.drain_claude()?;
         }
         let previous = self.state;
         self.state = State::Stopping;
@@ -1610,7 +1617,7 @@ impl Invocation {
         }
         let mut snapshot = json!({
             "invocationId": self.dispatch.invocation_id,
-            "state": self.state.wire(), "driver": if self.dispatch.claude { protocol::CLAUDE } else { DRIVER }, "startedAt": self.started_at,
+            "state": self.state.wire(), "driver": self.dispatch.driver_kind(), "startedAt": self.started_at,
             "lastActivityAt": self.last_activity_at, "turnsCompleted": self.turns_completed,
             "currentSeq": self.seq, "retentionFloorSeq": 0,
             "capabilities": self.capabilities(), "pendingInputIds": [], "inputDispositions": {},

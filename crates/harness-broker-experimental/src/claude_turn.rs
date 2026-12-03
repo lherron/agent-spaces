@@ -9,15 +9,21 @@ use crate::{
     claude_host::Delivery,
     events::tool_started,
     presentation::Notice,
-    protocol::{CLAUDE, TurnInput},
+    protocol::{CLAUDE_TMUX, TurnInput},
 };
 
 impl Invocation {
     pub(super) fn announce_claude(&mut self) -> io::Result<()> {
         let claude = self.claude.as_ref().expect("Claude driver");
+        let kind = self.dispatch.driver_kind();
+        let raw_type = if kind == CLAUDE_TMUX {
+            "tmux.surface"
+        } else {
+            "hrcpty.surface"
+        };
         self.emit(
             Event::new("terminal.surface.reported", claude.host.surface.clone())
-                .field("driver", json!({"kind":CLAUDE,"rawType":"hrcpty.surface"})),
+                .field("driver", json!({"kind":kind,"rawType":raw_type})),
         )?;
         self.emit(Event::new(
             "invocation.started",
@@ -616,7 +622,7 @@ impl Invocation {
         )
     }
 
-    fn drain_claude(&mut self) -> io::Result<()> {
+    pub(super) fn drain_claude(&mut self) -> io::Result<()> {
         let records = self
             .claude
             .as_mut()

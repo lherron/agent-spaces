@@ -308,7 +308,7 @@ pub fn surface(lease: &Value) -> Value {
     surface
 }
 
-async fn tmux_target(lease: &Value) -> io::Result<(&str, &str)> {
+pub async fn tmux_target(lease: &Value) -> io::Result<(&str, &str)> {
     let socket = lease["socketPath"]
         .as_str()
         .ok_or_else(|| io::Error::other("Missing tmux socket"))?;
@@ -322,6 +322,7 @@ async fn tmux_target(lease: &Value) -> io::Result<(&str, &str)> {
         pane
     );
     let output = Command::new("tmux")
+        .kill_on_drop(true)
         .args([
             "-S",
             socket,

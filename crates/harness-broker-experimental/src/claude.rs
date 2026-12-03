@@ -11,10 +11,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::{
-    Event,
-    protocol::{CLAUDE, VERSION},
-};
+use crate::{Event, protocol::VERSION};
 
 pub struct Claude {
     pub host: crate::claude_host::Host,
@@ -36,7 +33,11 @@ pub struct Claude {
 }
 
 impl Claude {
-    pub fn new(host: crate::claude_host::Host, directory: Option<&str>) -> io::Result<Self> {
+    pub fn new(
+        host: crate::claude_host::Host,
+        directory: Option<&str>,
+        driver: &str,
+    ) -> io::Result<Self> {
         Ok(Self {
             host,
             pending: None,
@@ -49,7 +50,7 @@ impl Claude {
             tools: HashMap::new(),
             messages: HashSet::new(),
             seen: HashSet::new(),
-            evidence: Evidence::new(directory)?,
+            evidence: Evidence::new(directory, driver)?,
             context: None,
             absorbed_prompt: None,
             native_queue: VecDeque::new(),
@@ -136,10 +137,11 @@ pub struct Evidence {
     seq: u64,
     native: Option<PathBuf>,
     offset: u64,
+    driver: String,
 }
 
 impl Evidence {
-    fn new(directory: Option<&str>) -> io::Result<Self> {
+    fn new(directory: Option<&str>, driver: &str) -> io::Result<Self> {
         let epoch = Uuid::new_v4().simple().to_string();
         let dir = directory.map_or_else(|| Ok(std::env::temp_dir()), std::path::absolute)?;
         std::fs::create_dir_all(&dir)?;
@@ -160,6 +162,7 @@ impl Evidence {
             seq: 0,
             native: None,
             offset: 0,
+            driver: driver.to_owned(),
         })
     }
 
@@ -218,7 +221,7 @@ impl Evidence {
             "rawRecordId":format!("raw_{:06}",self.seq),
             "sourceCursor":{"nativeSequence":self.seq.to_string()},
             "nativeType":raw_type, "rawSha256":format!("{:x}",Sha256::digest(raw)),
-            "normalizer":{"name":CLAUDE,"version":VERSION}
+            "normalizer":{"name":self.driver,"version":VERSION}
         })
     }
 }
@@ -231,7 +234,10 @@ pub fn event(kind: &'static str, payload: Value, provenance: &Value) -> Event {
         native_type.to_owned()
     };
     Event::new(kind, payload)
-        .field("driver", json!({"kind":CLAUDE,"rawType":raw_type}))
+        .field(
+            "driver",
+            json!({"kind":provenance["normalizer"]["name"],"rawType":raw_type}),
+        )
         .field("provenance", provenance.clone())
 }
 
