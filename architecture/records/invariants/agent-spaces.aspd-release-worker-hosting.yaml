@@ -35,10 +35,29 @@ predicate: >
   immutable binding carries that restriction. Both release-bound Bun aspd and
   native raspd enforce it against the resolved execution and return
   release_worker_driver_unavailable without executionRelease for a mismatch,
-  before HRC can allocate hosting. Ordinary releases keep the Bun Codex worker
-  and the existing presentation coverage. The identity-bound agent-harness
-  release executable binds both agent-harness drivers and directly serves the
-  standard broker protocol as a native worker. Pi implementation packages may
+  before HRC can allocate hosting. Standard releases retain all existing Bun
+  defaults and may carry an inspected, immutable Rust Codex alternative under
+  T-15302. The release declares the alternative's positive driver binding.
+  Both Bun aspd and native raspd select it only when one atomically published
+  ASP namespace policy opts in the exact compile agent and project and the
+  canonical dispatch qualifies. The first opt-in is Faber in agent-spaces.
+  Qualification requires a fresh, terminal-free Codex app-server birth over
+  stdio with nonempty text-only initial user input, text response mode,
+  deny-only permissions and the qualified HRC lifecycle. Other starts use the
+  ordinary binding for the resolved route, including carried continuations,
+  explicit thread resumes, structured responses, non-text input, presented
+  hosting and ambiguous qualification. The compilers decide before emitting
+  executionRelease, which carries one executable and its positive manifest
+  bindings.
+  A qualified opt-in with a missing or incompatible alternative refuses
+  preparation. Removing the opt-in restores the default on the next new
+  preparation. Live control and reattach retain HRC's frozen worker, and saved
+  Codex continuations remain eligible for a later Bun resume. HRC retains its
+  existing executionRelease contract and hosting authority. Rector
+  remains outside the rollout pending separate interactive Claude qualification.
+  The identity-bound agent-harness release executable binds both agent-harness
+  drivers and directly serves the standard broker protocol as a native worker.
+  Pi implementation packages may
   remain shared infrastructure,
   but pi and pi-sdk are not selectable harnesses and a deferred generic Pi SDK
   binding is not part of the v2 activation matrix. ASP-owned Claude and Pi hook
@@ -52,8 +71,19 @@ predicate: >
   except the participant-owned codex-desktop broker (T-08594, 2026-09-17,
   ruled by Lance, recorded hrc-runtime T-08567 C-23749): hook-started from the
   active release and served in-process, never HRC-hosted.
-authority: Daedalus approval of wrkq T-08561 revision de063d73 and Pi SDK scope-narrowing amendment c6d821ce on 2026-09-16; T-08594 Desktop amendment under Lance ruling (hrc-runtime T-08567 C-23749); T-08680 native agent-harness worker amendment ruled by Lance 2026-09-21; producer-owned selection amendment approved by EN-15959 and Lance on 2026-09-21. Daedalus approved Antigravity hosting in T-14980 revision 7 on 2026-12-01 and the isolated Codex canary in T-15286 revision 2 on 2026-12-02.
+authority: >
+  Daedalus approval of wrkq T-08561 revision de063d73 and Pi SDK scope-narrowing
+  amendment c6d821ce on 2026-09-16. T-08594 Desktop amendment under Lance ruling
+  (hrc-runtime T-08567 C-23749). T-08680 native agent-harness worker amendment ruled
+  by Lance 2026-09-21. Producer-owned selection amendment approved by EN-15959
+  and Lance on 2026-09-21. Daedalus approved Antigravity hosting in T-14980
+  revision 7 on 2026-12-01 and the isolated Codex canary in T-15286 revision 2 on
+  2026-12-02. Daedalus approved the standard-HRC per-agent canary in T-15302
+  revision 2 under Lance's W-15283 ruling on 2026-12-02.
 source:
+  - wrkq:T-15302 revision 2
+  - wrkq:EN-71566
+  - wrkq:EN-71556
   - wrkq:T-15286
   - wrkq:EN-71437
   - wrkq:T-14980
@@ -82,6 +112,8 @@ required_tests:
   - new release build and inspection validate worker bindings driver inventories identity and payload and asset digests
   - newly built ordinary v2 releases prepare and complete real Claude Codex Muse and agent-harness turns across both presentation values with the selected release worker and hostedDrivers containing the selected driver
   - both release-bound Bun aspd and native raspd prepare headless Codex against the isolated Rust canary release and refuse a presented Codex request without executionRelease
+  - both standard release compilers select the inspected Rust alternative for a qualified opted-in Faber birth and positively bind Bun for the same-project control, other project, presented or terminal-hosted, continuation and JSON-schema cases
+  - standard HRC uses the exact selected payload and commits the fresh Faber and Bun control turns, and opt-out restores Bun for a fresh Faber birth while the existing Rust invocation remains on its frozen worker
   - neither caller input nor selectedProfile brokerDriver can select or override plan.execution.driver and its canonical start request
   - pi and pi-sdk remain unselectable even when retained implementation packages or bindings are present
   - an unbound selected driver returns release_worker_driver_unavailable before executionRelease and creates no worker pane or native harness
@@ -96,7 +128,7 @@ reopen_when:
   - release worker selection stops deriving from the inspected binding table
   - hostedDrivers is inferred from registry inventory or changes from positive per-executable binding evidence
   - an unbound driver can receive executionRelease or cause a hosting effect
-  - a restricted canary binding can prepare an execution outside its declared scope or can be selected for ordinary service
+  - a restricted canary binding prepares an execution outside its declared qualification or standard release policy selects it without an exact enabled agent and project
   - a release worker resolves an ASP-owned Claude or Pi helper or required statusline asset outside its immutable release payload
   - a retained v1 release is rewritten or is accepted as a v2-compatible producer fallback reader or rollback path
   - any compiler-selectable driver lacks a positive v2 release binding or Codex receives an exemption
