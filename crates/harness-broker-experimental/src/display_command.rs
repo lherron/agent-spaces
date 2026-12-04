@@ -2,35 +2,35 @@ use regex::{Captures, Regex};
 use serde_json::Value;
 use std::sync::LazyLock;
 
-static RULES: LazyLock<Vec<(Regex, bool)>> = LazyLock::new(|| {
+// If embedded rules are invalid, keep the original command without a display override.
+static RULES: LazyLock<Option<Vec<(Regex, bool)>>> = LazyLock::new(|| {
     let source =
         include_str!("../../../harness/harness-broker/src/runtime/display-command-rules.json");
-    let file: Value = serde_json::from_str(source).expect("valid embedded display command rules");
-    assert_eq!(
-        file["version"], 1,
-        "supported display command rules version"
-    );
+    let file: Value = serde_json::from_str(source).ok()?;
+    if file["version"] != 1 {
+        return None;
+    }
     file["rules"]
-        .as_array()
-        .expect("display command rules array")
+        .as_array()?
         .iter()
         .map(|rule| {
-            (
-                Regex::new(rule["prefix"].as_str().expect("rule prefix"))
-                    .expect("valid display command prefix"),
-                rule["unquote"].as_bool().expect("rule unquote setting"),
-            )
+            Some((
+                Regex::new(rule["prefix"].as_str()?).ok()?,
+                rule["unquote"].as_bool()?,
+            ))
         })
         .collect()
 });
 
-static QUOTED_PART: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"'([^']*)'|"((?:[^"\\]|\\(?s:.))*)"|\\(['"])"#).unwrap());
-static DOUBLE_QUOTE_ESCAPE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\\([\n$`"\\])"#).unwrap());
+static QUOTED_PART: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r#"'([^']*)'|"((?:[^"\\]|\\(?s:.))*)"|\\(['"])"#));
+static DOUBLE_QUOTE_ESCAPE: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r#"\\([\n$`"\\])"#));
 
 pub(crate) fn strip(command: &str) -> Option<String> {
-    RULES.iter().find_map(|(prefix, unquote)| {
+    let quoted_part = QUOTED_PART.as_ref().ok()?;
+    let double_quote_escape = DOUBLE_QUOTE_ESCAPE.as_ref().ok()?;
+    RULES.as_ref()?.iter().find_map(|(prefix, unquote)| {
         let end = prefix.find(command)?.end();
         let rest = command[end..].trim_end_matches([' ', '\t']);
         if !rest.starts_with(['\'', '"']) {
@@ -39,14 +39,14 @@ pub(crate) fn strip(command: &str) -> Option<String> {
 
         let mut end = 0;
         let mut script = String::new();
-        for part in QUOTED_PART.captures_iter(rest) {
+        for part in quoted_part.captures_iter(rest) {
             let full = part.get(0)?;
             if full.start() != end {
                 return None;
             }
             end = full.end();
             if let Some(double) = part.get(2) {
-                script.push_str(&DOUBLE_QUOTE_ESCAPE.replace_all(
+                script.push_str(&double_quote_escape.replace_all(
                     double.as_str(),
                     |m: &Captures| {
                         if &m[1] == "\n" {

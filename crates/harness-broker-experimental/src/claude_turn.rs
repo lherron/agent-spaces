@@ -12,9 +12,13 @@ use crate::{
     protocol::{CLAUDE_TMUX, TurnInput},
 };
 
+pub(super) fn missing_driver() -> io::Error {
+    io::Error::other("Claude driver is absent")
+}
+
 impl Invocation {
     pub(super) fn announce_claude(&mut self) -> io::Result<()> {
-        let claude = self.claude.as_ref().expect("Claude driver");
+        let claude = self.claude.as_ref().ok_or_else(missing_driver)?;
         let kind = self.dispatch.driver_kind();
         let raw_type = if kind == CLAUDE_TMUX {
             "tmux.surface"
@@ -64,7 +68,7 @@ impl Invocation {
         } else {
             (input.text.clone(), None)
         };
-        self.claude.as_mut().expect("Claude driver").pending = Some(Pending {
+        self.claude.as_mut().ok_or_else(missing_driver)?.pending = Some(Pending {
             id: input.id,
             body: input.text,
             prompt,
@@ -79,7 +83,7 @@ impl Invocation {
 
     pub(super) async fn tick_claude(&mut self) -> io::Result<()> {
         self.drain_claude()?;
-        let claude = self.claude.as_mut().expect("Claude driver");
+        let claude = self.claude.as_mut().ok_or_else(missing_driver)?;
         if claude.blocked() {
             return Ok(());
         }
@@ -174,7 +178,7 @@ impl Invocation {
                 let resume = self.dispatch.resume_session.is_some();
                 self.claude
                     .as_mut()
-                    .expect("Claude driver")
+                    .ok_or_else(missing_driver)?
                     .evidence
                     .select(path, resume)?;
             }
@@ -200,7 +204,7 @@ impl Invocation {
         let provenance = self
             .claude
             .as_mut()
-            .expect("Claude driver")
+            .ok_or_else(missing_driver)?
             .evidence
             .hook(envelope, raw)?;
         match raw {
@@ -261,11 +265,11 @@ impl Invocation {
             "PostToolUse" | "PostToolUseFailure" => {
                 self.claude_resolve_tool_permission(raw, hook, &provenance)?;
                 if hook["tool_name"] == "AskUserQuestion" {
-                    self.claude.as_mut().expect("Claude driver").question = false;
+                    self.claude.as_mut().ok_or_else(missing_driver)?.question = false;
                 }
             }
             "PreToolUse" if hook["tool_name"] == "AskUserQuestion" => {
-                self.claude.as_mut().expect("Claude driver").question = true;
+                self.claude.as_mut().ok_or_else(missing_driver)?.question = true;
             }
             "StatusLine" => self.claude_context(hook, &provenance)?,
             _ => {}
@@ -303,7 +307,7 @@ impl Invocation {
         if self.state == State::Active || !matches!(self.state, State::Ready | State::TurnStart) {
             return Ok(());
         }
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         let owned = driver
             .pending
             .as_ref()
@@ -368,7 +372,7 @@ impl Invocation {
             return Ok(mail.cloned());
         }
         let text = hook["last_assistant_message"].as_str().unwrap_or("");
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         let mut normalized = None;
         if let Some(gate) = &mut driver.structured {
             match gate.validate(text) {
@@ -413,7 +417,7 @@ impl Invocation {
             let assistant = self
                 .claude
                 .as_mut()
-                .expect("Claude driver")
+                .ok_or_else(missing_driver)?
                 .assistant
                 .take();
             self.claude_final_message(&normalized, assistant, evidence)?;
@@ -487,7 +491,7 @@ impl Invocation {
                 self.finish_interrupt(interrupt, None)?;
             }
         }
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         driver.api_error = false;
         driver.assistant = None;
         driver.structured = None;
@@ -538,7 +542,7 @@ impl Invocation {
                 }
             });
         let reading = (context.clone(), model.map(str::to_owned));
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         if driver.context.as_ref() != Some(&reading) {
             driver.context = Some(reading);
             self.normalizer.context = Some(context.clone());
@@ -563,7 +567,7 @@ impl Invocation {
             }
             None => return Ok(()),
         };
-        let permissions = &mut self.claude.as_mut().expect("Claude driver").permissions;
+        let permissions = &mut self.claude.as_mut().ok_or_else(missing_driver)?.permissions;
         if raw == "PermissionRequest" {
             let payload = json!({"permissionRequestId":id,"kind":hook["kind"].as_str().unwrap_or("tool"),
                 "subjectDisplay":hook.get("subject_display").cloned().unwrap_or_else(|| json!({
@@ -591,7 +595,7 @@ impl Invocation {
         hook: &Value,
         evidence: &Value,
     ) -> io::Result<()> {
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         let mut matching = driver.permissions.iter().filter(|(id, payload)| {
             hook["tool_use_id"].as_str() == Some(id.as_str())
                 || (hook["tool_name"].is_string()
@@ -626,7 +630,7 @@ impl Invocation {
         let records = self
             .claude
             .as_mut()
-            .expect("Claude driver")
+            .ok_or_else(missing_driver)?
             .evidence
             .read()?;
         for (row, provenance) in records {
@@ -639,7 +643,7 @@ impl Invocation {
             {
                 continue;
             }
-            let driver = self.claude.as_mut().expect("Claude driver");
+            let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
             if row["uuid"]
                 .as_str()
                 .is_some_and(|id| !driver.seen.insert(id.to_owned()))
@@ -665,7 +669,7 @@ impl Invocation {
     fn claude_assistant(&mut self, row: &Value, evidence: &Value) -> io::Result<()> {
         let message = &row["message"];
         if row["isApiErrorMessage"] == true {
-            self.claude.as_mut().expect("Claude driver").api_error = true;
+            self.claude.as_mut().ok_or_else(missing_driver)?.api_error = true;
             return self.claude_emit(
                 "diagnostic",
                 json!({
@@ -677,7 +681,7 @@ impl Invocation {
         let Some(id) = message["id"].as_str().or_else(|| row["uuid"].as_str()) else {
             return Ok(());
         };
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         driver.api_error = false;
         let first = driver.messages.insert(id.to_owned());
         if driver
@@ -701,7 +705,7 @@ impl Invocation {
                 self.claude_emit("usage.updated", payload, evidence)?;
             }
         }
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         let assistant = driver.assistant.get_or_insert_with(|| Assistant {
             id: id.to_owned(),
             text: String::new(),
@@ -727,7 +731,7 @@ impl Invocation {
                 continue;
             };
             let name = block["name"].as_str().unwrap_or("tool");
-            let driver = self.claude.as_mut().expect("Claude driver");
+            let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
             if driver
                 .tools
                 .insert(tool_id.to_owned(), name.to_owned())
@@ -747,7 +751,7 @@ impl Invocation {
         let content = &row["message"]["content"];
         let text = claude::text(content);
         if matches!(self.state, State::Ready | State::TurnStart) {
-            let driver = self.claude.as_mut().expect("Claude driver");
+            let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
             // Claude can fire UserPromptSubmit during the prior turn, then
             // drain the queue into a fresh turn without firing a second hook.
             // Dequeue plus the matching native user row is the next bracket.
@@ -772,7 +776,7 @@ impl Invocation {
             else {
                 continue;
             };
-            let driver = self.claude.as_mut().expect("Claude driver");
+            let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
             let name = driver.tools.remove(id).unwrap_or_else(|| "tool".to_owned());
             let result = claude::text(&block["content"]);
             self.claude_emit("tool.call.completed", json!({"toolCallId":id,"name":name,
@@ -790,7 +794,7 @@ impl Invocation {
         if text.is_empty() || row["isMeta"] == true {
             return Ok(());
         }
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         if driver
             .absorbed_prompt
             .take()
@@ -807,7 +811,7 @@ impl Invocation {
     }
 
     fn claude_queue(&mut self, row: &Value, evidence: &Value) -> io::Result<()> {
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         match row["operation"].as_str() {
             Some("enqueue") => {
                 let content = claude::text(&row["content"]);
@@ -835,12 +839,8 @@ impl Invocation {
                 driver
                     .native_queue
                     .retain(|prompt| !recalled.contains(prompt.trim()));
-                if driver
-                    .pending
-                    .as_ref()
-                    .is_some_and(|pending| pending.matches(&recalled))
+                if let Some(pending) = driver.pending.take_if(|pending| pending.matches(&recalled))
                 {
-                    let pending = driver.pending.take().expect("matched queued input");
                     self.emit(
                         claude::event(
                             "submission.cancelled",
@@ -860,15 +860,13 @@ impl Invocation {
         let Some(turn) = self.turn_id.clone() else {
             return Ok(false);
         };
-        let driver = self.claude.as_mut().expect("Claude driver");
-        if !driver
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
+        let Some(pending) = driver
             .pending
-            .as_ref()
-            .is_some_and(|pending| !pending.own && pending.matches(prompt))
-        {
+            .take_if(|pending| !pending.own && pending.matches(prompt))
+        else {
             return Ok(false);
-        }
-        let pending = driver.pending.take().expect("matched steer");
+        };
         driver.absorbed_prompt = Some(prompt.to_owned());
         if let Some(manifest) = self.turn_manifests.last_mut()
             && let Some(ids) = manifest["submissionIds"].as_array_mut()
@@ -895,7 +893,7 @@ impl Invocation {
     }
 
     fn flush_claude_assistant(&mut self, final_message: bool) -> io::Result<bool> {
-        let driver = self.claude.as_mut().expect("Claude driver");
+        let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         let Some(assistant) = driver.assistant.take() else {
             return Ok(false);
         };

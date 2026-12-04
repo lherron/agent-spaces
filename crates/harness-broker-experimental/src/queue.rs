@@ -239,7 +239,10 @@ impl Invocation {
                 .iter()
                 .any(|entry| matches(&entry.id) && entry.possibly_written);
         if let Some((id, false, own)) = &claude_pending {
-            self.claude.as_mut().expect("Claude driver").pending = None;
+            self.claude
+                .as_mut()
+                .ok_or_else(crate::claude_turn::missing_driver)?
+                .pending = None;
             if *own && self.state == State::TurnStart {
                 self.state = State::Ready;
                 self.deadline = None;

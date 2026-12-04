@@ -83,20 +83,18 @@ pub fn claude_capabilities() -> Value {
     caps["bracketMintingMode"] = json!("harness-evidence");
     caps["input"]["steer"] = json!(false);
     caps["input"]["localImages"] = json!(false);
-    caps["input"]
-        .as_object_mut()
-        .expect("input capabilities")
-        .remove("busyPolicies");
+    if let Some(input) = caps["input"].as_object_mut() {
+        input.remove("busyPolicies");
+    }
     caps["turns"]["interrupt"] = json!("process");
     caps["interrupt"]["landingEvidence"] = json!("transcript");
     caps["preempt"]["mode"] = json!("quiescence");
     caps["continuation"] = json!({"supported":true,"provider":"anthropic","keyKind":"session"});
     caps["finalResponse"]["strict"] = json!(false);
     caps["events"]["assistantDeltas"] = json!(false);
-    caps["control"]
-        .as_object_mut()
-        .expect("control capabilities")
-        .remove("snapshot");
+    if let Some(control) = caps["control"].as_object_mut() {
+        control.remove("snapshot");
+    }
     caps["control"]["attach"] = json!(true);
     caps["control"]["driverAttachExistingSurface"] = json!(false);
     caps
@@ -146,20 +144,21 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
         "protocolVersion": PROTOCOL,
         "capabilities": {"multiInvocation": false, "transports": ["stdio-jsonrpc-ndjson"],
             "eventNotifications": true, "brokerToClientRequests": false},
-        "drivers": [{
-            "kind": DRIVER, "version": VERSION, "available": true, "capabilities": capabilities(durable),
-            "evidenceAuthority": {
-                "invocation-lifecycle": "broker", "harness-lifecycle": "broker",
-                "continuation": "native", "input-admission": "broker",
-                "submission-disposition": "broker", "turn-bracket": "native",
-                "turn-supervision": "broker", "conversation": "native", "tool": "native",
-                "usage": "native", "permission": "native", "diagnostic": "native",
-                "terminal-surface": "broker", "provider-artifact": "broker"
-            }
-        }]
     });
+    let authority = json!({
+        "invocation-lifecycle": "broker", "harness-lifecycle": "broker",
+        "continuation": "native", "input-admission": "broker",
+        "submission-disposition": "broker", "turn-bracket": "native",
+        "turn-supervision": "broker", "conversation": "native", "tool": "native",
+        "usage": "native", "permission": "native", "diagnostic": "native",
+        "terminal-surface": "broker", "provider-artifact": "broker"
+    });
+    let mut drivers = vec![json!({
+        "kind": DRIVER, "version": VERSION, "available": true,
+        "capabilities": capabilities(durable), "evidenceAuthority": authority
+    })];
     if durable {
-        let mut authority = reply["drivers"][0]["evidenceAuthority"].clone();
+        let mut authority = authority;
         for family in [
             "harness-lifecycle",
             "continuation",
@@ -170,7 +169,6 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
             authority[family] = json!("hook");
         }
         authority["submission-disposition"] = json!("native");
-        let drivers = reply["drivers"].as_array_mut().expect("driver inventory");
         for kind in [CLAUDE, CLAUDE_TMUX] {
             drivers.push(json!({
                 "kind":kind,"version":"0.1.0","available":true,
@@ -181,6 +179,7 @@ pub fn hello(params: &Value, durable: bool) -> Result<Value> {
             json!(["stdio-jsonrpc-ndjson", "unix-jsonrpc-ndjson"]);
         reply["capabilities"]["attachReplay"] = json!(true);
     }
+    reply["drivers"] = json!(drivers);
     if let Some(info) = release_info().map_err(|error| {
         Error::new(
             -32603,
@@ -214,6 +213,7 @@ pub struct Dispatch {
     pub startup_timeout: Duration,
     pub turn_timeout: Duration,
     pub stop_grace: Duration,
+    driver_kind: String,
     pub driver: Value,
     pub launch: Option<Value>,
     pub resume_thread_id: Option<String>,
@@ -510,6 +510,7 @@ impl Dispatch {
             startup_timeout,
             turn_timeout,
             stop_grace,
+            driver_kind: kind.to_owned(),
             driver: driver.clone(),
             launch: spec.get("launch").cloned(),
             resume_thread_id,
@@ -520,7 +521,7 @@ impl Dispatch {
     }
 
     pub fn driver_kind(&self) -> &str {
-        self.driver["kind"].as_str().expect("validated driver kind")
+        &self.driver_kind
     }
 }
 

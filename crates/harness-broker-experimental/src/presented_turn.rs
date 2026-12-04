@@ -144,11 +144,12 @@ impl Invocation {
                 self.diagnostic("error", "Codex app-server renderer exited unexpectedly")
             }
             Some(Notice::Hook(envelope, receipt)) => {
+                let line = serde_json::to_string(&envelope)?;
                 let result = self
                     .transcript
                     .as_mut()
-                    .expect("Codex transcript")
-                    .commit_hook(&serde_json::to_string(&envelope)?);
+                    .ok_or_else(crate::missing_codex_transcript)
+                    .and_then(|transcript| transcript.commit_hook(&line));
                 if let Err(error) = &result {
                     self.diagnostic(
                         "error",

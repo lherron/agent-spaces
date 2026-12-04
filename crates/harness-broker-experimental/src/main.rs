@@ -960,11 +960,12 @@ impl Invocation {
         };
         if let Some(method) = frame["method"].as_str() {
             let params = &frame["params"];
-            let provenance = match self.transcript.as_mut().expect("Codex transcript").commit(
-                line,
-                method,
-                events::native_id(params),
-            ) {
+            let provenance = match self
+                .transcript
+                .as_mut()
+                .ok_or_else(missing_codex_transcript)
+                .and_then(|transcript| transcript.commit(line, method, events::native_id(params)))
+            {
                 Ok(provenance) => provenance,
                 Err(err) => {
                     return self
@@ -1531,8 +1532,12 @@ impl Invocation {
     }
 
     fn report_transcript(&mut self) -> io::Result<()> {
+        let transcript = self
+            .transcript
+            .as_ref()
+            .ok_or_else(missing_codex_transcript)?;
         let mut event = Event::new("provider.transcript.reported", json!({
-            "kind": "provider-transcript-jsonl", "provider": "codex", "artifactPath": self.transcript.as_ref().expect("Codex transcript").path
+            "kind": "provider-transcript-jsonl", "provider": "codex", "artifactPath": transcript.path
         }))
             .field("driver", json!({"kind": DRIVER, "rawType": "provider-transcript.sidecar"}));
         if let Some(input) = &self.input_id {
@@ -1639,6 +1644,10 @@ impl Invocation {
         }
         snapshot
     }
+}
+
+fn missing_codex_transcript() -> io::Error {
+    io::Error::other("Codex transcript is absent")
 }
 
 fn admission(kind: &'static str, payload: Value) -> Event {

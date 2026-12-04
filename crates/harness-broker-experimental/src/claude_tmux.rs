@@ -20,8 +20,8 @@ const IO_LIMIT: Duration = Duration::from_secs(2);
 const CONFIRM_LIMIT: Duration = Duration::from_millis(1500);
 const CONFIRM_POLL: Duration = Duration::from_millis(150);
 const LAUNCH_ATTEMPTS: usize = 5;
-static SGR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\x1b\[[0-9;:]*m").expect("SGR pattern"));
+static SGR: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"\x1b\[[0-9;:]*m"));
 
 pub struct Pane {
     lease: Value,
@@ -30,9 +30,7 @@ pub struct Pane {
 
 impl Pane {
     pub async fn open(lease: &Value) -> io::Result<Self> {
-        let socket = lease["socketPath"]
-            .as_str()
-            .ok_or_else(|| io::Error::other("Missing leased tmux socket"))?;
+        let socket = leased_socket(lease)?;
         let pane = Self {
             lease: lease.clone(),
             socket_identity: socket_identity(socket)?,
@@ -42,7 +40,7 @@ impl Pane {
     }
 
     async fn target(&self) -> io::Result<(&str, &str)> {
-        let socket = self.lease["socketPath"].as_str().expect("validated socket");
+        let socket = leased_socket(&self.lease)?;
         if socket_identity(socket)? != self.socket_identity {
             return Err(io::Error::other("HRC tmux lease socket was replaced"));
         }
@@ -187,7 +185,8 @@ impl Pane {
             &["capture-pane", "-p", "-e", "-t", pane, "-S", row, "-E", row],
         )
         .await?;
-        let plain = SGR.replace_all(&styled, "");
+        let sgr = SGR.as_ref().map_err(io::Error::other)?;
+        let plain = sgr.replace_all(&styled, "");
         let plain = plain.trim_start();
         let empty = plain
             .strip_prefix('❯')
@@ -232,6 +231,12 @@ impl Pane {
         }
         Ok(())
     }
+}
+
+fn leased_socket(lease: &Value) -> io::Result<&str> {
+    lease["socketPath"]
+        .as_str()
+        .ok_or_else(|| io::Error::other("Missing leased tmux socket"))
 }
 
 fn socket_identity(socket: &str) -> io::Result<(u64, u64)> {
