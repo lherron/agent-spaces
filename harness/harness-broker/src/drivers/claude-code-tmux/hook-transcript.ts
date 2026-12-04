@@ -315,6 +315,22 @@ export function createClaudeHookTranscriptReader(
     options.withProvenance(provenance, body)
   }
 
+  const emitAssistantMessage = (
+    messageId: string,
+    text: string,
+    final: boolean,
+    turnId?: string
+  ): void => {
+    options.emit(
+      'assistant.message.completed',
+      { messageId: messageId as MessageId, content: [{ type: 'text', text }], final },
+      {
+        ...(turnId !== undefined ? { turnId: turnId as TurnId } : {}),
+        driver: { kind: CLAUDE_CODE_TMUX_DRIVER_KIND, rawType: 'transcript.assistant' },
+      }
+    )
+  }
+
   /**
    * Emit the held assistant message. `final` says whether this is the turn's
    * terminal answer; when it is not supplied the row's own `stop_reason`
@@ -329,20 +345,9 @@ export function createClaudeHookTranscriptReader(
     if (covered !== undefined && message.text.trim() === covered) return false
     const isFinal = final ?? message.stopReason === 'end_turn'
     if (isFinal) finalMessageEmitted = true
-    emitWithProvenance(message.provenance, () => {
-      options.emit(
-        'assistant.message.completed',
-        {
-          messageId: message.messageId as MessageId,
-          content: [{ type: 'text', text: message.text }],
-          final: isFinal,
-        },
-        {
-          ...(message.turnId !== undefined ? { turnId: message.turnId as TurnId } : {}),
-          driver: { kind: CLAUDE_CODE_TMUX_DRIVER_KIND, rawType: 'transcript.assistant' },
-        }
-      )
-    })
+    emitWithProvenance(message.provenance, () =>
+      emitAssistantMessage(message.messageId, message.text, isFinal, message.turnId)
+    )
     return true
   }
 
@@ -398,12 +403,32 @@ export function createClaudeHookTranscriptReader(
     }
 
     const stopReason = message !== undefined ? getString(message, 'stop_reason') : undefined
+    const blocks = contentBlocks(entry)
+    // Claude writes this retention marker only for provider-classified narration.
+    // The display setting alone is also present on ordinary thinking rows.
+    const progressId =
+      blocks.length === 1 &&
+      entry['thinkingDisplay'] === 'updates' &&
+      entry['staysIfReplyIsCut'] === true &&
+      entry['isSidechain'] !== true &&
+      entry['isVirtual'] !== true
+        ? getString(entry, 'uuid')
+        : undefined
     let text = ''
-    for (const block of contentBlocks(entry)) {
+    for (const block of blocks) {
       const blockType = getString(block, 'type')
       if (blockType === 'text') {
         text += getString(block, 'text') ?? ''
         continue
+      }
+      if (blockType === 'thinking' && progressId && getString(block, 'signature')) {
+        const update = getString(block, 'thinking')
+        if (update?.trim()) {
+          // A following tool block can share the provider message id. Emit now
+          // with the row's id and provenance, separately from the held final prose.
+          emitAssistantMessage(progressId, update, false, turnIdText)
+          minted = true
+        }
       }
       if (blockType !== 'tool_use') continue
       const toolCallId = getString(block, 'id')

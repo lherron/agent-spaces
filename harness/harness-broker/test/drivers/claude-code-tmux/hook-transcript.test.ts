@@ -182,6 +182,92 @@ describe('claude-code-tmux transcript reading through the driver', () => {
     }
   })
 
+  test('keeps a public progress update between tools and emits the final answer once', async () => {
+    const run = await startHookDriver()
+    const progressText = 'The search confirmed the cause. I will record the follow-up.'
+    const finalText = 'The follow-up card is recorded.'
+    const thinkingRow = (
+      uuid: string,
+      index: number,
+      thinking: string,
+      display: string,
+      retained?: boolean
+    ): string =>
+      jsonl({
+        type: 'assistant',
+        uuid,
+        apiBlockIndex: index,
+        thinkingDisplay: display,
+        ...(retained !== undefined ? { staysIfReplyIsCut: retained } : {}),
+        message: {
+          id: 'msg_followup',
+          role: 'assistant',
+          stop_reason: null,
+          content: [{ type: 'thinking', thinking, signature: 'sanitized-signature' }],
+        },
+      })
+
+    try {
+      await run.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' }, 'turn_1')
+      appendFileSync(
+        run.transcriptPath,
+        [
+          jsonl({
+            type: 'assistant',
+            message: {
+              id: 'msg_search',
+              content: [{ type: 'tool_use', id: 'search', name: 'WebSearch' }],
+            },
+          }),
+          toolResultRow('search'),
+          thinkingRow('row-private', 0, 'Private reasoning', 'updates'),
+          thinkingRow('row-hidden', 1, 'Hidden narration', 'omitted', true),
+          thinkingRow('row-update', 2, progressText, 'updates', true),
+          jsonl({
+            type: 'assistant',
+            uuid: 'row-command',
+            apiBlockIndex: 3,
+            message: {
+              id: 'msg_followup',
+              content: [{ type: 'tool_use', id: 'card', name: 'Bash' }],
+            },
+          }),
+          toolResultRow('card'),
+          assistantOk(finalText),
+        ].join('')
+      )
+
+      await run.hook(postToolUse(), 'turn_1')
+      await run.hook({ hook_event_name: 'Stop', last_assistant_message: finalText }, 'turn_1')
+      await run.hook({ hook_event_name: 'Stop', last_assistant_message: finalText }, 'turn_1')
+
+      const timeline = run.events.filter(
+        (event) =>
+          event.type === 'assistant.message.completed' || event.type.startsWith('tool.call.')
+      )
+      expect(eventTypes(timeline)).toEqual([
+        'tool.call.started',
+        'tool.call.completed',
+        'assistant.message.completed',
+        'tool.call.started',
+        'tool.call.completed',
+        'assistant.message.completed',
+      ])
+      expect(timeline[2]?.payload).toMatchObject({
+        messageId: 'row-update',
+        content: [{ type: 'text', text: progressText }],
+        final: false,
+      })
+      expect(timeline[3]?.payload).toMatchObject({ toolCallId: 'card', name: 'Bash' })
+      expect(timeline[5]?.payload).toMatchObject({
+        content: [{ type: 'text', text: finalText }],
+        final: true,
+      })
+    } finally {
+      await run.cleanup()
+    }
+  })
+
   test('a row split across writes is read once when its line completes, and read rows are never replayed', async () => {
     const run = await startHookDriver()
     try {
