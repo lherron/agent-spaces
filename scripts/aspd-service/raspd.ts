@@ -5,7 +5,7 @@
  * (T-13018). Detached, or its own user supervisor job when supervised.
  */
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
-import { inspectRelease } from '../asp-release.ts'
+import { inspectRelease } from '../asp-release/inspect.ts'
 import { fixedExecutablePath, renderLaunchScript, writeLaunchScript } from './daemon-launch.ts'
 import {
   awaitFrontDoor,

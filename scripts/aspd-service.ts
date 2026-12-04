@@ -47,7 +47,7 @@ import {
   parseWorkerPolicy,
   readWorkerPolicy,
 } from '../harness/aspc-facade/src/worker-policy.ts'
-import { inspectRelease } from './asp-release.ts'
+import { inspectRelease } from './asp-release/inspect.ts'
 import {
   restartSupervisedBun,
   runningBun,

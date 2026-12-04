@@ -5,7 +5,7 @@
  */
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { inspectRelease } from '../asp-release.ts'
+import { inspectRelease } from '../asp-release/inspect.ts'
 import { fixedExecutablePath, renderLaunchScript, writeLaunchScript } from './daemon-launch.ts'
 import {
   RETIRE_TIMEOUT_MS,

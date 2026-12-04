@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { inspectRelease } from './asp-release.js'
+import { inspectRelease } from './asp-release/inspect.ts'
 
 // T-08565 red contract: historical manifests may omit this additive marker,
 // but a capable frozen release must preserve it through inspection so callers

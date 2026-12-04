@@ -72,7 +72,8 @@ source:
   - harness/agent-harness/src/cli.ts
   - harness/agent-harness/src/broker/driver.ts
   - harness/harness-broker-pi-sdk/src/driver.ts
-  - scripts/asp-release.ts
+  - scripts/asp-release/build.ts
+  - scripts/asp-release/worker-bindings.ts
 required_tests:
   - both agent-harness profiles use the native-worker shape and reject a process command arguments in-process pty jsonrpc-stdio and private-control declarations
   - presentation false selects agent-harness without a terminal while presentation true selects the agent-harness-tmux birth variant with an HRC-owned tmux terminal surface

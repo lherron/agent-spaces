@@ -5,7 +5,7 @@ Two delivery paths leave this repo. An **ASP release** is an immutable directory
 that aspd serves. The **published package
 set** is one timestamped version of every ASP package pushed to the Verdaccio at `http://mini:4873/`, which
 hrc-runtime follows. `just install` on the canonical checkout does both and activates the system aspd. Code:
-`scripts/asp-release.ts` (build, install, inspect), `scripts/publish-local-verdaccio.ts`,
+`scripts/asp-release.ts` (build, install, inspect CLI over `scripts/asp-release/`), `scripts/publish-local-verdaccio.ts`,
 `scripts/lib/asp-publish/pack.ts`, the `install` recipe in `justfile`. Docs: `docs/standalone-asp-releases.md`,
 `AGENTS.md` "Install and Publish Contract".
 
@@ -17,17 +17,17 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   bun-compiled`, `mutableCheckoutReferences: false`). Releases built at or after c9f35e8f carry the capability
   `aspd.fixed-executable-release-root/v1` beside `harness-broker.offline-evidence/v1`; without it aspd activates the
   release in legacy in-place mode (feature 6). Builds since a7bc2bf7 add a third, `raspd.sole/v1`
-  (`scripts/asp-release.ts#buildRelease`); a sole namespace refuses a release without it (feature 6). Each top-level executable is a launcher script over `libexec/<name>`.
+  (`scripts/asp-release/build.ts#buildRelease`); a sole namespace refuses a release without it (feature 6). Each top-level executable is a launcher script over `libexec/<name>`.
   No hrc-pty or hrcpty executable ships in a release. After the four Bun
   compiles it builds `raspd` (`cargo build --release --locked`, recorded in `release.json` as `runtimeClosure:
   cargo-native`; the top-level `runtimeClosure` still reads `bun-compiled`). On Apple silicon with `rbuild` on PATH the
-  cargo build runs on build1 and the binary is pulled back (8a165df8, `scripts/asp-release.ts#buildNativeExecutable`; stderr
+  cargo build runs on build1 and the binary is pulled back (8a165df8, `scripts/asp-release/compile.ts#buildNativeExecutable`; stderr
   `rbuild: running on build1:<clone>` and `rbuild: pulled …/aarch64-apple-darwin/release/raspd`). rbuild falls back to a
   local build when build1 is unreachable, and `RBUILD_LOCAL=1` or `~/.rbuild-off` forces local; elsewhere it builds
   with local cargo. A Linux build is a supported shape since dfa8e838 (`release.json` `platform: linux`; raspd pulls the
   Linux-only `icu_collator` crates that `Cargo.lock` pins, never compiled into a darwin build). `platform` and
   `architecture` are recorded only: nothing in install or activation compares them with the host (source,
-  `scripts/asp-release.ts#buildRelease`; 2026-11-30). The commit reaches raspd through
+  `scripts/asp-release/build.ts#buildRelease`; 2026-11-30). The commit reaches raspd through
   `--config env.RASPD_SOURCE_COMMIT`, and a rebuild at another commit
   on the reused build1 target dir recompiles it (`raspd --version` named fefcf61c after a 93d96239 build in the same
   clone, 2026-11-09). With neither rbuild nor cargo on PATH it refuses `cargo is not on PATH; building raspd needs it…`,
@@ -152,4 +152,4 @@ in the same clone recompiled raspd with that commit in 15 s; `conform-aspd` 8/8 
 v1.27; `publish-dev-dry-run` printed `SKIPPED 22`), system release asp-ed9ff9fe1333-… (T-14890):
 `var/wrkq-artifacts/T-14890/07-releases/drive.txt`, `rb.err`, `rb2.err`, `conform/`, `conform.out`. Not driven: `just install` (operator-scale;
 publishes, syncs hrc-runtime and activates the system aspd), rbuild's unreachable-host local fallback (a cold ~150 s
-max3 cargo build; source `scripts/asp-release.ts#buildNativeExecutable`), `publish-worktree-dry-run`, and any non-dry-run publish.
+max3 cargo build; source `scripts/asp-release/compile.ts#buildNativeExecutable`), `publish-worktree-dry-run`, and any non-dry-run publish.

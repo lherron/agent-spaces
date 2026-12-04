@@ -184,7 +184,8 @@ source:
   - wrkq:T-08594
   - wrkq:T-08561
   - commit:c6d821ce
-  - scripts/asp-release.ts
+  - scripts/asp-release/build.ts
+  - scripts/asp-release/worker-bindings.ts
   - harness/aspc-facade/src/aspd/release.ts
   - contracts/aspc-protocol/src/types.ts
   - architecture/records/invariants/agent-spaces.harness-broker-admission.yaml

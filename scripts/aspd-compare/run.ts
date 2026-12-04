@@ -74,7 +74,7 @@ import {
 import { connect } from 'node:net'
 import { join, resolve } from 'node:path'
 
-import { inspectRelease } from '../asp-release.ts'
+import { inspectRelease } from '../asp-release/inspect.ts'
 import { buildScratchRelease, installReleaseArtifact, must, repo } from '../lib/scratch-release.ts'
 import {
   appendedUsageMetricsRows,
