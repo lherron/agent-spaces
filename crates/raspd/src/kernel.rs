@@ -47,7 +47,16 @@ pub fn start(
     let runtime = tokio::runtime::Handle::try_current().map_err(|e| e.to_string())?;
     let paths = Paths::new("aspd", &args);
     let mount = parts::mount("aspd", args.instance.as_deref());
-    let lock = Lock::acquire(&paths.socket).map_err(|e| e.to_string())?;
+    // Different socket paths can still name the same registry record.
+    let mount_lock = Lock::acquire(&paths.record)
+        .map_err(|e| format!("lock Cardo mount {mount}: {e}; use --kernel-root or --kernel-instance for a separate mount"))?;
+    // Releases predating the mount lock can still own a live record.
+    if Record::read(&paths.record).is_ok_and(|record| record.is_live()) {
+        return Err(format!(
+            "Cardo mount {mount} is already serving; use --kernel-root or --kernel-instance for a separate mount"
+        ));
+    }
+    let socket_lock = Lock::acquire(&paths.socket).map_err(|e| e.to_string())?;
     let log = Logger::open(&paths.log, &mount).map_err(|e| e.to_string())?;
     let logger = log.clone();
     cardo_runtime::perf::configure_slow_runs(
@@ -294,10 +303,10 @@ pub fn start(
                 }
             }
             let (done, finished) = bounded(1);
-            // Keep the lock and record until teardown actually ends, including
+            // Keep both locks until teardown actually ends, including
             // after a watchdog timeout. Never terminate the aspd process here.
             runtime.spawn_blocking(move || {
-                let _lock = lock;
+                let _locks = (mount_lock, socket_lock);
                 wire.stop();
                 let wire_result = wire.join().map_err(|e| e.to_string());
                 let owner_result = kernel.shutdown().map_err(|e| e.to_string());
