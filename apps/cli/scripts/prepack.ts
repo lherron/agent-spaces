@@ -43,6 +43,8 @@ const WORKSPACES: Array<{ src: string; dest: string; includeBin?: boolean }> = [
 
 const SPECIFIER_TARGETS: Record<string, string> = {
   'spaces-config': 'spaces-config/dist/index.js',
+  'spaces-config/path-markers': 'spaces-config/dist/path-markers/index.js',
+  'spaces-config/usage-metrics': 'spaces-config/dist/usage-metrics/index.js',
   'spaces-runtime': 'spaces-runtime/dist/index.js',
   'spaces-runtime/session': 'spaces-runtime/dist/session/index.js',
   'spaces-harness-broker-client': 'spaces-harness-broker-client/dist/index.js',
