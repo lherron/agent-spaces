@@ -20,7 +20,7 @@ and the agent-spaces resident when they run in project agent-spaces.
 
 What "installed" means here differs per surface, and that decides what a drive proves:
 
-- **Owner CLIs by explicit path (T-12654).** A prae seat has no `asp`, `aspc`, `hrc`, `rusthrc`, `wrkq`, `wrkc` or
+- **Owner CLIs by explicit path.** A prae seat has no `asp`, `aspc`, `hrc`, `rusthrc`, `wrkq`, `wrkc` or
   `wrkf` on PATH. In this skill and its feature files, `asp` means `~/.bun/bin/asp`, `aspc` means `~/.bun/bin/aspc`,
   `hrc` means `~/.bun/bin/hrc`, and `wrkq`/`wrkc` mean `~/.local/bin/wrkq`/`~/.local/bin/wrkc`. Type the path; a
   bare name fails with `command not found` on prae.
@@ -48,11 +48,12 @@ Scratch or live:
   every `asp` call at it with `cd <project>` and `ASP_HOME=<asp_home>` (`eval "$(avs env <name> --sh)"` exports
   `ASP_HOME`, `AVS_PROJECT` and `ASP_USAGE_METRICS_VAR_ROOT=<root>/metrics-var`). That last one matters: every
   `asp` process appends usage rows to `<var root>/state/agent-spaces/metrics/{asp-cli,paths}-<day>.ndjson`, and
-  `ASP_HOME` does not move them, so without it a scratch drive writes the node's production day files (T-11824;
-  `T-11875/live/metrics-isolation.txt`). Export it in any shell that runs `asp` for a drive, live reads included. Isolated aspd namespaces, scratch Codex homes, release builds and a scratch clone
-  all live under the same root, so `avs scratch down` removes them together. A scratch aspd namespace that runs raspd
-  (front-door, sole) must also run with `HOME=<root>/khome`: raspd's kernel record defaults to
-  `$HOME/praesidium/var/run/cardo/kernels/aspd.json`, the system's (T-13646, [aspd](features/06-aspd.md) Gotchas).
+  `ASP_HOME` alone leaves metrics in the node's production day files. Export `ASP_USAGE_METRICS_VAR_ROOT` in any
+  shell that runs `asp` for a drive, live reads included. Isolated aspd namespaces, scratch Codex homes, release
+  builds and a scratch clone all live under the same root, so `avs scratch down` removes them together. A scratch
+  aspd namespace that runs raspd (front-door, sole) must also run with `HOME=<root>/khome` to keep its kernel
+  record at `$HOME/praesidium/var/run/cardo/kernels/aspd.json` separate from the system record. See Gotchas in
+  [aspd](features/06-aspd.md).
 - **Scratch clone.** Anything that needs a clean tree (`just build-asp-release`) runs in
   `git clone ~/praesidium/agent-spaces <root>/clone`, then `bun install` and `bun run build` there (about 20 s). Never in the shared checkout.
 - **Live (read-only).** The system aspd (`just aspd-status ~/praesidium/var/aspd`, `avs aspc
@@ -106,7 +107,7 @@ scratch clone, which is not a registered root.
     `$ <command>`, then its output and `[exit N]`, so the file reruns as written. Put pipes inside the recorded
     command only when the last stage keeps the exit code you are proving; otherwise record the bare command.
     Detach any helper a command backgrounds (`… >/dev/null 2>&1 &`): `rec` waits for its output pipe to close, so a
-    stub server or sleeper that keeps it open hangs the drive (2026-11-09, `T-12763/08-harness-broker/drive.txt`);
+    stub server or sleeper that keeps it open hangs the drive;
   - input files a drive writes for itself (an evaluation-context JSON and a request JSON for feature 4; you pick
     the filenames, written here as `$CTX` and `$REQ`) next to the drive.txt that uses them;
   - `live/` for read-only reads of the system aspd and other shared state (`live/doctor.txt`).
@@ -141,8 +142,8 @@ The procedure is [MAINTAIN.md](MAINTAIN.md).
 ## Helpers
 
 `avs` (this directory, executable) is the one helper. Every verb but `rec` prints one JSON object. A refusal
-prints `{error, message, next}` and exits 1. Scratch names are lowercased in every verb, so `avs env T-14445` finds what
-`scratch up --name T-14445` made (before T-14445 only `up` lowercased, and `env` refused the task id).
+prints `{error, message, next}` and exits 1. Every scratch verb lowercases names, so you can pass the same
+mixed-case name to `avs scratch up --name <name>` and `avs env <name>`.
 
 | Verb | Invocation | Does |
 | --- | --- | --- |
