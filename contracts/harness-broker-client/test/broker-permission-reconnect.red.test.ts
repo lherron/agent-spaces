@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BrokerClient } from 'spaces-harness-broker-client'
+import { BrokerClient, BrokerTransportError } from 'spaces-harness-broker-client'
 import {
   type BrokerAttachRequest,
   BrokerErrorCode,
@@ -39,27 +39,29 @@ type PermissionRespondCapableClient = BrokerClient & {
   ): Promise<InvocationPermissionRespondResponse>
 }
 
-const waitForSocket = async (
+const connectWhenListening = async (
   socketPath: string,
   proc: ReturnType<typeof Bun.spawn>,
   timeoutMs = 1500
-): Promise<void> => {
+): Promise<BrokerClient> => {
   const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
+  for (let remaining = timeoutMs; remaining > 0; remaining = deadline - Date.now()) {
     if (proc.exitCode !== null) {
       const stderr =
         proc.stderr instanceof ReadableStream ? await new Response(proc.stderr).text() : ''
-      throw new Error(`broker exited before creating unix socket: ${stderr.trim()}`)
+      throw new Error(`broker exited before accepting unix connections: ${stderr.trim()}`)
     }
     try {
-      const info = await stat(socketPath)
-      if (info.isSocket()) return
-    } catch {
-      // Keep polling until the broker binds the socket or exits.
+      return await BrokerClient.connectUnix({ socketPath, timeoutMs: remaining })
+    } catch (error) {
+      // A socket pathname can already exist while the broker is still binding.
+      const cause = error instanceof BrokerTransportError ? error.causeError : error
+      const code = (cause as NodeJS.ErrnoException | undefined)?.code
+      if (code !== 'ENOENT' && code !== 'ECONNREFUSED') throw error
     }
     await Bun.sleep(25)
   }
-  throw new Error(`timed out waiting for unix socket ${socketPath}`)
+  throw new Error(`timed out connecting to unix socket ${socketPath}`)
 }
 
 const isPidAlive = (pid: number): boolean => {
@@ -106,8 +108,14 @@ const startUnixBroker = async () => {
     env: brokerProcessEnv(),
   })
 
-  await waitForSocket(socketPath, broker)
-  return { broker, socketPath }
+  try {
+    const client = await connectWhenListening(socketPath, broker)
+    return { broker, socketPath, client }
+  } catch (error) {
+    if (isPidAlive(broker.pid)) broker.kill('SIGTERM')
+    await broker.exited.catch(() => {})
+    throw error
+  }
 }
 
 const connect = (socketPath: string): Promise<BrokerClient> =>
@@ -180,11 +188,9 @@ describe('broker permission reconnect red tests for T-01796 Phase C2', () => {
     // T-01796 C2: permission.requested is an audit event emitted before the
     // broker-to-client request, and the pending request is broker-owned across
     // controller disconnect until deadlineAt.
-    const { broker, socketPath } = await startUnixBroker()
-    let first: BrokerClient | undefined
+    const { broker, socketPath, client: first } = await startUnixBroker()
     let second: BrokerClient | undefined
     try {
-      first = await connect(socketPath)
       const requestPromise = nextPermissionRequest(first)
       const { invocationId, events } = await startReadyInvocation(first)
       const requestedEventPromise = collectUntil(events, 'permission.requested').then((seen) =>
@@ -233,7 +239,7 @@ describe('broker permission reconnect red tests for T-01796 Phase C2', () => {
       expect(typeof deadlineAt).toBe('string')
       expect(Date.parse(deadlineAt as string)).toBeGreaterThan(Date.now())
     } finally {
-      await first?.close().catch(() => {})
+      await first.close().catch(() => {})
       await second?.close().catch(() => {})
       if (isPidAlive(broker.pid)) broker.kill('SIGTERM')
       await broker.exited.catch(() => {})
@@ -243,10 +249,8 @@ describe('broker permission reconnect red tests for T-01796 Phase C2', () => {
   test('deadline expiry applies defaultDecision and emits permission.resolved decidedBy timeout', async () => {
     // T-01796 C2: timeout settlement must come from the broker-owned pending
     // request state, not from a controller socket closing or a handler error.
-    const { broker, socketPath } = await startUnixBroker()
-    let client: BrokerClient | undefined
+    const { broker, client } = await startUnixBroker()
     try {
-      client = await connect(socketPath)
       const requestPromise = nextPermissionRequest(client)
       const { invocationId, events } = await startReadyInvocation(client, 180)
 
@@ -282,7 +286,7 @@ describe('broker permission reconnect red tests for T-01796 Phase C2', () => {
       expect(afterTimeout.pendingPermissionRequests).toEqual([])
       await inputPromise
     } finally {
-      await client?.close().catch(() => {})
+      await client.close().catch(() => {})
       if (isPidAlive(broker.pid)) broker.kill('SIGTERM')
       await broker.exited.catch(() => {})
     }
@@ -293,10 +297,9 @@ describe('broker permission reconnect red tests for T-01796 Phase C2', () => {
     // permissionRequestId. Duplicate same-decision responses replay the
     // original result; different decisions, expired IDs, and unknown IDs use
     // the Phase A broker error codes.
-    const { broker, socketPath } = await startUnixBroker()
-    let client: PermissionRespondCapableClient | undefined
+    const { broker, client: initialClient } = await startUnixBroker()
+    const client = initialClient as PermissionRespondCapableClient
     try {
-      client = (await connect(socketPath)) as PermissionRespondCapableClient
       const requestPromise = nextPermissionRequest(client)
       const { invocationId, events } = await startReadyInvocation(client, 160)
       // input() settles when the turn starts, not when it ends; the next input
@@ -370,7 +373,7 @@ describe('broker permission reconnect red tests for T-01796 Phase C2', () => {
       ).rejects.toMatchObject({ code: BrokerErrorCode.PermissionResponseExpired })
       await expiredInputPromise
     } finally {
-      await client?.close().catch(() => {})
+      await client.close().catch(() => {})
       if (isPidAlive(broker.pid)) broker.kill('SIGTERM')
       await broker.exited.catch(() => {})
     }
