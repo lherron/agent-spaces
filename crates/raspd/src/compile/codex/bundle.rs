@@ -20,6 +20,7 @@ use std::os::unix::fs::symlink;
 pub struct Bundle {
     pub root_dir: String,
     pub home: String,
+    pub agents_bytes: usize,
 }
 
 /// What the artifacts contribute beyond the files they place in the home.
@@ -234,13 +235,15 @@ pub fn load_bundle(output: &str) -> Result<Bundle, Fwd> {
     let kind_ok = |p: &str, dir: bool| {
         fs::metadata(p).is_ok_and(|m| if dir { m.is_dir() } else { m.is_file() })
     };
-    if !kind_ok(&home, true)
-        || !kind_ok(&join(&[&home, "config.toml"]), false)
-        || !kind_ok(&join(&[&home, "AGENTS.md"]), false)
-    {
+    if !kind_ok(&home, true) || !kind_ok(&join(&[&home, "config.toml"]), false) {
         return Err(fwd(crate::reason!("codex_bundle_invalid")));
     }
+    let agents = fs::metadata(join(&[&home, "AGENTS.md"]))
+        .ok()
+        .filter(|m| m.is_file())
+        .ok_or_else(|| fwd(crate::reason!("codex_bundle_invalid")))?;
     Ok(Bundle {
+        agents_bytes: agents.len() as usize,
         root_dir: output.to_owned(),
         home,
     })

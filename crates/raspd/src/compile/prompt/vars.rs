@@ -184,6 +184,14 @@ fn var_char(c: char) -> bool {
 
 /// `interpolateVariables(content, context)`.
 pub fn interpolate(content: &str, ctx: &Ctx) -> Result<String, Fwd> {
+    interpolate_observed(content, ctx, |_, _, _| {})
+}
+
+pub(in crate::compile) fn interpolate_observed(
+    content: &str,
+    ctx: &Ctx,
+    mut observe: impl FnMut(usize, usize, &str),
+) -> Result<String, Fwd> {
     if !content.contains("{{") {
         return Ok(content.to_owned());
     }
@@ -218,9 +226,14 @@ pub fn interpolate(content: &str, ctx: &Ctx) -> Result<String, Fwd> {
         if name_len > 0 && tail[ws2..].starts_with("}}") {
             let name = &name_part[..name_len];
             let matched_len = 2 + ws + name_len + ws2 + 2;
+            let start = content.len() - rest.len() + at;
+            let end = start + matched_len;
             if let Some(key) = name.strip_prefix("env.") {
-                out.push_str(&ctx.env_var(key).unwrap_or_default());
+                let value = ctx.env_var(key).unwrap_or_default();
+                observe(start, end, &value);
+                out.push_str(&value);
             } else if let Some((_, v)) = vars.iter().find(|(k, _)| k == name) {
+                observe(start, end, v);
                 out.push_str(v);
             } else if OBJECT_PROTOTYPE_KEYS.contains(&name) {
                 return Err(fwd(crate::reason!("template_prototype_variable")));

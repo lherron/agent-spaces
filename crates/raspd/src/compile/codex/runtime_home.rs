@@ -244,7 +244,7 @@ fn sync_home(
 
 /// `prepareCodexRuntimeHome(bundle, runOptions)`: the home's path, with the
 /// home rewritten under its lock unless its fingerprint already matches.
-pub fn prepare_runtime_home(h: &Home) -> Result<String, Fwd> {
+pub fn prepare_runtime_home(h: &Home) -> Result<(String, Option<usize>), Fwd> {
     let template = join(&[h.bundle_root, "codex.home"]);
     let home = home_path(h.asp_home, h.project_id, h.target_name);
     let block = praesidium_block(h.system_prompt, h.reminder);
@@ -265,5 +265,5 @@ pub fn prepare_runtime_home(h: &Home) -> Result<String, Fwd> {
     )
     .map_err(lock_fwd(crate::reason!("codex_home_lock")))?;
     written?;
-    Ok(home)
+    Ok((home, block.map(|text| text.len())))
 }

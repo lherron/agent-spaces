@@ -143,12 +143,13 @@ function isDirectorySync(path: string): boolean {
  * calls did) and throw `message` verbatim when the entry exists but is the
  * wrong kind. The message strings are part of observable behavior.
  */
-async function assertExists(path: string, kind: 'file' | 'dir', message: string): Promise<void> {
+async function assertExists(path: string, kind: 'file' | 'dir', message: string) {
   const stats = await stat(path)
   const ok = kind === 'dir' ? stats.isDirectory() : stats.isFile()
   if (!ok) {
     throw new Error(message)
   }
+  return stats
 }
 
 /**
@@ -784,7 +785,11 @@ export class CodexAdapter implements HarnessAdapter {
 
     await assertExists(codexHome, 'dir', `Codex home directory not found: ${codexHome}`)
     await assertExists(configPath, 'file', `Codex config.toml not found: ${configPath}`)
-    await assertExists(agentsPath, 'file', `Codex AGENTS.md not found: ${agentsPath}`)
+    const agents = await assertExists(
+      agentsPath,
+      'file',
+      `Codex AGENTS.md not found: ${agentsPath}`
+    )
 
     let mcpConfigPath: string | undefined
     try {
@@ -804,6 +809,7 @@ export class CodexAdapter implements HarnessAdapter {
       mcpConfigPath,
       codex: {
         homeTemplatePath: codexHome,
+        agentsBytes: agents.size,
         configPath,
         agentsPath,
         skillsDir,

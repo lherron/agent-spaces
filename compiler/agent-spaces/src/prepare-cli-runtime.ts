@@ -14,7 +14,7 @@ import {
 import { pathMarker } from 'spaces-config/path-markers'
 import type { AttachmentRef, ContextResolverContext } from 'spaces-runtime'
 import type { MaterializeResult } from 'spaces-runtime'
-import { expandTemplate, materializeSystemPrompt } from 'spaces-runtime'
+import { materializeSystemPrompt } from 'spaces-runtime'
 import type { HrcTaskContext } from 'spaces-runtime-contracts'
 
 import {
@@ -25,7 +25,12 @@ import {
 import { type MaterializedSpec, materializeSpec } from './client-materialization.js'
 import { CodedError, formatDisplayCommand } from './client-support.js'
 import { UnsafeClaudeToolPolicyArgumentsError } from './compile-diagnostics.js'
-import { reportCompileDiagnostic, timeCompilePhase } from './compile-phases.js'
+import { compilePromptSize, reportCompileDiagnostic, timeCompilePhase } from './compile-phases.js'
+import {
+  expandMeasuredLaunch,
+  observeCliPrompt,
+  recordCliPromptSize,
+} from './compile-prompt-size.js'
 import { composeAgentLocalEnv } from './compose-agent-local-env.js'
 import { catalogProcessImplementationForFrontend } from './harness-selection/catalog-projections.js'
 import { preparePathFilter } from './path-filter.js'
@@ -271,15 +276,12 @@ export async function preparePlacementCliRuntime(
       continuationKey: req.continuation?.key,
     })
   )
-  const mayPrime = req.continuation === undefined
-  const selectedLaunchPrompt = combineBrokerPrompts(
-    mayPrime
+  const priming =
+    req.continuation === undefined
       ? (unresolvedRuntimePlan.defaultRunOptions.prompt ??
-          placementContext.materialization.effectiveConfig?.priming)
-      : undefined,
-    req.prompt,
-    req.omitPriming ?? false
-  )
+        placementContext.materialization.effectiveConfig?.priming)
+      : undefined
+  const selectedLaunchPrompt = combineBrokerPrompts(priming, req.prompt, req.omitPriming ?? false)
   const runtimePlan: CompilerPlacementRuntimePlan = {
     ...unresolvedRuntimePlan,
     ...(selectedLaunchPrompt !== undefined ? { prompt: selectedLaunchPrompt } : {}),
@@ -391,11 +393,17 @@ export async function preparePlacementCliRuntime(
     })
   )
   const launchOverlayDir = join(aspHome, 'tmp', 'launch-overlays', randomUUID())
+  const promptSize = observeCliPrompt(
+    compilePromptSize(),
+    preparation.promptInput,
+    basename(placement.agentRoot)
+  )
   let systemPrompt: MaterializeResult | undefined
   try {
     const materializedSystemPrompt = await timeCompilePhase('system-prompt', () =>
       materializeSystemPrompt(launchOverlayDir, {
         ...preparation.promptInput,
+        observeRenderedSections: promptSize?.observe,
         ...(req.resolverContext !== undefined ? { resolverContext: req.resolverContext } : {}),
       })
     )
@@ -437,7 +445,11 @@ export async function preparePlacementCliRuntime(
 
   const expandedPrompt =
     runtimePlan.prompt !== undefined
-      ? expandTemplate(runtimePlan.prompt, buildPromptExpansionContext(placement))
+      ? expandMeasuredLaunch(runtimePlan.prompt, buildPromptExpansionContext(placement), {
+          priming,
+          caller: req.prompt,
+          omit: req.omitPriming,
+        })
       : undefined
   // The visible launch/initial message is ONLY the priming/caller prompt for
   // every frontend. For codex, the system prompt + session reminder reach the
@@ -522,8 +534,19 @@ export async function preparePlacementCliRuntime(
     const codexHomeDir =
       req.materializeCodexRuntimeHome === false
         ? resolveReadOnlyCodexRuntimeHome(runtime, bundle, codexRunOptions)
-        : await runtime.prepareCodexRuntimeHome(bundle, codexRunOptions)
+        : await runtime.prepareCodexRuntimeHome(bundle, codexRunOptions, promptSize?.block)
+    recordCliPromptSize(promptSize, {
+      kind: 'codex',
+      blockBytes: promptSize?.blockBytes,
+      templateBytes: bundle.codex?.agentsBytes ?? 0,
+      prompt: codexRunOptions.systemPrompt,
+      reminder: codexRunOptions.reminderContent,
+    })
     runOptions = { ...runOptions, codexHomeDir }
+  } else {
+    recordCliPromptSize(promptSize, {
+      kind: implementation.harness === 'claude' ? 'claude' : 'other',
+    })
   }
 
   // Prepare harness-external workspace state (e.g. Claude workspace trust)

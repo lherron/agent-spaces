@@ -6,7 +6,7 @@
  *
  * Observation never changes a reply: handlers' results and errors pass through.
  */
-import { recordCompilePhases } from 'agent-spaces'
+import { type CompilePromptSize, recordCompilePhases } from 'agent-spaces'
 import type { AspcMethodHandler, AspcMethodRequest } from 'spaces-aspc'
 import { type UsageMetrics, usageMetricsLabel } from 'spaces-config/usage-metrics'
 import { BrokerError } from 'spaces-harness-broker'
@@ -178,6 +178,7 @@ export function observeConnection(
 export interface ObservedRequest {
   log: (line: string) => void
   slowRequestMs: number
+  releaseId: string
   connectionId: number
   method: string
   request: AspcMethodRequest
@@ -188,6 +189,40 @@ export interface ObservedRequest {
    * macrotask, just before the `request.answered` line.
    */
   onAnswered: () => void
+}
+
+function promptSizeData(
+  result: unknown,
+  request: AspcMethodRequest,
+  releaseId: string,
+  measurement: CompilePromptSize | undefined
+): Record<string, unknown> | undefined {
+  const body = asRecord(result)
+  if (body?.['ok'] !== true || measurement === undefined) return undefined
+  const plan = asRecord(body['plan'])
+  if (plan === undefined) return undefined
+  const requestBody = asRecord(asRecord(request.params)?.['compileRequest'])
+  const token = (value: unknown, fallback: string | null) =>
+    typeof value === 'string' && /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/.test(value) ? value : fallback
+  const runMode = asRecord(plan['placement'])?.['runMode']
+  return {
+    schemaVersion: 'asp-compiled-prompt-size/v1',
+    agentId: token(
+      measurement.identity?.agentId,
+      token(asRecord(plan['agent'])?.['id'], 'unknown')
+    ),
+    projectId: token(measurement.identity?.projectId, null),
+    harness: asRecord(plan['selection'])?.['harness'],
+    driver: asRecord(plan['execution'])?.['driver'],
+    compileId: plan['compileId'],
+    releaseId,
+    producer: 'bun',
+    continuation: requestBody?.['continuation'] === undefined ? 'fresh' : 'resume',
+    ...(['query', 'heartbeat', 'task', 'maintenance'].includes(String(runMode)) ? { runMode } : {}),
+    totalBytes: measurement.sections.reduce((total, section) => total + section.bytes, 0),
+    callerInputBytes: measurement.callerInputBytes,
+    sections: measurement.sections,
+  }
 }
 
 /** Run one admitted request, logging its admission, slowness and answer. */
@@ -224,16 +259,21 @@ export async function observeRequest(options: ObservedRequest): Promise<unknown>
   let errorText: string | undefined
   let bytes: number | undefined
   let phases: Record<string, number> | undefined
+  let promptSize: Record<string, unknown> | undefined
   try {
     // Every request runs in a compile scope so compiler diagnostics are L2
     // lines in aspd's own log, never raw stderr text (T-15399); only compiles
     // report their phases.
     const recorded = await recordCompilePhases(() => handler(request), {
+      measurePrompt: PHASED_METHODS.has(method),
       onDiagnostic: (event, data) =>
         log(formatAspdLogLine('warn', 'compile', event, { ...base, ...data })),
     })
     const result: unknown = recorded.result
-    if (PHASED_METHODS.has(method)) phases = recorded.phases
+    if (PHASED_METHODS.has(method)) {
+      phases = recorded.phases
+      promptSize = promptSizeData(result, request, options.releaseId, recorded.promptSize)
+    }
     outcome = resultOutcome(result)
     errorText = resultError(result)
     bytes = replyBytes(result)
@@ -250,6 +290,9 @@ export async function observeRequest(options: ObservedRequest): Promise<unknown>
     const durationMs = round1(performance.now() - startedMs)
     setImmediate(() => {
       options.onAnswered()
+      if (promptSize !== undefined) {
+        log(formatAspdLogLine('info', 'compile', 'compile.prompt_size', promptSize))
+      }
       log(
         formatAspdLogLine(
           durationMs >= slowRequestMs ? 'warn' : 'info',

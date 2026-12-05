@@ -43,6 +43,7 @@ mod plugin_conflicts;
 mod preflight;
 mod profile_target;
 mod prompt;
+mod prompt_size;
 mod provisioning;
 mod release_binding;
 mod scope;
@@ -126,6 +127,7 @@ pub struct Compiled {
     pub fallback_detail: Option<String>,
     /// Per-stage timings of a native answer (`phases`).
     pub phases: Option<J>,
+    pub prompt_size: Option<Vec<(String, J)>>,
 }
 
 pub(super) enum CompileError {
@@ -202,11 +204,13 @@ impl Compiled {
                 answer: Answer::Result(result),
                 fallback_detail: None,
                 phases: Some(phases.finish()),
+                prompt_size: None,
             },
             Err(f) => Compiled {
                 answer: Answer::Forward(f.reason),
                 fallback_detail: f.detail,
                 phases: None,
+                prompt_size: None,
             },
         }
     }
@@ -217,6 +221,7 @@ impl Compiled {
             answer,
             fallback_detail: None,
             phases: None,
+            prompt_size: None,
         }
     }
 }
@@ -226,12 +231,19 @@ pub fn handle(params: Option<&J>, release: &Release) -> Compiled {
     let Some(params) = params.filter(|p| params::params_valid(Some(*p))) else {
         return Compiled::unstaged(Answer::Forward(crate::reason!("invalid_params")));
     };
+    phases.prompt_size = Some(prompt_size::PromptSize::default());
     let result = match compile(params, release, &mut phases) {
         Ok(result) => Ok(result),
         Err(CompileError::Forward(forward)) => Err(forward),
         Err(CompileError::ToolPolicy(refusal)) => Ok(refusal.response()),
     };
-    Compiled::from_result(result, phases)
+    let prompt_size = result
+        .as_ref()
+        .ok()
+        .and_then(|body| phases.prompt_size.take()?.event(body, &release.release_id));
+    let mut compiled = Compiled::from_result(result, phases);
+    compiled.prompt_size = prompt_size;
+    compiled
 }
 
 /// Wall time per compile stage, in ms to one decimal like Bun's
@@ -245,6 +257,7 @@ struct Phases {
     started: std::time::Instant,
     last: std::time::Instant,
     laps: Vec<(&'static str, f64)>,
+    prompt_size: Option<prompt_size::PromptSize>,
 }
 
 impl Phases {
@@ -254,6 +267,7 @@ impl Phases {
             started: now,
             last: now,
             laps: vec![],
+            prompt_size: None,
         }
     }
 

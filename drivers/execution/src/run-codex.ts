@@ -393,7 +393,8 @@ async function replaceManagedDirectoryLink(
 
 export async function prepareCodexRuntimeHome(
   bundle: ComposedTargetBundle,
-  runOptions: HarnessRunOptions
+  runOptions: HarnessRunOptions,
+  observeBlock?: (bytes: number) => void
 ): Promise<string> {
   const templateHome = bundle.codex?.homeTemplatePath ?? join(bundle.rootDir, 'codex.home')
   const runtimeHome = resolveCodexRuntimeHomePath(bundle, runOptions)
@@ -407,6 +408,7 @@ export async function prepareCodexRuntimeHome(
     systemPrompt: runOptions.systemPrompt,
     reminderContent: runOptions.reminderContent,
   })
+  if (praesidiumBlock !== undefined) observeBlock?.(Buffer.byteLength(praesidiumBlock))
   const templateConfigPath = join(templateHome, 'config.toml')
   const configHash = await readFile(templateConfigPath)
     .then((content) => createHash('sha256').update(content).digest('hex'))

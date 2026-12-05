@@ -494,6 +494,7 @@ impl Connection {
                     answer: reads::handle(&method, params.as_ref()),
                     fallback_detail: None,
                     phases: None,
+                    prompt_size: None,
                 }
             }
         })
@@ -502,10 +503,16 @@ impl Connection {
             Ok(crate::compile::Compiled {
                 answer: Answer::Result(result),
                 phases,
+                prompt_size,
                 ..
             }) => {
                 let reply = protocol::result_line(&request.id, &result);
                 self.answer(&request, reply, started, phases, ReplyRoute::Native);
+                if let Some(data) = prompt_size {
+                    self.shared
+                        .log
+                        .event("info", "compile", "compile.prompt_size", data);
+                }
                 return;
             }
             Ok(crate::compile::Compiled {

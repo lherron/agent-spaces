@@ -16,9 +16,10 @@ import {
   toProcessLimits,
 } from './broker-request-projection.js'
 import { compileError } from './compile-diagnostics.js'
-import { timeCompilePhase } from './compile-phases.js'
+import { compilePromptSize, timeCompilePhase } from './compile-phases.js'
 import { bundleIdentityAndLockHash, finalizePlan } from './compile-plan-finalize.js'
 import type { CompilePlacement, CompileRuntimePlanOptions } from './compile-plan-types.js'
+import { recordLaunchSize } from './compile-prompt-size.js'
 import type { ResolvedHarnessExecution } from './harness-selection/types.js'
 import { requireAgentSpacesRuntime } from './placement-api.js'
 import {
@@ -138,13 +139,25 @@ export async function compileNativeAgentHarnessPlan(
   const reasoningEffort = resolvedReasoningEffort(
     execution.selection.reasoningEffort ?? semantics.reasoningEffort
   )
-  const initialPrompt = combineBrokerPrompts(
+  const priming =
     req.continuation === undefined
       ? semantics.sources.placementContext.materialization.effectiveConfig?.priming
-      : undefined,
+      : undefined
+  const initialPrompt = combineBrokerPrompts(
+    priming,
     req.materialization.initialPrompt,
     req.materialization.omitPriming ?? false
   )
+  const measurement = compilePromptSize()
+  if (measurement !== undefined) {
+    measurement.identity = { agentId: resolvedAgent.agentId, projectId: resolvedAgent.projectId }
+    const caller = req.materialization.initialPrompt
+    recordLaunchSize(
+      measurement,
+      caller !== '' && !req.materialization.omitPriming ? Buffer.byteLength(priming ?? '') : 0,
+      Buffer.byteLength(caller ?? '')
+    )
+  }
   const prepared = {
     cwd: semantics.sources.cwd,
     // The profile serializes declared worker-local locks, never the resolved

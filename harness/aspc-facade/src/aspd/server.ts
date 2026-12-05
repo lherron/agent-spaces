@@ -107,6 +107,7 @@ export async function startAspdServer(options: AspdServerOptions): Promise<AspdS
           return observeRequest({
             log,
             slowRequestMs,
+            releaseId: options.releaseIdentity?.releaseId ?? 'unbound',
             connectionId,
             method,
             request,

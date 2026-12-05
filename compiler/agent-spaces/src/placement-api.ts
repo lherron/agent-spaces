@@ -64,7 +64,8 @@ export interface AgentSpacesRuntimeDependencies {
   }): Promise<CompilerPlacementRuntimePlan>
   prepareCodexRuntimeHome(
     bundle: ComposedTargetBundle,
-    runOptions: HarnessRunOptions
+    runOptions: HarnessRunOptions,
+    observeBlock?: (bytes: number) => void
   ): Promise<string>
   resolveCodexRuntimeHomePath?(bundle: ComposedTargetBundle, runOptions: HarnessRunOptions): string
   prepareAgentToolRuntime(

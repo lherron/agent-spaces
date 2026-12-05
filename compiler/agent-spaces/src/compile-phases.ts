@@ -17,7 +17,21 @@ export type CompilePhaseTimings = Record<string, number>
 /** A host's receiver for one compiler diagnostic: a stable event name and its fields. */
 export type CompileDiagnosticSink = (event: string, data: Record<string, unknown>) => void
 
+export interface CompilePromptSection {
+  surface: string
+  name: string
+  ordinal: number
+  bytes: number
+}
+
+export interface CompilePromptSize {
+  identity?: { agentId: string; projectId?: string | undefined } | undefined
+  callerInputBytes: number
+  sections: CompilePromptSection[]
+}
+
 interface CompileScope {
+  promptSize?: CompilePromptSize | undefined
   phases: CompilePhaseTimings
   diagnostic?: CompileDiagnosticSink | undefined
 }
@@ -27,11 +41,19 @@ const scopeStore = new AsyncLocalStorage<CompileScope>()
 /** Run `operation` with a fresh phase table; phases it marks land in the table. */
 export async function recordCompilePhases<T>(
   operation: () => Promise<T>,
-  options: { onDiagnostic?: CompileDiagnosticSink | undefined } = {}
-): Promise<{ result: T; phases: CompilePhaseTimings }> {
+  options: { onDiagnostic?: CompileDiagnosticSink | undefined; measurePrompt?: boolean } = {}
+): Promise<{ result: T; phases: CompilePhaseTimings; promptSize: CompilePromptSize | undefined }> {
   const phases: CompilePhaseTimings = {}
-  const result = await scopeStore.run({ phases, diagnostic: options.onDiagnostic }, operation)
-  return { result, phases }
+  const promptSize = options.measurePrompt ? { callerInputBytes: 0, sections: [] } : undefined
+  const result = await scopeStore.run(
+    { phases, diagnostic: options.onDiagnostic, promptSize },
+    operation
+  )
+  return { result, phases, promptSize }
+}
+
+export function compilePromptSize(): CompilePromptSize | undefined {
+  return scopeStore.getStore()?.promptSize
 }
 
 /**

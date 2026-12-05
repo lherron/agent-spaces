@@ -269,6 +269,7 @@ export interface ComposedTargetBundle {
   codex?: {
     /** Path to the codex.home template */
     homeTemplatePath: string
+    agentsBytes?: number | undefined
     /** Path to codex.home/config.toml */
     configPath: string
     /** Path to codex.home/AGENTS.md */

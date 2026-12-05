@@ -316,8 +316,24 @@ pub(super) fn classify_compile(
         exec_env: None,
         pinned: None,
     };
-    let expanded_prompt = match &launch_prompt {
-        Some(p) => Some(vars::interpolate(p, &expansion)?),
+    let mut measure = phases.prompt_size.as_mut();
+    if let Some(size) = &mut measure {
+        size.agent = prep.agent_id.clone();
+        size.project = prep.project_id.clone();
+        size.resume = src.req.get("continuation").is_some();
+    }
+    let expanded_prompt = match launch_prompt {
+        Some((text, prime_end, caller_start)) => Some(if let Some(size) = measure {
+            let mut bytes = super::prompt_size::LaunchBytes::new(&text, prime_end, caller_start);
+            let rendered =
+                vars::interpolate_observed(&text, &expansion, |start, end, replacement| {
+                    bytes.replace(&text, start, end, replacement);
+                })?;
+            bytes.record(size);
+            rendered
+        } else {
+            vars::interpolate(&text, &expansion)?
+        }),
         None => None,
     };
     phases.lap("plan-runtime");
@@ -622,20 +638,27 @@ fn plan_spaces(
 /// The launch prompt before expansion: priming unless omitted or resuming
 /// (prepare-cli-runtime receives a continuation only when the key is set),
 /// then the caller's prompt.
-fn launch_prompt(src: &Sources, effective_priming: Option<String>) -> Option<String> {
+fn launch_prompt(
+    src: &Sources,
+    effective_priming: Option<String>,
+) -> Option<(String, usize, usize)> {
     let material = &src.material;
     let caller_prompt = s(material.get("initialPrompt")).map(str::to_owned);
     let omit_priming = matches!(material.get("omitPriming"), Some(J::Bool(true)));
     let may_prime = super::broker_spec::continuation_key(&src.req).is_none();
     let priming = if may_prime { effective_priming } else { None };
     if caller_prompt.as_deref() == Some("") {
-        Some(String::new())
+        Some((String::new(), 0, 0))
     } else if omit_priming {
-        caller_prompt
+        caller_prompt.map(|caller| (caller, 0, 0))
     } else {
         match (priming, caller_prompt) {
-            (Some(p), Some(c)) => Some(format!("{p}\n\n{c}")),
-            (p, c) => p.or(c),
+            (Some(p), Some(c)) => Some((format!("{p}\n\n{c}"), p.len(), p.len() + 2)),
+            (Some(p), None) => {
+                let len = p.len();
+                Some((p, len, len))
+            }
+            (None, caller) => caller.map(|caller| (caller, 0, 0)),
         }
     }
 }

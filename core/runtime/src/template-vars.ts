@@ -123,19 +123,30 @@ function getAgentNameFromProfile(profile: Record<string, unknown> | undefined): 
   return typeof agent['name'] === 'string' ? agent['name'] : undefined
 }
 
-export function interpolateVariables(content: string, context: ContextResolverContext): string {
+export type InterpolationObserver = (start: number, end: number, replacement: string) => void
+
+export function interpolateVariables(
+  content: string,
+  context: ContextResolverContext,
+  observe?: InterpolationObserver
+): string {
   const variables = buildVariableMap(context)
   const env = context.env ?? process.env
 
   return content.replace(
     /\{\{\s*([a-zA-Z_][a-zA-Z_0-9.]*)\s*\}\}/g,
-    (match, variableName: string) => {
+    (match, variableName: string, offset: number) => {
+      let replacement: string
       if (variableName.startsWith(ENV_PREFIX)) {
-        const envKey = variableName.slice(ENV_PREFIX.length)
-        const envValue = env[envKey]
-        return typeof envValue === 'string' ? envValue : ''
+        const envValue = env[variableName.slice(ENV_PREFIX.length)]
+        replacement = typeof envValue === 'string' ? envValue : ''
+      } else if (variableName in variables) {
+        replacement = variables[variableName] ?? ''
+      } else {
+        return match
       }
-      return variableName in variables ? (variables[variableName] ?? '') : match
+      observe?.(offset, offset + match.length, replacement)
+      return replacement
     }
   )
 }

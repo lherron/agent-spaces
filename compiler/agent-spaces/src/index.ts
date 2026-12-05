@@ -44,6 +44,7 @@ export { buildCorrelationEnvVars } from './placement-api.js'
 export {
   type CompileDiagnosticSink,
   type CompilePhaseTimings,
+  type CompilePromptSize,
   recordCompilePhases,
   reportCompileDiagnostic,
   timeCompilePhase,

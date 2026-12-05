@@ -66,6 +66,7 @@ export interface MaterializeSystemPromptInput {
    * passed through unchanged to the shared inspection/resolution seam.
    */
   resolverContext?: ContextResolverContext | undefined
+  observeRenderedSections?: ((inspection: AgentSystemPromptInspection) => void) | undefined
 }
 
 export interface SharedRootOptions {
@@ -189,6 +190,7 @@ export async function materializeSystemPrompt(
     return undefined
   }
 
+  input.observeRenderedSections?.(inspected)
   const diagnostics =
     inspected.template.kind === 'context'
       ? {

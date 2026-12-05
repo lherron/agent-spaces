@@ -11,7 +11,7 @@ use crate::compile::util::{utf16_at, utf16_len, utf16_slice};
 use crate::compile::{Fwd, fwd, fwd_at};
 use crate::json::J;
 
-const SECTION_SEPARATOR: &str = "\n\n---\n\n";
+pub(in crate::compile) const SECTION_SEPARATOR: &str = "\n\n---\n\n";
 
 /// `truncateSectionContent(content, maxChars)` in UTF-16 units.
 fn truncate(content: &str, max: Option<usize>) -> String {
@@ -40,7 +40,16 @@ fn truncate(content: &str, max: Option<usize>) -> String {
     format!("{kept}{MARKER}")
 }
 
+pub(in crate::compile) struct RenderedSection {
+    pub zone: &'static str,
+    pub ordinal: usize,
+    pub scoped: bool,
+    pub bytes: usize,
+    pub raw_bytes: usize,
+}
+
 pub struct Resolved {
+    pub(in crate::compile) rendered: Vec<RenderedSection>,
     pub prompt: Option<String>,
     pub append: bool,
     /// The reminder zone's content (`inspected.reminder.content`).
@@ -89,6 +98,7 @@ pub struct SectionReport {
 /// sections, the task-scoped sections, and (when inspecting) each section's
 /// report and size label.
 struct Zone {
+    rendered: Vec<RenderedSection>,
     content: Option<String>,
     chars: usize,
     invariant: Option<String>,
@@ -138,6 +148,7 @@ fn resolve_zone(
     inspect: bool,
 ) -> Result<Zone, Fwd> {
     let mut included = vec![];
+    let mut rendered = vec![];
     let mut invariant = vec![];
     let mut task_scoped = vec![];
     let mut reports = vec![];
@@ -207,11 +218,20 @@ fn resolve_zone(
             reports.extend(report);
             continue;
         }
-        if section
+        let is_scoped = section
             .when
             .as_ref()
-            .is_some_and(|w| w.task_field.is_some())
-        {
+            .is_some_and(|w| w.task_field.is_some());
+        if !inspect {
+            rendered.push(RenderedSection {
+                zone,
+                ordinal: order,
+                scoped: is_scoped,
+                bytes: crate::compile::prompt_size::utf8_bytes(&truncated),
+                raw_bytes: truncated.len(),
+            });
+        }
+        if is_scoped {
             task_scoped.push(truncated.clone());
         } else {
             invariant.push(truncated.clone());
@@ -228,6 +248,7 @@ fn resolve_zone(
     let content = (!included.is_empty()).then(|| included.join(SECTION_SEPARATOR));
     let chars = content.as_deref().map_or(0, utf16_len);
     Ok(Zone {
+        rendered,
         content,
         chars,
         invariant,
@@ -304,6 +325,11 @@ fn resolve_detailed(
     };
     Ok((
         Resolved {
+            rendered: prompt
+                .rendered
+                .into_iter()
+                .chain(reminder.rendered)
+                .collect(),
             prompt: prompt.content,
             append: template.append,
             reminder: reminder.content,

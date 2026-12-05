@@ -195,6 +195,39 @@ cardo's standard root is addressed as `cardo aspd …`. Private kernels can set
 `--kernel-socket` path is unchanged. `kernel.stop` refuses `stop_unsupported`
 with the namespace stop recipe; SIGTERM or SIGINT retires both surfaces.
 
+### Compiled startup prompt size
+
+A successful `aspc.compileHarnessInvocation` writes one L2 JSONL event with
+component `compile`, event `compile.prompt_size`, and
+`data.schemaVersion = "asp-compiled-prompt-size/v1"`. The producing service
+writes the row to `raspd.log` (native) or `aspd.log` (direct Bun or Bun behind
+raspd). Read the two logs together for complete coverage. Refusals, errors,
+and inspections produce no size row.
+
+| Data field | Meaning |
+| --- | --- |
+| `agentId`, `projectId` | Resolved public IDs. `projectId` is null for a projectless scope. |
+| `harness`, `driver` | Resolved operational harness and broker driver. |
+| `compileId`, `releaseId` | Compiled plan ID and serving ASP release ID. |
+| `producer` | `raspd` or `bun`. |
+| `continuation`, `runMode` | `fresh` or `resume`, and the resolved run mode when known. |
+| `totalBytes` | Sum of the final ASP-prepared startup instruction contributions in UTF-8. |
+| `callerInputBytes` | Final caller-owned launch text in UTF-8. |
+| `sections` | Array of `{surface, name, ordinal, bytes}`. Template rows use the zone and zero-based template position. |
+
+Surfaces identify the delivery point: `system`, `codex-home`,
+`codex-developer`, or `launch`. Generated template separators are attributed
+to the following section. Codex home framing and the generated bundle
+instructions have their own rows. The launch measurement follows ownership
+through interpolation. A replacement touching caller input counts as caller
+text, the prime/caller join delimiter is outside both counts, and explicit
+empty input suppresses the launch text. Mirrored transport representations
+count once. A successful compile with no startup instruction text has
+`totalBytes = 0` and an empty section array.
+
+The event carries identifiers and byte counts. Under S3, this L2 telemetry
+adds no owner API or kernel projection. Operators and Foundry read the same logs.
+
 ### Agent inspection authority
 
 `aspc.catalogAgentInspection` and `aspc.inspectAgentSelection` serve the
