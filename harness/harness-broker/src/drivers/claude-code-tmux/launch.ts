@@ -131,7 +131,7 @@ export async function buildClaudeLaunchCommandLine(
 ): Promise<string> {
   const launch = await writeTmuxLaunchExecFiles(
     `${hookEnv.callbackSocket}.claude`,
-    await buildClaudeLaunchInput(spec, ctx, hookEnv),
+    { ...(await buildClaudeLaunchInput(spec, ctx, hookEnv)), claudeSetupToken: true },
     hookEnv.helperLauncher !== undefined
       ? { runner: tmuxHelperRunner(hookEnv.helperLauncher, 'tmux-launch') }
       : {}

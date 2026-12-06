@@ -53,6 +53,7 @@ import {
   type ClaudeTurnAttribution,
   createClaudeTurnAttribution,
 } from '../claude-code-tmux/turn-attribution'
+import { addClaudeSetupToken } from '../claude-setup-token'
 import type {
   ApplyInputResult,
   DeliveryEvidence,
@@ -503,6 +504,7 @@ export function createClaudeCodeHrcptyDriver(options: ClaudeCodeHrcptyDriverOpti
         },
         hello.size
       )
+      await addClaudeSetupToken(request.env)
       await pty.spawn(request)
 
       return { ok: true }

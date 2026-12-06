@@ -124,12 +124,16 @@ impl Host {
                 }));
                 launch["cols"] = hello["size"]["cols"].clone();
                 launch["rows"] = hello["size"]["rows"].clone();
+                if let Some(token) = read_setup_token()? {
+                    launch["env"]["CLAUDE_CODE_OAUTH_TOKEN"] = Value::String(token);
+                }
                 let child = supervisor.call("spawn", launch).await?;
                 host.pid = child["pid"]
                     .as_u64()
                     .and_then(|pid| u32::try_from(pid).ok());
             }
             ClaudeTerminal::Tmux(pane) => {
+                launch["claudeSetupToken"] = json!(true);
                 if let Some(prompts) = &dispatch.launch {
                     launch["prompts"] = prompts.clone();
                 }
@@ -351,6 +355,30 @@ impl Drop for Host {
 struct InputBox {
     empty: bool,
     row: usize,
+}
+
+fn read_setup_token() -> io::Result<Option<String>> {
+    let home = std::env::home_dir()
+        .ok_or_else(|| io::Error::other("Cannot resolve home directory for Claude setup token"))?;
+    let path = home.join(".config/praesidium/claude-oauth-token");
+    let contents = match fs::read_to_string(&path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => {
+            return Err(io::Error::other(format!(
+                "Cannot read Claude setup token file: {}",
+                path.display()
+            )));
+        }
+    };
+    let token = contents.trim();
+    if token.is_empty() || token.contains(['\0', '\r', '\n']) {
+        return Err(io::Error::other(format!(
+            "Invalid Claude setup token file: {}",
+            path.display()
+        )));
+    }
+    Ok(Some(token.to_owned()))
 }
 
 fn launch(dispatch: &Dispatch, socket: &Path) -> io::Result<Value> {

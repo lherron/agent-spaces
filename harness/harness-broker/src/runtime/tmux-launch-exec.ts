@@ -16,6 +16,8 @@ export type TmuxLaunchExecArtifact = {
   argv: string[]
   cwd: string
   env?: Record<string, string | undefined> | undefined
+  /** Claude's pane runner loads its node-local credential after reading this artifact. */
+  claudeSetupToken?: true | undefined
   /**
    * Launch-header material. When present, the runner frame-prints the system
    * prompt + priming + key env into the pane BEFORE spawning the harness, so the

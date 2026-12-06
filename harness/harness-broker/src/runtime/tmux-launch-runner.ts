@@ -14,6 +14,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { connect } from 'node:net'
+import { addClaudeSetupToken } from '../drivers/claude-setup-token'
 
 import type { TmuxLaunchExecArtifact, TmuxLaunchExecPrompts } from './tmux-launch-exec'
 
@@ -211,9 +212,18 @@ export async function runTmuxLaunch(launchFilePath: string): Promise<never> {
 
   await printLaunchHeader(artifact.prompts, env)
 
+  const childEnv = { ...env }
+  if (artifact.claudeSetupToken === true) {
+    try {
+      await addClaudeSetupToken(childEnv)
+    } catch (error) {
+      process.stderr.write(`harness-broker tmux launch failed: ${String(error)}\n`)
+      process.exit(1)
+    }
+  }
   const child: ChildProcess = spawn(command, argv.slice(1), {
     cwd: typeof artifact.cwd === 'string' ? artifact.cwd : process.cwd(),
-    env,
+    env: childEnv,
     stdio: 'inherit',
   })
 
