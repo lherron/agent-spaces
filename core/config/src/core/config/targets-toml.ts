@@ -1,8 +1,10 @@
 /**
- * Project manifest (asp-targets.toml) parser
+ * Project manifest (project-agents.toml) parser
  */
 
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import TOML from '@iarna/toml'
 
 import { ConfigFileNotFoundError, ConfigParseError, ConfigValidationError } from '../errors.js'
@@ -12,10 +14,19 @@ import { HARNESS_IDS, isHarnessId } from '../types/harness.js'
 import type { ProjectManifest } from '../types/targets.js'
 
 /** Default filename for project manifest */
-export const TARGETS_FILENAME = 'asp-targets.toml'
+export const TARGETS_FILENAME = 'project-agents.toml'
+const LEGACY_TARGETS_FILENAME = 'asp-targets.toml'
+
+/** Select the project manifest path, defaulting to the canonical path for a new project. */
+export function projectTargetsPath(projectRoot: string): string {
+  const canonical = join(projectRoot, TARGETS_FILENAME)
+  if (existsSync(canonical)) return canonical
+  const legacy = join(projectRoot, LEGACY_TARGETS_FILENAME)
+  return existsSync(legacy) ? legacy : canonical
+}
 
 /**
- * Parse an asp-targets.toml file content into a validated ProjectManifest
+ * Parse a project-agents.toml file content into a validated ProjectManifest
  *
  * @param content - Raw TOML string content
  * @param filePath - Path to the file (for error messages)
@@ -38,7 +49,7 @@ export function parseTargetsToml(content: string, filePath?: string): ProjectMan
   // Validate against schema
   const result = validateProjectManifest(parsed)
   if (!result.valid) {
-    throw new ConfigValidationError('Invalid asp-targets.toml', source, result.errors)
+    throw new ConfigValidationError(`Invalid ${basename(source)}`, source, result.errors)
   }
 
   // Default missing targets to {} so a marker-only file (schema = 2) is valid.
@@ -81,16 +92,16 @@ export function parseTargetsToml(content: string, filePath?: string): ProjectMan
     }
   }
   if (errors.length > 0) {
-    throw new ConfigValidationError('Invalid asp-targets.toml', source, errors)
+    throw new ConfigValidationError(`Invalid ${basename(source)}`, source, errors)
   }
 
   return result.data
 }
 
 /**
- * Read and parse an asp-targets.toml file from disk
+ * Read and parse a project-agents.toml file from disk
  *
- * @param filePath - Path to the asp-targets.toml file
+ * @param filePath - Path to the project-agents.toml file
  * @returns Validated ProjectManifest
  */
 export async function readTargetsToml(filePath: string): Promise<ProjectManifest> {
@@ -143,25 +154,24 @@ export async function validateTarget(
   directory: string,
   targetName: string
 ): Promise<ValidateTargetResult> {
-  const { join } = await import('node:path')
-  const targetsPath = join(directory, TARGETS_FILENAME)
+  const targetsPath = projectTargetsPath(directory)
 
-  // Try to read and parse asp-targets.toml
+  // Try to read and parse project-agents.toml
   let manifest: ProjectManifest
   try {
     manifest = await readTargetsToml(targetsPath)
   } catch (err) {
+    if (err instanceof ConfigFileNotFoundError) {
+      return { valid: false, error: `No ${TARGETS_FILENAME} found in ${directory}` }
+    }
     if (err instanceof ConfigParseError) {
       return { valid: false, error: err.message }
     }
     if (err instanceof ConfigValidationError) {
       const msgs = err.validationErrors.map((e) => `${e.path}: ${e.message}`).join(', ')
-      return { valid: false, error: `Invalid asp-targets.toml: ${msgs}` }
+      return { valid: false, error: `Invalid ${basename(targetsPath)}: ${msgs}` }
     }
-    if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-      return { valid: false, error: `No asp-targets.toml found in ${directory}` }
-    }
-    return { valid: false, error: `Failed to read asp-targets.toml: ${err}` }
+    return { valid: false, error: `Failed to read ${targetsPath}: ${err}` }
   }
 
   // Check if target exists
@@ -169,7 +179,7 @@ export async function validateTarget(
   if (!manifest.targets[targetName]) {
     return {
       valid: false,
-      error: `Target "${targetName}" not found in asp-targets.toml`,
+      error: `Target "${targetName}" not found in ${basename(targetsPath)}`,
       manifest,
       availableTargets,
     }

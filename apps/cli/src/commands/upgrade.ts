@@ -2,7 +2,7 @@
  * Upgrade command - Update lock pins per selectors.
  *
  * WHY: Allows users to update their lock file to the latest
- * versions matching their selectors without changing asp-targets.toml.
+ * versions matching their selectors without changing project-agents.toml.
  */
 
 import chalk from 'chalk'

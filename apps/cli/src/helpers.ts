@@ -109,7 +109,7 @@ export function formatBytes(bytes: number): string {
  * / `ProjectNotFoundError`. The message text matches that error contract.
  */
 export function printNoProjectError(): void {
-  console.error(chalk.red('Error: No asp-targets.toml found in current directory or parents'))
+  console.error(chalk.red('Error: No project-agents.toml found in current directory or parents'))
   console.error(chalk.gray('Run this command from a project directory or use --project'))
 }
 
@@ -118,7 +118,7 @@ export function printNoProjectError(): void {
  */
 export class ProjectNotFoundError extends Error {
   constructor() {
-    super('No asp-targets.toml found in current directory or parents')
+    super('No project-agents.toml found in current directory or parents')
     this.name = 'ProjectNotFoundError'
   }
 }

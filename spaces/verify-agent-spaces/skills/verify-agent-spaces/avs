@@ -45,7 +45,7 @@ scratch_up() {
   # metrics-var: every asp process appends usage rows under <var root>/state/agent-spaces/metrics (T-11824);
   # without ASP_USAGE_METRICS_VAR_ROOT a scratch drive writes the node's production day files.
   mkdir -p "$d/asp-home" "$d/metrics-var" "$d/project/spaces/avs-demo/skills/avs-probe"
-  cat >"$d/project/asp-targets.toml" <<'EOF'
+  cat >"$d/project/project-agents.toml" <<'EOF'
 schema = 2
 
 # avs scratch project: one project-local space, plus the shared defaults space.

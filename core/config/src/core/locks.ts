@@ -192,7 +192,7 @@ export const LOCK_FILES = {
 /**
  * Get the project lock file path
  *
- * @param projectRoot - Path to project root (directory containing asp-targets.toml)
+ * @param projectRoot - Path to project root (directory containing project-agents.toml)
  * @returns Path to the project lock file
  */
 export function getProjectLockPath(projectRoot: string): string {

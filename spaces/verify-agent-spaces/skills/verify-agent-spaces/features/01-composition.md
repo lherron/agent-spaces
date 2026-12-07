@@ -1,6 +1,6 @@
 # 1. Target composition and inspection
 
-A project declares targets in `asp-targets.toml` (schema 2). Each target composes space refs:
+A project declares targets in `project-agents.toml` (schema 2). Each target composes space refs:
 `space:project:<id>` (a space under the project's `spaces/`), `space:<id>@dev` (a shared space under
 `~/praesidium/var/agents/spaces/<id>`), and `compose_mode = "merge"` to append to an agent profile's own spaces.
 The read verbs resolve that against the lock and report it. Code: `apps/cli/src/commands/{lint,explain,describe,
@@ -70,7 +70,7 @@ cd ~/praesidium/agent-spaces && asp lint --json
 
 - `explain` marks project (`@project`) and `@dev` spaces `[NOT IN STORE]`: they are read from source, never
   snapshotted. Not an error (2026-10-05, `T-10300/01-composition/drive.txt`).
-- `explain` exits 1 `Target not found in lock` when the target is in `asp-targets.toml` but not the lock (a
+- `explain` exits 1 `Target not found in lock` when the target is in `project-agents.toml` but not the lock (a
   hand-edited targets file, or a canonical lock rewritten by a single-target `asp run` dry-run); rerun `asp install`.
   The canonical lock drifts both ways, because each `asp run <target> --dry-run` rewrites it: on 2026-12-07 it began
   without animata, animan, faber and foundry and with lock-only `mable` and `stella`; the pass's dry-runs of foundry and
@@ -94,7 +94,7 @@ cd ~/praesidium/agent-spaces && asp lint --json
   `@dev` or project spaces (2026-10-19, `T-11375/01-composition/drive.txt`).
 - larry, smokey and curly were archived from `var/agents` (fdff852, P-01214; `spaces/smokey` too; animata and animan
   earlier, c420d10; e84047b deleted the archived profiles from git on 2026-11-25), but their targets
-  stay in the canonical `asp-targets.toml`. `explain` still prints them from the lock; launching them refuses
+  stay in the canonical `project-agents.toml`. `explain` still prints them from the lock; launching them refuses
   (feature 3; product gap T-14446). Use clod and cody as canonical subjects.
 - The canonical project's targets larry, smokey, curly and animan compose `praesidium-defaults@dev` after
   `defaults@dev` (9f1eb3d9); `asp explain larry --no-lint | grep Key:` shows both.

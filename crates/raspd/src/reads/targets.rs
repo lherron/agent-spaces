@@ -5,6 +5,7 @@
 //! that fails it is forwarded. The semantic checks after the schema carry
 //! spaces-config's own messages and are answered natively.
 use super::Forward;
+use super::jspath::{basename, exists, join};
 use super::patterns::{is_node_id, is_schema_space_ref};
 use super::profile::HARNESS_IDS;
 use super::toml::{self, TomlError};
@@ -15,8 +16,16 @@ pub enum TargetsError {
     Forward(Forward),
 }
 
+/// Select the canonical project manifest before the legacy filename in the same root.
+pub fn project_targets_path(root: &str) -> Option<String> {
+    ["project-agents.toml", "asp-targets.toml"]
+        .into_iter()
+        .map(|name| join(&[root, name]))
+        .find(|path| exists(path))
+}
+
 /// The validated manifest, `targets` defaulted to `{}`.
-pub fn parse(content: &str) -> Result<J, TargetsError> {
+pub fn parse(content: &str, path: &str) -> Result<J, TargetsError> {
     let parsed = match toml::parse(content) {
         Ok(v) => v,
         Err(TomlError::Unparsed | TomlError::IarnaRejects) => {
@@ -72,7 +81,8 @@ pub fn parse(content: &str) -> Result<J, TargetsError> {
             .map(|(path, message)| format!("  {path}: {message}"))
             .collect();
         return Err(TargetsError::Invalid(format!(
-            "Invalid asp-targets.toml:\n{}",
+            "Invalid {}:\n{}",
+            basename(path),
             details.join("\n")
         )));
     }

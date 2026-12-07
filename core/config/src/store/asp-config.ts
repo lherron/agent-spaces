@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { parse as parseToml } from '@iarna/toml'
-import { TARGETS_FILENAME, parseTargetsToml } from '../core/config/index.js'
+import { parseTargetsToml, projectTargetsPath } from '../core/config/index.js'
 import { getAspHome } from './paths.js'
 
 interface ConfigOptions {
@@ -67,7 +67,7 @@ export function getAgentRootSearchPathForProject(
   const roots: string[] = []
 
   if (projectRoot) {
-    const manifestPath = join(projectRoot, TARGETS_FILENAME)
+    const manifestPath = projectTargetsPath(projectRoot)
     if (existsSync(manifestPath)) {
       const content = readFileSync(manifestPath, 'utf8')
       const manifest = parseTargetsToml(content, manifestPath)

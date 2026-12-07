@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
+import { TARGETS_FILENAME, projectTargetsPath } from '../core/config/targets-toml.js'
 import type { RuntimeBundleRef } from '../core/types/placement.js'
 import type { SpaceRefString } from '../core/types/refs.js'
 import { getAgentRootSearchPathForProject, getAgentsRoot } from './asp-config.js'
@@ -43,7 +44,7 @@ export interface ProjectMarker {
 }
 
 /** Filename that marks a directory as an ASP project root. */
-export const PROJECT_MARKER_FILENAME = 'asp-targets.toml'
+export const PROJECT_MARKER_FILENAME = TARGETS_FILENAME
 
 function expandHome(p: string, env: Record<string, string | undefined> = process.env): string {
   const home = env['HOME'] ?? homedir()
@@ -63,11 +64,11 @@ function toConfigOptions(options?: {
 }
 
 /**
- * Walk up from `startDir` looking for an `asp-targets.toml`, or infer an
+ * Walk up from `startDir` looking for a project manifest, or infer an
  * implicit marker from the containing git repository.
  *
  * Rules:
- * - Explicit marker wins: the first `asp-targets.toml` on the walk-up
+ * - Explicit marker wins: the nearest project manifest on the walk-up
  *   (bounded by the git repo root) defines the project.
  * - Implicit git fallback: if no marker is found and `startDir` lies
  *   inside a git repo, the repo root is treated as the project root
@@ -104,7 +105,7 @@ export function findProjectMarker(
     if (boundary !== undefined && !canCrossBoundary(boundary)) {
       return undefined
     }
-    if (boundary === undefined && existsSync(join(dir, PROJECT_MARKER_FILENAME))) {
+    if (boundary === undefined && existsSync(projectTargetsPath(dir))) {
       return { dir, id: basename(dir) }
     }
     if (gitRoot && dir === gitRoot) break
@@ -219,7 +220,7 @@ export function resolveAgentPlacementPaths(
 /**
  * Infer a projectId from the current working directory.
  *
- * Resolution: `asp-targets.toml` (or implicit git-repo root) found by walking
+ * Resolution: A project manifest (or implicit git-repo root) found by walking
  * up from cwd — id = basename(markerDir).
  *
  * This intentionally does NOT consult `ASP_PROJECT`: the function name promises

@@ -61,7 +61,7 @@ variant requires explicit lifecycle replacement.
 
 ## Configuration and compilation
 
-`agent-profile.toml` accepts only `version = 4`; `asp-targets.toml` accepts
+`agent-profile.toml` accepts only `version = 4`; `project-agents.toml` accepts
 only `schema = 2`. TOML uses `model_provider` and boolean `presentation`; the
 wire uses `modelProvider` and `presentation`. Versions 1–3, schema 1,
 `viewer`, aliases, provider-prefixed model strings, and all retired selection

@@ -34,7 +34,7 @@ There is no publish step: shared spaces compose as `space:<id>@dev` straight fro
 I can help you with project configuration:
 
 1. **Configure Targets**: Set up which spaces to use
-   - `/agent-spaces-manager:update-project-targets` - Edit asp-targets.toml
+   - `/agent-spaces-manager:update-project-targets` - Edit project-agents.toml
 
 2. **Manage Dependencies**: Add/remove spaces from targets
    - `asp add space:name@dev --target dev`
@@ -66,7 +66,7 @@ I can help you with project configuration:
 
 1. "I want to use spaces A, B, C in my project"
 2. I'll assist with:
-   - Creating asp-targets.toml
+   - Creating project-agents.toml
    - Configuring targets
    - Running install
    - Verifying the setup

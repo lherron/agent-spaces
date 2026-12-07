@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { Command } from 'commander'
 
 import { HARNESS_CATALOG, resolveHarnessExecution } from 'agent-spaces'
-import { ensureAspHome, toSelectionLayers } from 'spaces-config'
+import { ensureAspHome, projectTargetsPath, toSelectionLayers } from 'spaces-config'
 import {
   type ModelAuditRow,
   auditProjectModels,
@@ -146,7 +146,7 @@ function checkProject(projectPath: string | null): CheckResult {
     name: 'project',
     status: 'warning',
     message: 'No project found in current directory',
-    detail: 'Run this command from a project directory with asp-targets.toml',
+    detail: 'Run this command from a project directory with project-agents.toml',
   }
 }
 
@@ -162,7 +162,7 @@ function checkAgentRoots(projectPath: string | null, aspHome: string): CheckResu
       name: 'agents_root',
       status: 'error',
       message: warning.message,
-      detail: `Declared as agents-root = "${warning.declaredPath}" in ${warning.projectRoot}/asp-targets.toml; canonical agents remain usable.`,
+      detail: `Declared as agents-root = "${warning.declaredPath}" in ${projectTargetsPath(warning.projectRoot)}; canonical agents remain usable.`,
     })
   }
 

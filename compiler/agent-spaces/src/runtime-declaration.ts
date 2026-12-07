@@ -9,6 +9,7 @@ import {
   mergeAgentWithProjectTarget,
   parseAgentProfile,
   parseTargetsToml,
+  projectTargetsPath,
   resolveAgentPrimingPrompt,
 } from 'spaces-config'
 import { pathMarker } from 'spaces-config/path-markers'
@@ -229,7 +230,7 @@ async function resolveObservedRuntimeDeclaration(
       ? profileSource(profileContent, profile.provisioning?.harness)
       : ({ state: 'absent', code: 'not_declared' } as const)
 
-  const targetsPath = projectRoot ? join(projectRoot, 'asp-targets.toml') : undefined
+  const targetsPath = projectRoot ? projectTargetsPath(projectRoot) : undefined
   let targetSource: SourceObservation = { state: 'absent', code: 'not_declared' }
   let selectedTargetSource: SourceObservation = { state: 'absent', code: 'not_declared' }
   let target: Parameters<typeof mergeAgentWithProjectTarget>[1]

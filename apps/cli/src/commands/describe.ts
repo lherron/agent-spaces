@@ -4,13 +4,11 @@
  * WHY: Provides a lightweight view of what a target would load without running it.
  */
 
-import { join } from 'node:path'
-
 import chalk from 'chalk'
 import type { Command } from 'commander'
 
 import { createAgentSpacesClient } from 'agent-spaces'
-import { TARGETS_FILENAME, formatWarnings, readTargetsToml } from 'spaces-config'
+import { formatWarnings, projectTargetsPath, readTargetsToml } from 'spaces-config'
 import type { LintWarning } from 'spaces-config'
 
 import { compilerRuntime } from '../compiler-runtime.js'
@@ -56,7 +54,7 @@ export function registerDescribeCommand(program: Command): void {
       try {
         const harness = validateOptionalHarness(options.harness)
         const ctx = await getProjectContext(options)
-        const manifest = await readTargetsToml(join(ctx.projectPath, TARGETS_FILENAME))
+        const manifest = await readTargetsToml(projectTargetsPath(ctx.projectPath))
         const targetNames = target ? [target] : Object.keys(manifest.targets)
 
         if (targetNames.length === 0) {

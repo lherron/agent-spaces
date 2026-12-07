@@ -31,7 +31,7 @@ priming_append = """
 
 ## Project: agent-spaces
 - Uses Bun workspace, TypeScript. Run `just verify` before accepting changes.
-- Study `asp-targets.toml` to understand agent instructions for this project.
+- Study `project-agents.toml` to understand agent instructions for this project.
 - Work with Larry/Curly on implementation, Smokey on testing.
 """
 compose = [ "space:defaults@dev" ]

@@ -17,12 +17,12 @@ import {
   type LockFile,
   PORTABLE_SPACES_REGISTRY,
   type ProjectManifest,
-  TARGETS_FILENAME,
   type TargetDefinition,
   getProjectTargetNames,
   getTarget,
   lockFileExists,
   mergeManifests,
+  projectTargetsPath,
   readLockJson,
   readTargetsToml,
 } from '../core/index.js'
@@ -51,7 +51,7 @@ import {
  * Options for resolving a target.
  */
 export interface ResolveOptions {
-  /** Path to project directory (contains asp-targets.toml) */
+  /** Path to project directory (contains project-agents.toml) */
   projectPath: string
   /** Override ASP_HOME location */
   aspHome?: string | undefined
@@ -216,7 +216,7 @@ export async function loadProjectManifest(
   projectPath: string,
   aspHome?: string | undefined
 ): Promise<ProjectManifest> {
-  const targetsPath = path.join(projectPath, TARGETS_FILENAME)
+  const targetsPath = projectTargetsPath(projectPath)
   let projectManifest: ProjectManifest
   try {
     projectManifest = await readTargetsToml(targetsPath)

@@ -59,6 +59,7 @@ export {
   serializeSpaceToml,
   serializeTargetsToml,
   TARGETS_FILENAME,
+  projectTargetsPath,
   validateTarget,
   updateTargetComposeToml,
 } from './config/index.js'

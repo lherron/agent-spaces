@@ -13,7 +13,7 @@ provenance: authored
 A **Space** is a reusable, versioned bundle of Claude-Code-style plugin
 components — commands, skills, agents, hooks, and MCP server configs —
 described by a `space.toml` manifest. A **Run Target** is a named
-composition profile in a project's `asp-targets.toml` that lists which
+composition profile in a project's `project-agents.toml` that lists which
 spaces to compose, plus harness selection and priming-prompt overrides.
 External-harness `asp run`/`asp install`/`asp build` resolve the composition
 deterministically and materialize a harness-specific bundle. Foreground
@@ -105,9 +105,22 @@ spaces may depend on registry spaces and on same-locality local spaces
 (project → project, agent → agent). A violation throws a
 `Disallowed dependency edge` error at resolution time.
 
-## Run targets: `asp-targets.toml`
+## Run targets: `project-agents.toml`
 
-A project declares its composition profiles in `asp-targets.toml`
+ASP looks for `project-agents.toml` first in each directory and uses
+`asp-targets.toml` when the canonical file is absent. If both names exist
+in the same directory, ASP uses only `project-agents.toml`. A parse or
+validation error in that file does not trigger a fallback. Walk-up selects
+the nearest marked directory within the existing Git and agent-root
+boundaries, regardless of filename.
+
+`asp init` creates `project-agents.toml` in a new project. `asp add`,
+`asp remove`, and `asp init --force` edit the selected file in place.
+To migrate a legacy project, rename its manifest without editing the
+contents. Coordinate that rename with any tools that still use the
+legacy name for project discovery.
+
+A project declares its composition profiles in `project-agents.toml`
 (schema in `core/config/src/core/schemas/targets.schema.json`):
 
 ```toml
@@ -138,14 +151,14 @@ Omitted `presentation` defaults to
 every merge. Provider/model compatibility and every execution recipe remain
 compiler decisions, never TOML routing.
 
-`asp-targets.toml` accepts only `schema = 2`; schema 1, `viewer`, aliases,
+`project-agents.toml` accepts only `schema = 2`; schema 1, `viewer`, aliases,
 provider-prefixed model strings, and retired family/runtime/frontend/controller
 selectors fail at parsing. This version gate concerns target selection only:
 the independent `space.toml` content-manifest schema above remains `schema = 1`.
 `agents-root` at the top level declares a project-local agents root layered over
 the canonical one (see `agent-spaces/materialization-install-flow`).
 
-Per-agent targets exist in this repo's own `asp-targets.toml`. This standalone
+Per-agent targets exist in this repo's own `project-agents.toml`. This standalone
 example adds explicit harness, provider, and presentation settings:
 
 ```toml

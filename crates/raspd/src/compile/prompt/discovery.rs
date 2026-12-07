@@ -4,6 +4,7 @@ use super::template::{Template, parse_template};
 use crate::compile::{Fwd, fwd, truthy};
 use crate::json::J;
 use crate::reads::jspath::{dirname, is_absolute, join, resolve};
+use crate::reads::targets;
 use crate::reads::toml::{self, TomlError};
 
 /// The `opts` a `getAgentRootSearchPathForProject` call is given.
@@ -37,12 +38,11 @@ pub fn agent_root_search_path(
     let mut roots = vec![];
     let mut has_project = false;
     if let Some(project_root) = project_root {
-        let manifest = join(&[project_root, "asp-targets.toml"]);
-        if std::path::Path::new(&manifest).exists() {
+        if let Some(manifest) = targets::project_targets_path(project_root) {
             // Lossy like Bun's readFileSync(…, 'utf8'); a read error throws there too.
             let content = crate::reads::jspath::read_text(&manifest)
                 .map_err(|_| fwd(crate::reason!("targets_unreadable")))?;
-            let parsed = match crate::reads::targets::parse(&content) {
+            let parsed = match targets::parse(&content, &manifest) {
                 Ok(m) => m,
                 Err(crate::reads::targets::TargetsError::Forward(r)) => return Err(fwd(r)),
                 Err(_) => return Err(fwd(crate::reason!("project_targets_invalid"))),

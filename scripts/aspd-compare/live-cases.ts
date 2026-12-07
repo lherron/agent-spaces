@@ -10,7 +10,7 @@
  * agent's var/, and the copy keeps that out of the real tree), a scratch
  * ASP_HOME seeded with the node's default-targets.toml, and a scratch
  * CLAUDE_CONFIG_DIR for workspace trust. Each project's compile inputs
- * (asp-targets.toml, spaces/, a project-local agents/) are snapshotted into
+ * (project-agents.toml or asp-targets.toml, spaces/, a project-local agents/) are snapshotted into
  * the stage, so live edits by other seats cannot land between the passes. Params are a birth's `{ compileRequest, dispatchEnv, aspHome }`
  * (hrc-runtime crates/hrc-native/src/server/compile.rs), with and without a
  * task scope.
@@ -66,7 +66,13 @@ export function seedLiveStage(base: string): LiveStage {
     const source = join(PRAESIDIUM, project)
     const target = join(projectsRoot, project)
     mkdirSync(target, { recursive: true })
-    for (const entry of ['asp-targets.toml', 'spaces', 'agents', 'justfile']) {
+    for (const entry of [
+      'project-agents.toml',
+      'asp-targets.toml',
+      'spaces',
+      'agents',
+      'justfile',
+    ]) {
       if (existsSync(join(source, entry))) {
         cpSync(join(source, entry), join(target, entry), {
           recursive: true,

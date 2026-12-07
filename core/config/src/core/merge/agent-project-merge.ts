@@ -124,7 +124,7 @@ function mergeProvisioningScalars(
 
 function conflict(path: string, message: string): ConfigValidationError {
   const errors: ValidationError[] = [{ path, message, keyword: 'conflict', params: {} }]
-  return new ConfigValidationError('Invalid target override', 'asp-targets.toml', errors)
+  return new ConfigValidationError('Invalid target override', 'project target', errors)
 }
 
 function normalizeSpaceRef(ref: SpaceRefString): string {

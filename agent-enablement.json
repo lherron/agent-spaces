@@ -71,7 +71,7 @@
       "axes": [
         "F0"
       ],
-      "evidence": "asp-targets.toml present; .gitignore present; gaps: asp-lock.json not ignored"
+      "evidence": "project-agents.toml present; .gitignore present; gaps: asp-lock.json not ignored"
     },
     {
       "checkId": "validate-agent-md",

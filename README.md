@@ -13,8 +13,9 @@ The repo is currently split into a config-time layer (`spaces-config`), a harnes
 The v2 runtime model separates agent-local state from project-local state:
 
 - **`agentRoot`** (`<agentsRoot>/<agentId>/`) owns reserved runtime files — `SOUL.md` (required), optional `HEARTBEAT.md`, `agent-profile.toml` — plus agent-local `spaces/<id>/`.
-- **`projectRoot`** owns `asp-targets.toml` and project-local `spaces/<id>/`.
-- **`agentsRoot`** (default `~/praesidium/var/agents`, override via `ASP_AGENTS_ROOT` or `agents-root` in `$ASP_HOME/config.toml`) hosts agent homes and shared spaces under `<agentsRoot>/spaces/`. Projects can additionally declare an `agents-root` key in `asp-targets.toml` to layer project-local agent homes over the canonical root.
+- **`projectRoot`** owns `project-agents.toml` and project-local `spaces/<id>/`.
+  See [project manifest discovery and migration](docs/spaces-composition-model.md#run-targets-project-agentstoml).
+- **`agentsRoot`** (default `~/praesidium/var/agents`, override via `ASP_AGENTS_ROOT` or `agents-root` in `$ASP_HOME/config.toml`) hosts agent homes and shared spaces under `<agentsRoot>/spaces/`. Projects can additionally declare an `agents-root` key in `project-agents.toml` to layer project-local agent homes over the canonical root.
 
 Root-relative refs (`agent-root:///`, `agents-root:///`, `project-root:///`) address files inside those roots with escape-safe resolution. Target-based v1 flows still work; new APIs are shaped around explicit roots and frontend-aware runtime placement.
 
@@ -35,7 +36,7 @@ export PATH="$PATH:$(pwd)/apps/cli/bin"
 
 ```bash
 cd your-project
-asp init        # creates asp-targets.toml with a dev target composing space:defaults@dev
+asp init        # creates project-agents.toml with a dev target composing space:defaults@dev
 asp install     # resolve and materialize bundles under ASP_HOME
 asp run dev     # launch Claude with the composed spaces
 ```
@@ -50,7 +51,7 @@ asp run ./path/to/my-space
 
 **Space** — A reusable capability module containing Claude Code plugin components: commands, skills, agents, hooks, and MCP server configs. Spaces live in one of three places: shared under `<agentsRoot>/spaces/<id>/`, project-local under `<projectRoot>/spaces/<id>/`, or agent-local under `<agentRoot>/spaces/<id>/`.
 
-**Run Target** — A named composition profile defined in your project's `asp-targets.toml`. Specifies which spaces to compose for a particular workflow (e.g., `frontend`, `backend`, `architect`), plus harness selection, priming prompts, and per-harness overrides.
+**Run Target** — A named composition profile defined in your project's `project-agents.toml`. Specifies which spaces to compose for a particular workflow (e.g., `frontend`, `backend`, `architect`), plus harness selection, priming prompts, and per-harness overrides.
 
 **Agent** — A durable identity rooted at `<agentsRoot>/<agentId>/`: `SOUL.md`, `agent-profile.toml`, agent-local spaces, and memory. Targets and scopes bind agents to projects at run time.
 
@@ -69,10 +70,10 @@ For `pi-sdk`, pass models as `provider:model` (for example `anthropic:claude-3-5
 
 ## Project Setup
 
-Create `asp-targets.toml` in your project root:
+Create `project-agents.toml` in your project root:
 
 ```toml
-schema = 1
+schema = 2
 
 [targets.default]
 description = "Default development environment"
@@ -80,7 +81,7 @@ compose = [
   "space:defaults@dev",          # shared space from the agents root
   "space:project:my-helpers",    # project-local space in ./spaces/my-helpers/
 ]
-priming_prompt_append = """
+priming_append = """
 ## Project notes for the agent
 """
 ```
@@ -98,7 +99,7 @@ asp run default # Launch Claude with composed spaces
 |---------|-------------|
 | `asp run <target>` | Launch a coding agent with composed spaces |
 | `asp agent <scope> <mode>` | Placement-driven agent execution (query/heartbeat/task/maintenance) |
-| `asp init` | Create a new `asp-targets.toml` |
+| `asp init` | Create a new `project-agents.toml` |
 | `asp install` | Resolve targets and generate lock file |
 | `asp build` | Materialize plugins without launching |
 | `asp add` / `asp remove` | Modify target composition |
@@ -117,7 +118,7 @@ Run `asp --help` or `asp <command> --help` for the current CLI syntax.
 ## Run Modes
 
 ```bash
-# Project mode: run a target from asp-targets.toml
+# Project mode: run a target from project-agents.toml
 asp run frontend
 
 # Global mode: run a shared space directly (no project needed)

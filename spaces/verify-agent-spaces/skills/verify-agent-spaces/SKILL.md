@@ -13,7 +13,7 @@ the feature, drive it, what bites, and what "proven" looks like: [composition](f
 [aspd](features/06-aspd.md), [releases](features/07-releases.md), [harness broker](features/08-harness-broker.md),
 [Codex and Claude Desktop overlays](features/09-codex-overlay.md).
 
-Only the agent-spaces project composes this skill: `asp-targets.toml` in this repo merges it into clod, cody
+Only the agent-spaces project composes this skill: `project-agents.toml` in this repo merges it into clod, cody
 and the agent-spaces resident when they run in project agent-spaces.
 
 ## Launch
@@ -43,7 +43,7 @@ What "installed" means here differs per surface, and that decides what a drive p
 Scratch or live:
 
 - **Scratch (the default for anything that writes).** `avs scratch up --name <task>` makes
-  `~/praesidium/var/state/avs/<name>/` with a `project/` (an `asp-targets.toml` with targets `demo` and
+  `~/praesidium/var/state/avs/<name>/` with a `project/` (a `project-agents.toml` with targets `demo` and
   `local-only`, and a project space `avs-demo` holding the `avs-probe` skill) and an empty `asp-home/`. Point
   every `asp` call at it with `cd <project>` and `ASP_HOME=<asp_home>` (`eval "$(avs env <name> --sh)"` exports
   `ASP_HOME`, `AVS_PROJECT` and `ASP_USAGE_METRICS_VAR_ROOT=<root>/metrics-var`). That last one matters: every

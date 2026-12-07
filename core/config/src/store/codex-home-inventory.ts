@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { parseTargetsToml } from '../core/config/index.js'
+import { parseTargetsToml, projectTargetsPath } from '../core/config/index.js'
 import { getAgentRootSearchPathForProject } from './asp-config.js'
 import { sanitizeProjectAgentScopeSegment as slug } from './paths.js'
 
@@ -136,7 +136,7 @@ function classify(path: string, projects: string[], aspHome: string): Reachabili
           return 'reachable'
         }
       }
-      const manifest = join(projectRoot, 'asp-targets.toml')
+      const manifest = projectTargetsPath(projectRoot)
       const toml = readOrMissing(() => readFileSync(manifest, 'utf8'))
       if (toml) {
         const targets = parseTargetsToml(toml, manifest).targets

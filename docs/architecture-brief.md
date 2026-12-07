@@ -19,7 +19,7 @@ home. It does not own *where* or *when* an agent runs; that belongs to HRC.
   its base spaces plus per-mode additions and provisioning. `SOUL.md` is the agent's identity
   prompt. `context-template.toml` shapes the runtime context block. The home may also carry
   agent-local `skills/` and `spaces/`.
-- **Project target.** A project root's `asp-targets.toml` (schema 2) declares named targets.
+- **Project target.** A project root's `project-agents.toml` (schema 2) declares named targets.
   Each target is a composition of spaces plus priming and provisioning. A target composition
   either replaces or merges with the agent profile's composition.
 - **Harness.** The agent program that will run the result. The public vocabulary is exactly

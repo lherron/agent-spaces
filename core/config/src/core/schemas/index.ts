@@ -102,7 +102,7 @@ export function validateSpaceManifest(data: unknown): ValidationResult<SpaceMani
 }
 
 /**
- * Validate a project manifest (asp-targets.toml parsed to object)
+ * Validate a project manifest (project-agents.toml parsed to object)
  */
 export function validateProjectManifest(data: unknown): ValidationResult<ProjectManifest> {
   if (validateTargetsSchema(data)) {

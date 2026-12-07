@@ -6,7 +6,7 @@
  * and launches Claude with the plugin directories.
  *
  * Supports three modes:
- * 1. Project mode: Run a target from asp-targets.toml (uses ASP_HOME project bundles)
+ * 1. Project mode: Run a target from project-agents.toml (uses ASP_HOME project bundles)
  * 2. Global mode: Run a space reference (space:id@selector) without a project
  * 3. Dev mode: Run a local space directory (./path/to/space)
  */
@@ -22,13 +22,13 @@ import type { Command } from 'commander'
 
 import { resolveHarnessExecution } from 'agent-spaces'
 import {
-  TARGETS_FILENAME,
   getAgentsRoot,
   getAspHome,
   getRegistryPath,
   parseAgentProfile,
   parseSpaceRef,
   parseTargetsToml,
+  projectTargetsPath,
   resolveAgentPlacementPaths,
   toSelectionLayers,
 } from 'spaces-config'
@@ -200,7 +200,7 @@ function planDirectAgentHarness(
 }
 
 function loadProjectTarget(projectPath: string, targetName: string) {
-  const targetsPath = join(projectPath, TARGETS_FILENAME)
+  const targetsPath = projectTargetsPath(projectPath)
   if (!existsSync(targetsPath)) return undefined
   return parseTargetsToml(readFileSync(targetsPath, 'utf8'), targetsPath).targets[targetName]
 }
@@ -384,7 +384,7 @@ async function detectRunMode(projectPath: string | null, target: string): Promis
     return 'project'
   }
 
-  // No asp-targets.toml but agent profile exists — use project mode with cwd
+  // No project-agents.toml but agent profile exists — use project mode with cwd
   if (hasAgentProfile(target)) {
     return 'project'
   }
@@ -393,7 +393,7 @@ async function detectRunMode(projectPath: string | null, target: string): Promis
 }
 
 /**
- * Run in project mode (target from asp-targets.toml).
+ * Run in project mode (target from project-agents.toml).
  */
 async function runProjectMode(
   target: string,
@@ -529,7 +529,9 @@ async function runDevMode(
  */
 function showInvalidModeHelp(): never {
   console.error(
-    chalk.red('Error: No asp-targets.toml found and target is not a valid space reference or path')
+    chalk.red(
+      'Error: No project-agents.toml found and target is not a valid space reference or path'
+    )
   )
   console.error(chalk.gray(''))
   console.error(chalk.gray('Usage:'))
@@ -548,7 +550,7 @@ export function registerRunCommand(program: Command): void {
   program
     .command('run')
     .description('Run a coding agent with a target, space reference, or filesystem path')
-    .argument('<target>', 'Target name from asp-targets.toml, space:id@selector, or path')
+    .argument('<target>', 'Target name from project-agents.toml, space:id@selector, or path')
     .argument('[prompt]', 'Optional initial prompt')
     .option(
       '--harness <id>',
@@ -627,7 +629,7 @@ export function registerRunCommand(program: Command): void {
 
         switch (mode) {
           case 'project':
-            // projectPath may be null when falling back to agent profile mode (no asp-targets.toml)
+            // projectPath may be null when falling back to agent profile mode (no project-agents.toml)
             result = await runProjectMode(
               target,
               prompt,

@@ -11,7 +11,7 @@ provenance: authored
 # Materialization and Install Flow
 
 This is the path from a project's declared composition
-(`asp-targets.toml`) to a launched agent home a harness can actually run
+(`project-agents.toml`) to a launched agent home a harness can actually run
 against. The deterministic part of this pipeline is owned by
 `spaces-config`; launching and session lifecycle are owned by
 `spaces-execution` and the harness packages — see
@@ -27,7 +27,7 @@ profile through `AgentSpacesResourceLoader`. The runtime boundary is defined in
 The completed native release-worker design is preserved as attachment `ATT-00423`
 on T-08680. Retrieve it with `prae task attachment get ATT-00423`.
 
-1. **Parse manifests** — `asp-targets.toml` (or an agent's
+1. **Parse manifests** — `project-agents.toml` (or an agent's
    `agent-profile.toml` / a bare space ref / a filesystem path) and every
    `space.toml` in the composition.
 2. **Resolve selectors** — `space:<id>@<selector>` refs resolve to exact
@@ -77,15 +77,15 @@ via three distinct roots:
 - **`agentRoot`** (`<agentsRoot>/<agentId>/`) owns reserved runtime files —
   `SOUL.md` (required), optional `HEARTBEAT.md`, `agent-profile.toml` —
   plus agent-local `spaces/<id>/`.
-- **`projectRoot`** owns `asp-targets.toml` and project-local
-  `spaces/<id>/`. Resolved by marker walk-up (`asp-targets.toml`, bounded by
+- **`projectRoot`** owns `project-agents.toml` and project-local
+  `spaces/<id>/`. Resolved by marker walk-up (`project-agents.toml`, bounded by
   the git root) from cwd, or `ASP_PROJECT_ROOT_OVERRIDE`.
 - **`agentsRoot`** (default `~/praesidium/var/agents`, override via
   `ASP_AGENTS_ROOT` env or `agents-root` in `$ASP_HOME/config.toml`) hosts
   agent homes and shared spaces under `<agentsRoot>/spaces/`.
 
 A project can declare `agents-root = "<relative-path>"` at the top level of
-`asp-targets.toml`. The resolver in
+`project-agents.toml`. The resolver in
 `core/config/src/store/runtime-placement.ts#resolveAgentPlacementPaths`
 checks that project-local root first, followed by the canonical agents root,
 and takes the first `<agentId>/agent-profile.toml` it finds. A missing declared

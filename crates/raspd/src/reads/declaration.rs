@@ -297,7 +297,7 @@ fn find_project_marker(start: &str, agents_root: Option<&str>) -> Option<(String
         if boundary(&dir).is_some() {
             return None;
         }
-        if exists(&join(&[&dir, "asp-targets.toml"])) {
+        if targets::project_targets_path(&dir).is_some() {
             let id = basename(&dir);
             return Some((dir, id));
         }
@@ -331,8 +331,7 @@ fn search_roots(
     env: &Env,
 ) -> Result<Vec<String>, SearchFailure> {
     let mut roots = vec![];
-    let manifest_path = join(&[project_root, "asp-targets.toml"]);
-    if exists(&manifest_path) {
+    if let Some(manifest_path) = targets::project_targets_path(project_root) {
         let content = match read_text(&manifest_path) {
             Ok(c) => c,
             Err(e) => {
@@ -344,7 +343,7 @@ fn search_roots(
                 });
             }
         };
-        let manifest = match targets::parse(&content) {
+        let manifest = match targets::parse(&content, &manifest_path) {
             Ok(m) => m,
             Err(TargetsError::Invalid(message)) => return Err(SearchFailure::Threw(message)),
             Err(TargetsError::Forward(reason)) => {
@@ -742,41 +741,41 @@ fn resolve_steps(request: &J, env: &Env) -> Step<Answer> {
     let mut target_source = absent();
     let mut selected_target_source = absent();
     let mut target: Option<J> = None;
-    if let Some(root) = project_root.as_deref() {
-        let targets_path = join(&[root, "asp-targets.toml"]);
-        if exists(&targets_path) {
-            let content = read_source(&targets_path)?;
-            match targets::parse(&content) {
-                Ok(manifest) => {
-                    target_source = valid_source(&content);
-                    target = manifest
-                        .get("targets")
-                        .and_then(|t| t.get(&agent_id))
-                        .cloned();
-                    if let Some(t) = &target {
-                        selected_target_source = valid_source(&canonicalize(t));
-                    }
+    if let Some(targets_path) = project_root
+        .as_deref()
+        .and_then(targets::project_targets_path)
+    {
+        let content = read_source(&targets_path)?;
+        match targets::parse(&content, &targets_path) {
+            Ok(manifest) => {
+                target_source = valid_source(&content);
+                target = manifest
+                    .get("targets")
+                    .and_then(|t| t.get(&agent_id))
+                    .cloned();
+                if let Some(t) = &target {
+                    selected_target_source = valid_source(&canonicalize(t));
                 }
-                Err(TargetsError::Forward(reason)) => return forward(reason),
-                Err(TargetsError::Invalid(message)) => {
-                    let mut fields = vec![("agentSources".to_owned(), agent_sources)];
-                    fields.extend(marker_field(&marker_project_id));
-                    fields.push(("searchedAgentRoots".into(), strings(&searched)));
-                    let mut source = empty_sources();
-                    set(&mut source, "agentProfile", observed_profile_source);
-                    set(
-                        &mut source,
-                        "projectTargets",
-                        invalid_source("project_targets_invalid", "project-targets", &message),
-                    );
-                    fields.push(("source".into(), J::Obj(source)));
-                    return Ok(declaration_invalid(
-                        "project_targets_invalid",
-                        "project-targets",
-                        &message,
-                        fields,
-                    ));
-                }
+            }
+            Err(TargetsError::Forward(reason)) => return forward(reason),
+            Err(TargetsError::Invalid(message)) => {
+                let mut fields = vec![("agentSources".to_owned(), agent_sources)];
+                fields.extend(marker_field(&marker_project_id));
+                fields.push(("searchedAgentRoots".into(), strings(&searched)));
+                let mut source = empty_sources();
+                set(&mut source, "agentProfile", observed_profile_source);
+                set(
+                    &mut source,
+                    "projectTargets",
+                    invalid_source("project_targets_invalid", "project-targets", &message),
+                );
+                fields.push(("source".into(), J::Obj(source)));
+                return Ok(declaration_invalid(
+                    "project_targets_invalid",
+                    "project-targets",
+                    &message,
+                    fields,
+                ));
             }
         }
     }

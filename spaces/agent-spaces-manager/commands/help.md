@@ -52,7 +52,7 @@ Shared spaces live as plain directories under `<agents-root>/spaces/<id>/` and c
 
 | Command | Description |
 |---------|-------------|
-| `asp init` | Create a new asp-targets.toml project file |
+| `asp init` | Create a new project-agents.toml project file |
 | `asp gc` | Garbage collect unreferenced store and cache entries |
 
 ## Key Command Options
@@ -116,7 +116,7 @@ This space provides these commands for authoring workflows:
 | `/agent-spaces-manager:add-hook` | Add a hook with validation |
 | `/agent-spaces-manager:add-extension` | Add an agent-harness (Pi) extension with template |
 | `/agent-spaces-manager:validate-space` | Run lint checks and explain warnings |
-| `/agent-spaces-manager:update-project-targets` | Help update project asp-targets.toml |
+| `/agent-spaces-manager:update-project-targets` | Help update project project-agents.toml |
 
 ## Example Workflow
 

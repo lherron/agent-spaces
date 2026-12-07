@@ -1,20 +1,20 @@
 # Update Project Targets
 
-Help update a project's `asp-targets.toml` to compose spaces into run targets.
+Help update a project's `project-agents.toml` to compose spaces into run targets.
 
 ## Usage
 
 Run this command when you need to configure which spaces are used in a project's targets.
 
-## What is asp-targets.toml?
+## What is project-agents.toml?
 
-The `asp-targets.toml` file in a project root defines run targets - named compositions of spaces that can be launched with `asp run <target>`.
+The `project-agents.toml` file in a project root defines run targets - named compositions of spaces that can be launched with `asp run <target>`.
 
 ## File Location
 
 ```
 project-root/
-├── asp-targets.toml    # Defines targets
+├── project-agents.toml    # Defines targets
 ├── asp-lock.json       # Generated lock file (don't edit manually)
 ├── spaces/             # Optional project-local spaces (space:project:<id>)
 │   └── my-tools/
@@ -58,7 +58,7 @@ permission_mode = "plan"
 | Dev | `space:defaults@dev` | The space's current files on disk |
 | Bare | `space:defaults` | Same as `@dev` |
 | Project-local | `space:project:my-tools` | `<projectRoot>/spaces/my-tools/` |
-| Agent-local | `space:agent:muse-meta` | `<agentRoot>/spaces/muse-meta/`; valid in an agent's `agent-profile.toml` `[spaces]` lists, not in `asp-targets.toml` |
+| Agent-local | `space:agent:muse-meta` | `<agentRoot>/spaces/muse-meta/`; valid in an agent's `agent-profile.toml` `[spaces]` lists, not in `project-agents.toml` |
 
 Shared spaces resolve from the spaces directory on disk. There is no registry to publish to: `@stable`, dist-tags, semver ranges and `git:` pins were retired; they no longer resolve and `asp install` fails on them.
 
@@ -78,9 +78,9 @@ Shared spaces resolve from the spaces directory on disk. There is no registry to
 
 When you run this command, I will:
 
-1. **Locate or create asp-targets.toml**:
-   - Check if file exists in project root
-   - Create with `schema = 2` and a `[targets.<name>]` table if missing
+1. **Locate or create the project manifest**:
+   - Use `project-agents.toml` if it exists. Otherwise, edit `asp-targets.toml` if present.
+   - If neither exists, create `project-agents.toml` with `schema = 2` and a `[targets.<name>]` table.
 
 2. **Understand your needs**:
    - Which target to modify (or create new)
@@ -179,7 +179,7 @@ asp diff --target dev
 2. **Keep project-specific spaces local**: put them under `spaces/` and reference them as `space:project:<id>`
 3. **Group related spaces**: Create focused targets (dev, review, deploy)
 4. **Document targets**: Use the `description` field
-5. **Commit asp-targets.toml**: This is your source of truth
+5. **Commit the project manifest**
 6. **Commit asp-lock.json**: This ensures reproducibility
 
 ## Troubleshooting

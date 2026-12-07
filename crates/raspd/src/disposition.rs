@@ -60,9 +60,9 @@ pub const fn known(name: &str) -> bool {
 pub enum Context {
     /// agent-profile.toml.
     Profile,
-    /// bundle.projectRoot's asp-targets.toml (resolve and its readers).
+    /// bundle.projectRoot's project-agents.toml (resolve and its readers).
     Targets,
-    /// placement.projectRoot's asp-targets.toml, read for the codex options.
+    /// placement.projectRoot's project-agents.toml, read for the codex options.
     PlacementTargets,
     /// The project-targets read of the agent-root search path.
     SearchTargets,

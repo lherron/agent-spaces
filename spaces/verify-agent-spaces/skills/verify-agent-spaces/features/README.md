@@ -5,7 +5,7 @@ Proven when. The last line of each file names the drive that last proved it and 
 
 | # | Feature | File | Drive on |
 | --- | --- | --- | --- |
-| 1 | Target composition and inspection (`asp-targets.toml`, `lint`, `explain`, `describe`, `list`, `path`, `diff`, the `repo`/`spaces` shared-root verbs and the retired registry verbs) | [01-composition.md](01-composition.md) | scratch project; read-only on the canonical project |
+| 1 | Target composition and inspection (`project-agents.toml`, `lint`, `explain`, `describe`, `list`, `path`, `diff`, the `repo`/`spaces` shared-root verbs and the retired registry verbs) | [01-composition.md](01-composition.md) | scratch project; read-only on the canonical project |
 | 2 | Install and materialization (`install`, `build`, `gc`, `init`, `add`, `remove`, `upgrade`, the lock and the bundle under ASP_HOME) | [02-install-build.md](02-install-build.md) | scratch project |
 | 3 | Run and launch (`asp run` per harness including the hrcpty ids and the raspd-only Antigravity ids, `asp agent`, `asp gui`, `--dry-run`/`--print-command`) | [03-run-launch.md](03-run-launch.md) | scratch ASP_HOME; dry-run only |
 | 4 | Agent introspection (`asp self`, `resolve-reminder`, `agents catalog`/`inspect`, `resources plan`) | [04-agent-introspection.md](04-agent-introspection.md) | live seat, read-only |

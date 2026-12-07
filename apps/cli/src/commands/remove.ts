@@ -1,19 +1,19 @@
 /**
- * Remove command - Remove space from target in asp-targets.toml.
+ * Remove command - Remove space from target in project-agents.toml.
  *
  * WHY: Allows users to remove spaces from targets without manually
  * editing TOML files. Automatically runs install after.
  */
 
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename } from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
 
 import {
-  TARGETS_FILENAME,
   atomicWrite,
   parseSpaceRef,
+  projectTargetsPath,
   readTargetsToml,
   updateTargetComposeToml,
 } from 'spaces-config'
@@ -56,7 +56,7 @@ export function registerRemoveCommand(program: Command): void {
     .action(async (spaceId: string, options: RemoveOptions) => {
       try {
         const ctx = await getProjectContext(options)
-        const targetsPath = join(ctx.projectPath, TARGETS_FILENAME)
+        const targetsPath = projectTargetsPath(ctx.projectPath)
         const manifest = await readTargetsToml(targetsPath)
         const original = await readFile(targetsPath, 'utf8')
 
@@ -85,7 +85,9 @@ export function registerRemoveCommand(program: Command): void {
         await atomicWrite(targetsPath, edit.toml)
         if (!edit.preserved) {
           console.log(
-            chalk.yellow(`Rewrote ${TARGETS_FILENAME} in full; its comments were not preserved`)
+            chalk.yellow(
+              `Rewrote ${basename(targetsPath)} in full; its comments were not preserved`
+            )
           )
         }
         const removed = compose.length - nextCompose.length

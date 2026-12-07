@@ -1,5 +1,5 @@
 /**
- * Format-preserving edits to a target's compose list in asp-targets.toml.
+ * Format-preserving edits to a target's compose list in project-agents.toml.
  *
  * WHY: `asp add` and `asp remove` used to re-serialize the whole file, which
  * dropped every comment and reflowed unrelated tables. These helpers splice

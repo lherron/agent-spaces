@@ -5,6 +5,7 @@ import {
   type RuntimePlacement,
   parseAgentProfile,
   parseTargetsToml,
+  projectTargetsPath,
   toSelectionLayers,
 } from 'spaces-config'
 import type { CompileDiagnostic, RuntimeCompileRequest } from 'spaces-runtime-contracts'
@@ -75,7 +76,7 @@ export function resolveCompileSources(request: RuntimeCompileRequest): {
   let targetMetadata: Record<string, unknown> | undefined
   let targetProvisioning: Parameters<typeof toSelectionLayers>[1]
   if (placement.bundle.kind === 'agent-project' && placement.bundle.projectRoot !== undefined) {
-    const targetsPath = join(placement.bundle.projectRoot, 'asp-targets.toml')
+    const targetsPath = projectTargetsPath(placement.bundle.projectRoot)
     const targetsSource = readOptionalSource(targetsPath)
     if (targetsSource !== undefined) {
       try {

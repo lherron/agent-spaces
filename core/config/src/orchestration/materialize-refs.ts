@@ -2,7 +2,7 @@
  * Low-level materialization from explicit space refs.
  *
  * WHY: Provides a simpler entrypoint for programmatic materialization without
- * requiring an asp-targets.toml manifest. Used by both install() and external
+ * requiring a project-agents.toml manifest. Used by both install() and external
  * consumers like control-plane.
  */
 
@@ -166,7 +166,7 @@ function deferRegistryFetch(registryPath: string): {
 }
 
 /**
- * Materialize spaces from explicit refs without reading asp-targets.toml.
+ * Materialize spaces from explicit refs without reading project-agents.toml.
  *
  * This is the low-level helper that both install() and control-plane use.
  * It handles:

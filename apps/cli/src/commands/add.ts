@@ -1,21 +1,21 @@
 /**
- * Add command - Add space ref to target in asp-targets.toml.
+ * Add command - Add space ref to target in project-agents.toml.
  *
  * WHY: Allows users to add spaces to targets without manually
  * editing TOML files. Automatically runs install after.
  */
 
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename } from 'node:path'
 import chalk from 'chalk'
 import { CliUsageError } from 'cli-kit'
 import type { Command } from 'commander'
 
 import {
   type SpaceRefString,
-  TARGETS_FILENAME,
   atomicWrite,
   isSpaceRefString,
+  projectTargetsPath,
   readTargetsToml,
   resolveComposeRefs,
   updateTargetComposeToml,
@@ -47,7 +47,7 @@ export function registerAddCommand(program: Command): void {
       }
 
       const targetName = options.target
-      const targetsPath = join(projectPath, TARGETS_FILENAME)
+      const targetsPath = projectTargetsPath(projectPath)
 
       try {
         // Load current manifest
@@ -84,7 +84,9 @@ export function registerAddCommand(program: Command): void {
         await atomicWrite(targetsPath, edit.toml)
         if (!edit.preserved) {
           console.log(
-            chalk.yellow(`Rewrote ${TARGETS_FILENAME} in full; its comments were not preserved`)
+            chalk.yellow(
+              `Rewrote ${basename(targetsPath)} in full; its comments were not preserved`
+            )
           )
         }
 

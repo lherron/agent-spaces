@@ -23,6 +23,7 @@ import {
   parseAgentProfile,
   parseSpaceRef,
   parseTargetsToml,
+  projectTargetsPath,
   resolveAgentPrimingPrompt,
 } from '../core/index.js'
 import type { EffectiveTargetConfig } from '../core/merge/agent-project-merge.js'
@@ -54,8 +55,6 @@ const BUNDLE_IDENTITY_HASH_LEN = 16
 const SOUL_FILENAME = 'SOUL.md'
 /** Filename of the optional heartbeat-mode instruction file. */
 const HEARTBEAT_FILENAME = 'HEARTBEAT.md'
-/** Filename of the per-project targets manifest. */
-const ASP_TARGETS_FILENAME = 'asp-targets.toml'
 /** Directory under a root that holds filesystem-based spaces. */
 const SPACES_DIRNAME = 'spaces'
 /** Ref prefix for files resolved relative to the agent root. */
@@ -486,7 +485,7 @@ function loadProjectTargetOptional(
     return undefined
   }
 
-  const targetsPath = join(projectRoot, ASP_TARGETS_FILENAME)
+  const targetsPath = projectTargetsPath(projectRoot)
   const content = readFileIfExists(targetsPath)
   if (content === undefined) {
     return undefined

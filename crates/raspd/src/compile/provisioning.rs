@@ -196,24 +196,22 @@ pub(super) fn codex_defaults(
 }
 
 /// The fingerprint's codex options (`loadEffectiveCodexOptions`): only with
-/// a project root holding asp-targets.toml.
+/// a project root holding a project manifest.
 pub(super) fn fingerprint_codex_options(
     project_root: Option<&str>,
     asp_home: &str,
     agent_name: &str,
 ) -> Result<Option<J>, Fwd> {
-    let Some(root) = project_root
-        .filter(|root| std::path::Path::new(&join(&[root, "asp-targets.toml"])).exists())
-    else {
+    let Some(path) = project_root.and_then(crate::reads::targets::project_targets_path) else {
         return Ok(None);
     };
     // Bun reads this one outside the typed targets loader: its failures
     // throw (compiler_exception), hence PlacementTargets.
     let placed = |r: Reason| fwd(r.within(Context::PlacementTargets));
     // Lossy like Bun's read (targets_unreadable); a read error refuses.
-    let content = crate::reads::jspath::read_text(&join(&[root, "asp-targets.toml"]))
+    let content = crate::reads::jspath::read_text(&path)
         .map_err(|_| placed(crate::reason!("source_read_unavailable")))?;
-    let manifest = match crate::reads::targets::parse(&content) {
+    let manifest = match crate::reads::targets::parse(&content, &path) {
         Ok(m) => m,
         Err(crate::reads::targets::TargetsError::Forward(r)) => return Err(placed(r)),
         Err(_) => return Err(placed(crate::reason!("project_targets_invalid"))),
@@ -325,7 +323,7 @@ fn project_manifest(project_manifest: J, asp_home: &str) -> Result<J, Fwd> {
     }
     let content = std::fs::read_to_string(&default_path)
         .map_err(|_| fwd(crate::reason!("default_targets_unreadable")))?;
-    let defaults = match crate::reads::targets::parse(&content) {
+    let defaults = match crate::reads::targets::parse(&content, &default_path) {
         Ok(m) => m,
         Err(crate::reads::targets::TargetsError::Forward(r)) => return Err(fwd(r)),
         Err(_) => return Err(fwd(crate::reason!("default_targets_invalid"))),

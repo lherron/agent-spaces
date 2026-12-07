@@ -161,7 +161,7 @@ export type MaterializeFromRefsOptions = Omit<ConfigMaterializeFromRefsOptions, 
 }
 
 /**
- * Materialize spaces from explicit refs without reading asp-targets.toml.
+ * Materialize spaces from explicit refs without reading project-agents.toml.
  *
  * This wraps the config package's materializeFromRefs function and automatically
  * provides the harness adapter from the execution package's registry.

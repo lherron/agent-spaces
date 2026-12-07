@@ -92,7 +92,7 @@ export interface ClosureOptions extends SelectorResolveOptions, ManifestReadOpti
    */
   pinnedSpaces?: Map<SpaceId, CommitSha> | undefined
   /**
-   * Project root directory (contains asp-targets.toml).
+   * Project root directory (contains project-agents.toml).
    * Required for resolving project-local spaces (space:project:<id>).
    */
   projectRoot?: string | undefined

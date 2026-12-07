@@ -13,8 +13,8 @@ import {
   LOCK_FILENAME,
   type LockFile,
   type ResolveOptions,
-  TARGETS_FILENAME,
   lockFileExists,
+  projectTargetsPath,
   readLockJson,
   readTargetsToml,
   resolveTarget,
@@ -184,7 +184,7 @@ async function computeAllDiffs(
   const currentLock = hasLock ? await readLockJson(lockPath) : null
 
   // Load manifest
-  const manifest = await readTargetsToml(join(ctx.projectPath, TARGETS_FILENAME))
+  const manifest = await readTargetsToml(projectTargetsPath(ctx.projectPath))
   const targetNames = options.target ? [options.target] : Object.keys(manifest.targets)
 
   // Validate target exists

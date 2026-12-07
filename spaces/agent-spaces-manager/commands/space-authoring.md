@@ -235,7 +235,7 @@ frontend-tools/      # Depends on base
 Instead of configuring features, compose different spaces:
 
 ```toml
-# asp-targets.toml
+# project-agents.toml
 [targets.minimal]
 compose = ["space:core@dev"]
 

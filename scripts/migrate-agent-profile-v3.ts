@@ -176,14 +176,16 @@ export function migrateTargets(source: string): string {
 function main(): void {
   const paths = process.argv.slice(2)
   if (paths.length === 0) {
-    throw new Error('usage: migrate-agent-profile-v3.ts <agent-profile.toml|asp-targets.toml>...')
+    throw new Error(
+      'usage: migrate-agent-profile-v3.ts <agent-profile.toml|project-agents.toml|asp-targets.toml>...'
+    )
   }
   for (const path of paths) {
     const source = readFileSync(path, 'utf8')
     const migrated =
       basename(path) === 'agent-profile.toml'
         ? migrateAgentProfile(source, path)
-        : basename(path) === 'asp-targets.toml'
+        : ['project-agents.toml', 'asp-targets.toml'].includes(basename(path))
           ? migrateTargets(source)
           : (() => {
               throw new Error(`${path}: unsupported filename`)

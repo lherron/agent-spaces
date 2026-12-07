@@ -31,17 +31,13 @@ pub fn read_profile(agent_root: &str) -> Result<Profile, Fwd> {
     Ok(Profile { raw, typed })
 }
 
-/// This agent's target in the project's `asp-targets.toml`, if any.
+/// This agent's target in the project manifest, if any.
 pub fn read_target(project_root: Option<&str>, agent_name: &str) -> Result<Option<J>, Fwd> {
-    let Some(project_root) = project_root else {
+    let Some(path) = project_root.and_then(targets::project_targets_path) else {
         return Ok(None);
     };
-    let path = join(&[project_root, "asp-targets.toml"]);
-    if !std::path::Path::new(&path).exists() {
-        return Ok(None);
-    }
     let content = read_text(&path).map_err(|_| fwd(crate::reason!("source_read_unavailable")))?;
-    let manifest = match targets::parse(&content) {
+    let manifest = match targets::parse(&content, &path) {
         Ok(m) => m,
         Err(targets::TargetsError::Forward(r)) => return Err(fwd(r)),
         Err(targets::TargetsError::Invalid(_)) => {

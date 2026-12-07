@@ -36,9 +36,9 @@ import {
   type SpaceKey,
   type SpaceRefString,
   type SpaceSettings,
-  TARGETS_FILENAME,
   getEffectiveCodexOptions,
   getLoadOrderEntries,
+  projectTargetsPath,
   withLock,
 } from '../core/index.js'
 
@@ -248,14 +248,14 @@ function targetRequiredPaths(bundle: {
 
 /**
  * Load the effective codex options for a target, if the project carries an
- * asp-targets.toml manifest. Returns undefined when there is no manifest.
+ * project-agents.toml manifest. Returns undefined when there is no manifest.
  */
 async function loadEffectiveCodexOptions(
   projectPath: string,
   targetName: string,
   aspHome: string | undefined
 ): Promise<CodexOptions | undefined> {
-  const manifestPath = join(projectPath, TARGETS_FILENAME)
+  const manifestPath = projectTargetsPath(projectPath)
   if (!existsSync(manifestPath)) {
     return undefined
   }

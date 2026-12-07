@@ -14,11 +14,11 @@ import { HARNESS_CATALOG, createAgentSpacesClient, resolveHarnessExecution } fro
 import type { Command } from 'commander'
 import {
   type RuntimePlacement,
-  TARGETS_FILENAME,
   type TargetDefinition,
   buildRuntimeBundleRef,
   parseAgentProfile,
   parseTargetsToml,
+  projectTargetsPath,
   resolveAgentPlacementPaths,
   resolvePlacement,
   toSelectionLayers,
@@ -47,7 +47,7 @@ function loadProjectTarget(
     return undefined
   }
 
-  const targetsPath = join(projectRoot, TARGETS_FILENAME)
+  const targetsPath = projectTargetsPath(projectRoot)
   if (!existsSync(targetsPath)) {
     return undefined
   }

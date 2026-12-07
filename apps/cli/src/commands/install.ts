@@ -4,9 +4,7 @@
 
 import type { Command } from 'commander'
 
-import { join } from 'node:path'
-
-import { TARGETS_FILENAME, isConfigError, isHarnessId, readTargetsToml } from 'spaces-config'
+import { isConfigError, isHarnessId, projectTargetsPath, readTargetsToml } from 'spaces-config'
 import { harnessRegistry, install } from 'spaces-execution'
 import type { HarnessId } from 'spaces-runtime-contracts'
 
@@ -85,7 +83,7 @@ export function registerInstallCommand(program: Command): void {
       const projectPath = options.project ?? (await findProjectRoot())
       if (!projectPath) {
         blank()
-        error('No asp-targets.toml found')
+        error('No project-agents.toml found')
         console.log(colors.muted('  Run from a project directory or use --project'))
         blank()
         process.exit(1)
@@ -120,7 +118,7 @@ export function registerInstallCommand(program: Command): void {
         info('lock', formatPath(result.lockPath))
 
         // Load manifest for claude options
-        const manifestPath = join(projectPath, TARGETS_FILENAME)
+        const manifestPath = projectTargetsPath(projectPath)
         const manifest = await readTargetsToml(manifestPath)
 
         const adapter = harnessRegistry.getOrThrow(harnessId)

@@ -1,7 +1,7 @@
 /**
  * Project targets types for Agent Spaces v3
  *
- * The project manifest (asp-targets.toml) defines Run Targets
+ * The project manifest (project-agents.toml) defines Run Targets
  * that compose Spaces for project-local execution.
  */
 
@@ -92,7 +92,7 @@ export interface TargetDefinition {
 }
 
 /**
- * Project manifest (asp-targets.toml)
+ * Project manifest (project-agents.toml)
  *
  * Defines the project-level composition surface for Spaces.
  */

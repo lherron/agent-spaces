@@ -20,6 +20,7 @@ export {
   readTargetsToml,
   serializeTargetsToml,
   TARGETS_FILENAME,
+  projectTargetsPath,
   validateTarget,
   type ValidateTargetResult,
 } from './targets-toml.js'

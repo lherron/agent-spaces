@@ -1,6 +1,6 @@
 # 2. Install and materialization
 
-`asp install` resolves every target in `asp-targets.toml`, writes `asp-lock.json` beside it, and materializes one
+`asp install` resolves every target in `project-agents.toml`, writes `asp-lock.json` beside it, and materializes one
 bundle per target and harness under `ASP_HOME/codex-homes/<projectId>_<target>/bundles/.versions/<hash>/<target>/
 <harness>/`. The other verbs edit the targets file or the lock and reinstall. Code: `apps/cli/src/commands/{install,
 build,gc,init,add,remove,upgrade}.ts`, materialization in `core/config/src/orchestration/{install,materialize-target,
@@ -54,7 +54,7 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   it, and an `--approved-plan` from another ASP_HOME each refuse, exit 1 (2026-12-07,
   `T-15950/02-install-build/cmds-new.txt`, planted homes). Closed oversized log families can rotate in place and matching closed cache files can share APFS
   blocks. For reachability rules, per-home output and the daily launch job, see [Codex home maintenance](../../../../../docs/codex-home-maintenance.md).
-- `asp init [-t name] [--force]`: a new `asp-targets.toml` with one target composing `space:defaults@dev`.
+- `asp init [-t name] [--force]`: a new `project-agents.toml` with one target composing `space:defaults@dev`.
 - `asp add <ref> --target t [--no-install]` / `asp remove <id> --target t [--no-install]`: edit only the target's
   compose list (comments kept), then install that target; other targets keep their lock entries. `add` validates
   and resolves the ref before writing: a malformed ref refuses `Invalid space reference` (exit 2), a missing space
@@ -88,7 +88,7 @@ asp install --no-fetch --harness claude       # demo: 2 plugins; local-only: 1 p
 asp install --no-fetch --harness claude-hrcpty   # demo: 000-avs-demo only (T-12329)
 asp build local-only --harness claude --output <root>/build-out
 asp gc --dry-run
-asp add space:project:avs-extra --target local-only --no-install   # space missing: exit 1, asp-targets.toml unchanged
+asp add space:project:avs-extra --target local-only --no-install   # space missing: exit 1, project-agents.toml unchanged
 asp add 'not a ref!!' --target local-only                   # Invalid space reference, exit 2, unchanged (shasum)
 mkdir -p spaces/avs-extra && printf '…space.toml…'          # create it, add again: added, reinstalls
 asp remove nope --target local-only                         # "not found in target", exit 1
@@ -97,7 +97,7 @@ asp remove avs-extra --target local-only                    # bare id matches sp
 asp add space:project:avs-extra --target local-only --no-install   # edits the file only
 python3 -c "import json;print(sorted(json.load(open('asp-lock.json'))['targets']))"   # still ['demo', 'local-only']
 ASP_AGENTS_ROOT=<root>/agents-clone asp upgrade             # Targets updated: demo, local-only (fetches the clone)
-mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat asp-targets.toml   # next steps: asp run dev
+mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat project-agents.toml   # next steps: asp run dev
 ```
 
 ## Gotchas
