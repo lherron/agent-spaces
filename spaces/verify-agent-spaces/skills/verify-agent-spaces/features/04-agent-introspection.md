@@ -55,7 +55,7 @@ asp resources plan mneme --project agent-spaces         # CROSS_OWNER_TARGET, ex
 asp resources plan clod                                 # required option '--project <project>', exit 2
 asp resources plan foundry --project foundry --include schedules/foundry-daily-report.toml   # SCHEDULE_MODULE_OWNED, exit 1
 asp self memory paths; asp self memory inspect  # memory, user, persona with zone labels and chars/budget
-asp agents catalog --context $CTX --json        # 24 agents, 0 errors on 2026-11-30 (23 on 2026-11-23, 33 on 2026-11-16)
+asp agents catalog --context $CTX --json        # 26 agents, 0 errors on 2026-12-07 (24 on 2026-11-30)
 asp agents inspect --request $REQ --context $CTX --json   # with stella's or vega's ids/root: ok false, agent_participant_only, exit 1
 asp agents inspect --request $REQ --context $CTX --json
 ```
@@ -114,6 +114,9 @@ asp agents inspect --request $REQ --context $CTX --json
   inspect, no literal `{{agentProjectScopeRef}}` there, in `resolve-reminder clod` or in `self prompt reminder
   --recompute`). `asp self inspect --raw-env` does not list `SCRATCH`, although HRC sets it on every seat (946d366c)
   (2026-11-23).
+- A profile's `[seats] thread` boolean (98cab080) marks an agent thread-capable: 15 of 26 on 2026-12-07, the same count
+  aspd's `catalogAgentInspection` reports. A non-boolean refuses `/seats/thread: must be a boolean`, exit 1
+  (`T-15950/04-agent-introspection/drive.txt`).
 - The catalog's `defaultContextSummary` matched the context file's identifiers (project, mode, harness `codex`)
   for every agent on 2026-10-05; don't read it as each agent's profile default without checking the profile.
 
@@ -122,11 +125,12 @@ asp agents inspect --request $REQ --context $CTX --json
 `asp self inspect` names this seat's scope and task; `asp self paths` resolves the agent root; `resolve-reminder`
 prints the reminder text (the same bytes with or without the owner CLIs on PATH since the prae template); `self memory paths` lists the
 three targets; `agents catalog` returns every agent root with `errorCount` 0; `agents inspect`
-returns `ok: true` with parts and dispositions, and `ok: false` with the launch-mode code for foundry and stella; `resources plan` prints a v1 plan for the project its resources
+returns `ok: true` with parts and dispositions (foundry too, now that it is not self-brokered), and `ok: false` with
+`agent_participant_only` for stella and vega; `resources plan` prints a v1 plan for the project its resources
 target, and refuses a mismatched project (`CROSS_OWNER_TARGET`) and a schedule include (`SCHEDULE_MODULE_OWNED`).
 
-Driven 2026-11-30 from seat `clod@agent-spaces:T-14890` against checkout ed9ff9fe (T-14890):
-`var/wrkq-artifacts/T-14890/04-agent-introspection/` (`drive.txt`, the cody request/context files, the foundry, stella,
-neon and new vega pairs and the three `inspect-*.json`; empty responses: 8 parts, prompt `failed`; pinned: 28 parts,
-19 effective / 8 skipped / 1 failed; pinned with env: 20 effective / 8 skipped; catalog 24 (+vega, +tabularasaastra,
--fettle); the desktop caller env through `asp self`).
+Driven 2026-12-07 from seat `clod@agent-spaces:T-15950` against checkout 3f4091d3 (T-15950):
+`var/wrkq-artifacts/T-15950/04-agent-introspection/` (`drive.txt`, the cody, foundry, stella, neon and vega
+request/context files and the three `inspect-*.json`; empty responses: 8 parts, prompt `failed`; pinned: 28 parts, 19
+effective / 8 skipped / 1 failed; pinned with env: 20 effective / 8 skipped; catalog 26: +narrator and the untracked
+leftover `agyacpgatecaecda2` from T-14980's live gates; foundry `ok: true`; the desktop caller env through `asp self`).

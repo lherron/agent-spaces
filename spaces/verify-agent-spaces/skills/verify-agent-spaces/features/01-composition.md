@@ -15,12 +15,13 @@ list,path,diff}.ts`, `apps/cli/src/commands/{repo,spaces}/`, resolution in `core
 - `asp explain [target] [--json]`: `Spaces root:` (the resolved shared root, not the lock's registry remote), lock version, per-target compose, env hash, load order (key,
   commit, selector, components, hooks) and the composed commands, skills and hooks. Needs a lock with that target.
 - `asp describe [target] --harness <h>`: hooks, skills, tools and lint warnings as the harness would materialize
-  them. `<h>` is any of the seven harness ids (`agent-harness`, `claude`, `claude-hrcpty`, `codex`, `codex-hrcpty`,
-  `antigravity-hrcpty`, `muse`). For an hrcpty id it still lists `supports`-gated spaces that `install` drops
-  (T-12329, feature 2). `antigravity-hrcpty` (e5b290be) compiles only in raspd: `describe --harness
-  antigravity-hrcpty` refuses `asp: unsupported_harness: Antigravity compilation requires raspd.` exit 1
+  them. `<h>` is any of the eight harness ids (`agent-harness`, `claude`, `claude-hrcpty`, `codex`, `codex-hrcpty`,
+  `antigravity-hrcpty`, `antigravity`, `muse`). For an hrcpty id it still lists `supports`-gated spaces that `install` drops
+  (T-12329, feature 2). `antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) compile only in raspd: `describe --harness` with
+  either refuses `asp: unsupported_harness: Antigravity compilation requires raspd.` exit 1
   (`drivers/execution/src/harness/antigravity.ts`), while `explain --harness antigravity-hrcpty` prints the usual
-  report (2026-11-23, `T-14445/01-composition/drive.txt`).
+  report (2026-12-07, `T-15950/01-composition/drive.txt`, `03-run-launch/drive.txt`). Composed content ends with an
+  `Environment` section when a space sets env (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000 (from defaults)`).
 - Since aa3bb12d (T-12326) `explain` reads each locked space's `space.toml` for an optional `[path] exclude` list and
   prints the sorted union as `PATH exclude: …` under Composed content (the PATH filter itself is compile-side). `lint`
   does not read it: adding `[path] exclude` to a scratch space left `lint --json` byte-identical. `prae-only` declares
@@ -36,8 +37,8 @@ list,path,diff}.ts`, `apps/cli/src/commands/{repo,spaces}/`, resolution in `core
   `--registry <path>` or `ASP_AGENTS_ROOT` overrides). `repo init` installs the generated `agent-spaces-manager`
   space (hook script 0755) or prints `Manager space already present`. `new-space` writes `space.toml` plus
   `commands/ skills/ agents/ mcp/`, no `hooks/` (an empty one trips W204). `repo status` lists every directory under
-  `spaces/`; `spaces list` only those whose `space.toml` parses (14 vs 13 on 2026-10-19: `archived-unused`; 13 and 13
-  on 2026-11-16; 7 and 7 on 2026-11-23 after the prae collapse, var/agents 57c5312). The git
+  `spaces/`; `spaces list` only those whose `space.toml` parses (8 and 8 on
+  2026-12-07, with the new `foundry-resident`). The git
   registry verbs `asp repo publish|tags|gc` were removed (T-10367) and exit 2 `unknown command '<verb>'`.
 - `describe` on a target of only `@dev` and project spaces skips the shared root's registry fetch since 15dbde97
   (`~/praesidium/var/agents/.git/FETCH_HEAD` mtime unchanged; a `materialize.registry-fetch` `skipped` path row).
@@ -71,25 +72,20 @@ cd ~/praesidium/agent-spaces && asp lint --json
   snapshotted. Not an error (2026-10-05, `T-10300/01-composition/drive.txt`).
 - `explain` exits 1 `Target not found in lock` when the target is in `asp-targets.toml` but not the lock (a
   hand-edited targets file, or a canonical lock rewritten by a single-target `asp run` dry-run); rerun `asp install`.
-  On 2026-11-02 the canonical lock lacked animata, animan, locallarry and foundry
-  (`T-12323/01-composition/canonical-explain-per-target.txt`); on 2026-11-16 it still did, and it also held stale
-  `muse` and `mux` targets that `asp-targets.toml` no longer has (`T-13644/01-composition/drive.txt`). On 2026-11-30 it
-  lacked animata, animan and foundry and held a `stella` target the targets file never had: a pass's `asp run stella
-  --dry-run` writes one (`T-14890/01-composition/drive.txt`).
+  The canonical lock drifts both ways, because each `asp run <target> --dry-run` rewrites it: on 2026-12-07 it began
+  without animata, animan, faber and foundry and with lock-only `mable` and `stella`; the pass's dry-runs of foundry and
+  faber then added those two and dropped `mable` (`T-15950/01-composition/drive.txt`).
 - `lint` and `explain` walk the **lock's** targets
   (`core/config/src/orchestration/explain/explain.ts#explain`): a lock-only target
   (stella) is linted and explains, and a targets-file entry missing from the lock is skipped by `lint` (2026-11-30).
 - A `deps.spaces` cycle between project spaces refuses at `install`: `✘ Cyclic dependency detected: avs-a@project ->
   avs-b@project -> avs-a@project` (2026-11-23, scratch copy, `T-14445/01-composition/drive.txt`).
-- Canonical `asp lint --json` warnings follow `var/agents` content and the lock's targets: 3 `W204` on 2026-11-30
-  (clod, cody and the lock-only stella, all from `console-defaults`); 2 on 2026-11-23 (clod's and cody's;
-  `prae-console-defaults` is gone); 3 `W204` errors on 2026-11-02. The W204 text says `Neither hooks.toml nor
+- Canonical `asp lint --json` warnings follow `var/agents` content and the lock's targets: 4 `W204` on 2026-12-07
+  (clod, cody, stella and whichever of mable or faber the lock held), all from `console-defaults`. The W204 text says `Neither hooks.toml nor
   hooks.json found`, but `console-defaults/hooks/hooks.json` exists: it is a Claude module manifest (`{"modules":
   [...]}`), which parses to zero hooks
   (`core/config/src/lint/rules/W204-invalid-hooks-config.ts#validateHooksConfig`). Don't "fix" it by adding a hooks.json
-  (2026-11-30). On 2026-11-16 clod's comes from
-  `prae-console-defaults`, muse's and cody's from `console-defaults`), `[]` on 2026-10-26. During T-12326's pre-landing
-  work it failed `{"error":{"message":"File not found"}}` exit 1; fixed before aa3bb12d (`T-12323/01-composition/drive.txt`).
+  (2026-11-30).
 - `asp path` resolves only shared spaces; a project space refuses `Space "<id>" not found`.
 - `asp repo init`, `asp repo new-space` and `asp spaces init` WRITE into the resolved shared root, which is the
   live `~/praesidium/var/agents` even on a scratch ASP_HOME. Drive them only with `--registry <tmpdir>`.
@@ -110,11 +106,10 @@ cd ~/praesidium/agent-spaces && asp lint --json
 On a fresh scratch: `lint` reports W101 before install and nothing after; `explain demo` shows both spaces in load
 order with the defaults hooks and lists `avs-probe (from avs-demo)` under composed skills; `describe local-only
 --harness claude` names `avs-probe`; `list` shows both targets locked; `diff --json` is empty; the registry verbs
-refuse with exit 2; `asp lint --json` on the canonical project exits 0 with its warnings array (3 W204 on
-2026-11-30, one per lock target that composes `console-defaults`).
+refuse with exit 2; `asp lint --json` on the canonical project exits 0 with its warnings array (4 W204 on
+2026-12-07, one per lock target that composes `console-defaults`).
 
-Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
-`var/wrkq-artifacts/T-14890/01-composition/drive.txt` (canonical lint: 3 `W204` with the lock-only stella; the lock
-lacked animata, animan and foundry; `explain animata` refuses `Target not found in lock`; `describe --model
-gpt-6.1-terra` accepted on codex, refused on claude; antigravity-hrcpty `describe` refusal and the dependency-cycle
-refusal driven).
+Driven 2026-12-07 on scratch `t-15950` against checkout 3f4091d3 (T-15950):
+`var/wrkq-artifacts/T-15950/01-composition/drive.txt` (canonical lint 4 `W204`; `explain animata` refuses `Target not
+found in lock`; `describe --model gpt-6.1-terra` accepted on codex, refused on claude; the Antigravity `describe` refusal
+and the dependency-cycle refusal driven; shared-root `FETCH_HEAD` mtime unchanged).

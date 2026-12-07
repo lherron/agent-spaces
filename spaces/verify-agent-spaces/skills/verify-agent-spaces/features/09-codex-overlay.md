@@ -55,7 +55,7 @@ X=<scratch>/codex-home; H=<scratch>/asp-home; mkdir -p $X
 bun scripts/sync-agent-to-codex-default.ts --to $X --asp-home $H --json            # plan; applied false
 find $X                                                                              # still empty
 bun scripts/sync-agent-to-codex-default.ts --to $X --asp-home $H --install-hooks --apply --json
-ls -A $X; ls $X/skills | wc -l; grep -c trusted_hash $X/config.toml               # .asp-agent-sync, AGENTS.md, config.toml, hooks.json, skills; = planned skills (29 on 2026-11-30); 3
+ls -A $X; ls $X/skills | wc -l; grep -c trusted_hash $X/config.toml               # .asp-agent-sync, AGENTS.md, config.toml, hooks.json, skills; = planned skills (31 on 2026-12-07); 3
 ls $X/.asp-agent-sync                     # desktop-registration-discovery.mjs, pre-tool-use-praesidium-env.mjs, stella.json
 bun scripts/sync-agent-to-codex-default.ts --to $X --asp-home $H --install-hooks --json   # agents unchanged; plan.hooks *Action all unchanged
 M=<plan.materializedHome>; grep -c pkill-guard $M/hooks.json $X/hooks.json        # 1 and 0: T-11380
@@ -81,20 +81,20 @@ stat -f %m ~/.claude/settings.json ~/.codex/config.toml                         
 - **Space hooks don't reach the overlaid home** (product gap T-11380): stella composes `praesidium-defaults`, whose
   codex `pkill-guard` pre_tool_use hook is in the materialized home (`space-hooks/praesidium-defaults/`, 1 entry in
     its `hooks.json`), but the overlay writes `hooks.json` from its own two scripts only: 0 entries, no `space-hooks/`
-  (2026-10-19, `T-11375/09-codex-overlay/drive.txt`; again 2026-11-09).
+  (2026-10-19, `T-11375/09-codex-overlay/drive.txt`; again 2026-12-07).
 - `--asp-home` and `--agents-root` default to env `ASP_HOME`/`ASP_AGENTS_ROOT`, which a seat exports: drop
   `--asp-home` and the plan materializes into the seat's real ASP_HOME (source, `scripts/sync-agent-to-codex-default.ts#parseArgs`;
   both variables are set in a clod seat). The script writes usage `paths` rows like `asp` does; export the
   scratch `ASP_USAGE_METRICS_VAR_ROOT` (`avs env`) first.
 - The plan materializes the agent under `--asp-home` even without `--apply` (`codex-homes/praesidium_codex-default-
   <agent>/…`); a dry run is not write-free for ASP_HOME, only for the Codex home.
-- The skill count (26 for stella on 2026-10-05, 25 on 2026-10-19, 26 on 2026-10-26, 2026-11-02 and 2026-11-09, 22 on 2026-11-16, 27 on 2026-11-23, 29 on 2026-11-30) follows stella's content in `var/agents`, not
+- The skill count (22 for stella on 2026-11-16, 29 on 2026-11-30, 31 on 2026-12-07) follows stella's content in `var/agents`, not
   the code; check "one directory per planned skill", not the number.
 - The two hook scripts and the agent's manifest live in `$X/.asp-agent-sync/`. The discovery hook reads
   `~/praesidium/var/aspd/service/active.json` when it runs and spawns that release's `harness-broker`, so an aspd
     activation changes the broker a desktop conversation joins without re-running the overlay (source,
-  `scripts/codex-default-overlay/constants.ts`; `ASPD_ACTIVE_JSON` overrides). On 2026-11-30 that is
-  `asp-ed9ff9fe1333-…/harness-broker` (executable; `release.json` releaseId matches), the launcher over
+  `scripts/codex-default-overlay/constants.ts`; `ASPD_ACTIVE_JSON` overrides). On 2026-12-07 that is
+  `asp-af5ea2080ca9-…/harness-broker` (executable; `release.json` releaseId matches), the launcher over
   `libexec/harness-broker`, not a `bin/` copy (feature 6).
 - **The PreToolUse hook injects `prae` (28cd0cd0).** Besides `asp`, `hrc` and `acp` it prefixes `prae` commands with
   the thread's `HRC_SESSION_REF`, and adds `HRC_RUNTIME_ID='<id>'` only while `$CODEX_HOME/hrc-desktop/<thread>/join.json`
@@ -113,8 +113,8 @@ unchanged` and every hooks action `unchanged`; `plan.priming.text` names stella;
 then `unchanged`, leaves 4 hook events with the user's own group first and the two hook files at 0600, its gated
 command and `join.sh` exit 0 without writing state, `--bogus` refuses, and `~/.claude/settings.json` keeps its mtime.
 
-Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
-`var/wrkq-artifacts/T-14890/09-codex-overlay/drive.txt` (`~/.codex` and `~/.claude/settings.json` mtimes unchanged
-across it; T-11380 reproduces; retired-key refusal driven; 29 skills; `overlay-claude` on a scratch Claude home).
+Driven 2026-12-07 on scratch `t-15950` against checkout 3f4091d3 (T-15950):
+`var/wrkq-artifacts/T-15950/09-codex-overlay/drive.txt` (`~/.codex` and `~/.claude/settings.json` mtimes unchanged
+across it; T-11380 reproduces; retired-key refusal driven; 31 skills; `overlay-claude` on a scratch Claude home).
 Source only: the markerless-collision skip, the marker-hash overwrite guard, `overlay-claude`'s changed-during-overlay
 guard, and a real Claude Desktop join (needs a desktop session).

@@ -13,12 +13,13 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   count and the run line. The default harness is `agent-harness` (pi layout: `<bundle>/pi/skills/…`); `--harness
   claude` lays out `<bundle>/claude/plugins/NNN-<space>/…` plus `settings.json`, which always carries
   `idleCompaction: false`, `skipDangerousModePermissionPrompt: true`, `promptSuggestionEnabled: false`,
-  `awaySummaryEnabled: false`, `tui: "fullscreen"`, `askUserQuestionTimeout: "60s"` and a `statusLine`. A space whose
+  `awaySummaryEnabled: false`, `tui: "fullscreen"`, `askUserQuestionTimeout: "60s"` and a `statusLine`,
+  plus an `env` block when a composed space sets one (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` from `defaults`, 2026-12-07). A space whose
   `[harness] supports` omits the harness is skipped silently (`defaults` supports claude and agent-harness only, so
   a codex or muse bundle of `demo` holds `avs-probe` alone). Each bundle's `.asp-materialized.json` names the
   `materializerVersion` (`target-materializer-v8-claude-no-suggestions-recap` on 2026-10-29); a version bump
   rematerializes every bundle once. Install prunes old bundle versions itself (keeps 3, 15 min).
-- `--harness` accepts seven ids (`--help` still lists four): `claude-hrcpty` and `codex-hrcpty` lay out
+- `--harness` accepts eight ids (`--help` still lists four): `claude-hrcpty` and `codex-hrcpty` lay out
   `<bundle>/<target>/claude-hrcpty|codex-hrcpty/` with the base adapter's content, but the `[harness] supports`
   filter is an exact match (`core/config/src/orchestration/plugin-artifacts.ts#materializeSpaceEntry`) and no space lists an hrcpty id, so every
   `supports`-declaring space is dropped: the scratch `demo` claude-hrcpty bundle holds `000-avs-demo` only, against
@@ -27,13 +28,13 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   Three shared spaces gate on `supports` now: `defaults` (claude, agent-harness), `prae-only` and `seat-asks` (claude,
   codex, agent-harness; composed by mable and heather), so a direct hrcpty install drops all three (2026-11-30,
   `T-14890/02-install-build/drive.txt`).
-- `--harness antigravity-hrcpty` (e5b290be) is accepted but the TS compiler refuses it: `✘ unsupported_harness:
+- `--harness antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) are accepted but the TS compiler refuses them: `✘ unsupported_harness:
   Antigravity compilation requires raspd.`, exit 1, nothing written (2026-11-23, `T-14445/02-install-build/drive.txt`).
   Only raspd compiles Antigravity seats, into `ASP_HOME/antigravity-bundles/` and `antigravity-homes/`, not
   `codex-homes/`. raspd filters `supports` on the exact id, so neon's bundles carry neither `defaults` (supports claude,
-  agent-harness) nor `prae-only` (claude, codex, agent-harness) (read-only, source note `T-14445/sources/02.md`). The
-  newest neon bundle on 2026-11-30 still predates the prae collapse (2026-11-20, old plugin names); re-read it after
-  neon's next HRC compile (`T-14890/sources/02.md`).
+  agent-harness) nor `prae-only` (claude, codex, agent-harness) (read-only, source note `T-14445/sources/02.md`). neon's
+  newest bundle on 2026-12-07 holds `console-defaults`, `praesidium-broker`, `praesidium-defaults` and `worker-defaults`
+  (`T-15950/02-install-build/drive.txt`).
 - Plain `install` reuses the existing lock's selector graph (T-11963); only `asp upgrade` (`--update` without ids)
   re-resolves. It validates the lock first: a reordered `loadOrder` refuses `Inconsistent lock load order for target
   demo; run a full update`, exit 1. A partial install (`--targets`, add, remove, run) that would change a shared space
@@ -47,7 +48,11 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   root lock refuses the run.
 - `asp gc --scope-roots [--dry-run] [--json] [--approved-plan FILE] [--min-age-days N]` maintains Codex
   homes. Old unreachable homes are archived and verified before retirement, while reachable and ambiguous homes
-  are kept. Closed oversized log families can rotate in place and matching closed cache files can share APFS
+  are kept. A home is judged by its `.asp-runtime.json`; without one it reads `ambiguous` and stays. `--json` decisions
+  carry `reason` (`reachable`, `ambiguous`, `live`, `age`, `unknown_project`, …) and `retire`. The archive lands in
+  `<ASP_HOME>/codex-home-archive` (mode 700) with a hashed `manifest.json`. `--project-only` with it, `--json` without
+  it, and an `--approved-plan` from another ASP_HOME each refuse, exit 1 (2026-12-07,
+  `T-15950/02-install-build/cmds-new.txt`, planted homes). Closed oversized log families can rotate in place and matching closed cache files can share APFS
   blocks. For reachability rules, per-home output and the daily launch job, see [Codex home maintenance](../../../../../docs/codex-home-maintenance.md).
 - `asp init [-t name] [--force]`: a new `asp-targets.toml` with one target composing `space:defaults@dev`.
 - `asp add <ref> --target t [--no-install]` / `asp remove <id> --target t [--no-install]`: edit only the target's
@@ -65,10 +70,10 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
 `avs scratch up --name <task>`, then from `<project>` with `ASP_HOME=<asp_home>` (and the scratch
 `ASP_USAGE_METRICS_VAR_ROOT` that `avs env` exports). Nothing here touches the canonical project or the shared
 ASP_HOME (`~/praesidium/var/spaces-repo`) as long as `ASP_HOME` is set, with one exception: `install` (without
-`--no-fetch`), `upgrade`, and the reinstall of `add`/`remove` run `git fetch origin --all` in the shared spaces root
+`--no-fetch`), `upgrade`, the reinstall of `add`/`remove`, and `build` when it auto-installs a missing lock run `git fetch origin --all` in the shared spaces root
 `~/praesidium/var/agents` (`core/config/src/orchestration/install.ts#ensureRegistry`; `apps/cli/src/commands/add.ts#registerAddCommand`, `apps/cli/src/commands/remove.ts#registerRemoveCommand` and
 `upgrade` have no `--no-fetch`). Use `install --no-fetch`, `add`/`remove --no-install` followed by `install
---no-fetch`, and `ASP_AGENTS_ROOT=<root>/agents-clone asp upgrade` with `git clone ~/praesidium/var/agents
+--no-fetch`, and `ASP_AGENTS_ROOT=<root>/agents-clone` for `asp upgrade` and the no-lock `build`, with `git clone ~/praesidium/var/agents
 <root>/agents-clone` (the fetch then lands in the clone). Other seats fetch the shared root on their own (09:33Z and
 09:45Z on 2026-11-02), so prove "my drive didn't fetch" with readings that bracket each leg
 (`T-12323/live/fetch-head.txt`).
@@ -126,9 +131,12 @@ project-space plugins); `gc --dry-run` deletes nothing and prints both locks und
 it, and `--scope-roots` keeps reachable homes and verifies archives before retiring unreachable ones. `upgrade` updates
 both targets. The add/remove legs keep the other target locked, leave the file unchanged on failure and keep its comments.
 
-Driven 2026-11-30 on scratch `t-14890` against checkout ed9ff9fe (T-14890):
-`var/wrkq-artifacts/T-14890/02-install-build/drive.txt` (every T-13644/T-14445 leg rerun: roots, both refusals, every
-scope-root rule, one real retire on the scratch; T-11377, T-12329 and T-13647 reproduce; the E208-only halt driven;
-shared-root `FETCH_HEAD` mtime unchanged across the drive). Source only: the `add`/`remove` reinstall fetch (driven with `--no-install` to keep the
-shared root unwritten), the bundle prune constants (`core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_RETAIN_RECENT` and `core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_MIN_AGE_MS`: keep 3, 15 min) and the `live` scope-root
-rule (needs a process naming a scratch scope root).
+Driven 2026-12-07 on scratch `t-15950` against checkout 3f4091d3 (T-15950):
+`var/wrkq-artifacts/T-15950/02-install-build/drive.txt` (every T-14890 leg rerun; T-11377, T-12329 and T-13647
+reproduce; scope-root maintenance on planted homes retired the one old unreachable home, verified its archive and kept
+the reachable, young, open and ambiguous ones; the no-lock `build` leg fetched the shared root once, at 09:22:33Z, and
+`cmds-fetch.txt` reproduces that on a clone). Source only: the `add`/`remove`
+reinstall fetch (driven with `--no-install` to keep the shared root unwritten), the bundle prune constants
+(`core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_RETAIN_RECENT` and
+`core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_MIN_AGE_MS`: keep 3, 15 min), and scope-root log rotation and APFS
+cloning (need a closed log family over 64 MiB and matching cache files).
