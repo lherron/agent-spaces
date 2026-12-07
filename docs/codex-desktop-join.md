@@ -52,6 +52,7 @@ and a process it refers to appears as `holderPid`.
 | `claimed` | this joiner holds `broker.pid`. `previousHolder` is `dead` or `stalled` when it took over a claim. |
 | `already-serving` / `join-in-progress` | another joiner owns the door. This one exits. |
 | `stalled-holder` | the previous claim was replaced (see Bounds). |
+| `reaped-stale-sockets` | this joiner removed broker sockets left by dead processes. |
 | `registry-unavailable` | the wrkq read failed and no last-good copy exists. `retryable` says whether another attempt fits inside the deadline. |
 | `registry-last-good` | wrkq failed. The joiner used the saved registry; `ageMs` is that copy's age. |
 | `join-transport-error` | an HRC request failed or timed out. It is retried like `registry-unavailable`. |
@@ -60,6 +61,7 @@ and a process it refers to appears as `holderPid`.
 | `joined` | registered. `elapsedMs` is the time since the joiner started. |
 | `signal` / `crashed` | termination by signal, or by an uncaught throw or rejection. The `phase` field says where. |
 | `exit` | the last line from every joiner, with `code` and `phase`. |
+| `activation-unreadable`, `no-active-release`, `release-unreadable`, `release-mismatch`, `spawn-failed` | written by the discovery hook (`hook: "discovery"`), which could not start a joiner. |
 
 Only SIGKILL ends a joiner without an `exit` line. For that, read
 `joiner.stderr.log` and the next joiner's `claimed` line.
@@ -81,13 +83,13 @@ below describe the owner CLI's behavior and predate prae.
   while pending waits as `codex-<thread>` and consumes a reply sent to that
   address, even after the thread has switched. Incident 2026-10-01: EN-21812
   was `consumed_by_wait` 39 s after the switch.
-- A provisional address is not a reliable delivery address. The HRC semantic
-  handoff path excludes `codex-<uuid>` from implicit creation
-  (`isCodexAppOwnedScopeRef`, hrc-core; `codex_owned` in the native handoff).
-  The separate mail injector in agent-control-plane does not apply that guard:
-  its ledger routing accepts provisional addresses and wakes them for
-  reply-required mail. Ordinary placement and delivery policy then apply; do
+- A provisional address is not a reliable delivery address. HRC's semantic
+  handoff excludes `codex-<uuid>` from implicit creation (`codex_owned` in
+  hrc-runtime's `crates/hrc-native/src/server/lifecycle/handoff/mod.rs`).
+  Room mail does not go through that guard. It is delivered by the
+  `mail-delivery` module in praesidium-kernel, which has no rule for
+  provisional addresses. Ordinary placement and delivery policy then apply; do
   not assume mail there can only be consumed by a waiter or poll.
 - Earlier addresses remain historical. Mail sent to the provisional address after the switch
-  remains addressed there and can enter the injector's delivery policy.
+  remains addressed there and can enter the module's delivery policy.
   Address new mail to the registered scope.

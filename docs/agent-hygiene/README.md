@@ -20,6 +20,11 @@ Agents without a usable on-disk prompt report zero and `missingPromptArtifact`;
 zero alone does not prove a layer is unused. Sections split on the composed
 prompt join marker: blank line, `---`, blank line.
 
+The report infers each section's source from its first line or position, so some
+file-backed sections appear as `artifact:section-<n>`. `AGENT_MOTD.md` is one: its
+heading is now `Praesidium cohort`, and it is listed as `artifact:section-1`. Use
+the section preview to identify these rows.
+
 Regime split:
 
 - Resident rent: `AGENT_MOTD.md`, `conventions.md`, `SOUL.md`, runtime scope/date/services, and any other section present in the composed `system-prompt.md` artifact.

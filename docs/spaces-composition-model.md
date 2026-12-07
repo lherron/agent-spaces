@@ -49,9 +49,10 @@ Notable manifest sections (all optional beyond `schema`/`id`):
   Claude settings applied when running with this space
 - `harness.supports` — which public harness identities the space supports:
   `agent-harness`, `claude`, `claude-hrcpty`, `codex`, `codex-hrcpty`,
-  `antigravity-hrcpty`, and `muse`.
+  `antigravity`, `antigravity-hrcpty`, and `muse`.
   This is a closed vocabulary;
   it is not a driver or provider routing table.
+- `path.exclude` — command names to hide from the `PATH` of seats that compose this space
 - `claude.model`, `claude.mcp` — retained Claude materialization settings
 - `pi.model`, `pi.extensions`, `pi.build` — retained Pi implementation settings
   (extension bundling: `bundle`, `format` esm/cjs, `target` bun/node, `external`)
@@ -77,8 +78,8 @@ A space ref carries both an identity and a source locality
 
 There is also `space:path:<path>@dev` for an explicit filesystem path (used
 by `asp run ./path/to/my-space` in dev mode). The git-backed registry
-workflow (`asp repo publish/tags`, dist-tags, semver-range selectors, `git:<sha>` pins)
-is retired for new spaces but still parses for legacy lockfiles. New spaces
+workflow is retired: the `asp repo publish` and `asp repo tags` commands are gone. Dist-tags,
+semver-range selectors and `git:<sha>` pins still parse for legacy lockfiles. New spaces
 should live under the shared agents root (`<agentsRoot>/spaces/<id>/`), a
 project (`<projectRoot>/spaces/<id>/`), or an agent root
 (`<agentRoot>/spaces/<id>/`).

@@ -8,7 +8,7 @@ Records are append-only JSONL under the Git common directory:
 $(git rev-parse --git-common-dir)/praesidium/hook-timings.jsonl
 ```
 
-Using the common directory keeps one history across linked worktrees without dirtying any checkout. Hook records contain total duration, result, change classification, Git identity, platform, tool versions, and the machine load sampled once before the hook body starts (`load1`, the 1-minute load average to 2 dp, and `ncpu`; both omitted when unreadable). Step records contain each Lefthook command's duration and pass, failure, or skip result. Records do not contain changed filenames, command output, or secrets.
+Using the common directory keeps one history across linked worktrees without dirtying any checkout. Hook records contain total duration, result, change classification, Git identity, platform, tool versions, and the machine load sampled once before the hook body starts (`load1`, the 1-minute load average to 2 dp, and `ncpu`; both omitted when unreadable). Step records contain the duration and result of each command that `lefthook.yml` runs through `scripts/run-hook-command.ts`: `gitleaks` and `lint` in pre-commit. The pre-push command is not wrapped, so a push produces only a hook record. Records do not contain changed filenames, command output, or secrets.
 
 Report the last 30 days:
 
@@ -23,7 +23,7 @@ bun run hook:stats --since 7d
 bun run hook:stats --since 4w --json
 ```
 
-The report shows invocation counts, pass/failure/skip counts, p50, p95, maximum duration, and the slowest steps. Explicit hook bypasses such as `LEFTHOOK=0` do not execute and therefore cannot record telemetry.
+The report shows invocation counts, pass/failure/skip counts, p50, p95, maximum duration, and the slowest steps. A successful hook counts as skipped when the change only deletes files or is empty. Explicit hook bypasses such as `LEFTHOOK=0` do not execute and therefore cannot record telemetry.
 
 Each completed hook run also starts a best-effort, detached `wrkp post agent-spaces --type hook.settled`. The fact uses the hook finish time and `hook:<run_id>` as its idempotency key. Step records stay local. If posting fails, the hook keeps its own exit status and the JSONL record remains available for replay.
 
@@ -37,9 +37,12 @@ The command reports created, existing, and failed counts. Repeating it reports t
 
 ## Optimized execution policy
 
-Pre-commit checks run concurrently. Workspace builds use package-manifest dependencies to run
-independent packages in bounded topological layers; set `ASP_BUILD_CONCURRENCY` to override the
-default concurrency.
+Pre-commit runs two checks concurrently, both on staged changes only: `gitleaks` and Biome.
+Builds, boundary checks and public-surface validation are not hooks; `just verify` runs them.
+
+Workspace builds (`bun run build:ordered`) use package-manifest dependencies to run independent
+packages in bounded topological layers; set `ASP_BUILD_CONCURRENCY` to override the default
+concurrency.
 
 Pre-push preserves Git's stdin through the timing/scope wrapper. Its configured Lefthook
 command posts a best-effort push fact through `wrkp git push`, without running workspace
@@ -53,7 +56,3 @@ changed workspace and its downstream consumers when supplied a change set, and f
 the full allowlist for ambiguous or repository-wide changes. Independent suites run with bounded
 concurrency; set `ASP_TEST_CONCURRENCY` to override the default. Direct `bun run test:fast`
 calls have no pushed change set and therefore run the full allowlist.
-
-Public-surface validation runs only when a workspace package manifest, package source, baseline, or
-the checker itself changes. Documentation-only and unrelated tooling changes are recorded as
-skipped steps, so the timing history preserves those decisions.
