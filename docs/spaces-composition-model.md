@@ -167,6 +167,32 @@ reasoning_effort = "high"
 presentation = false
 ```
 
+## Project-specific agent priming
+
+Add this table to Mable's existing `agent-profile.toml` to give her a
+Cardo-only startup paragraph. Replace the example text with the desired prompt.
+
+```toml
+[priming_append_by_project]
+cardo = """
+Your Cardo-specific startup paragraph goes here.
+"""
+```
+
+Keys are exact, case-sensitive project IDs. A seat uses its assigned ID, so a
+Cardo seat in a differently named worktree still matches `cardo`. For a direct
+CLI run, `asp run mable@cardo --project <path>` supplies the project ID explicitly.
+The table is scoped to the agent profile that declares it.
+
+The compiler starts with the profile's inline `priming` or the contents of
+`priming_file` relative to the agent root. It adds the matching nonempty text,
+separated from a nonempty base by one newline. With a missing or empty base,
+the matching text becomes the profile priming on its own. An empty entry has no
+effect. A target's `priming` replaces the assembled profile prompt, including
+when explicitly set to the empty string. A target's `priming_append` follows
+the assembled profile priming under the existing target rules. Launches that
+omit priming and continuation launches skip the project-specific addition.
+
 ## Resolution outputs
 
 Resolving a project's targets against the space refs produces `asp-lock.json`

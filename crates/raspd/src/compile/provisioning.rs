@@ -27,11 +27,12 @@ pub(super) struct CodexDefaults {
     pub(super) sandbox_mode: Option<String>,
 }
 
-/// The profile's priming (inline, else its file) under the target's
+/// The profile's base and project-specific priming under the target's
 /// `priming` / `priming_append`.
 pub(super) fn effective_priming(
     profile: &Profile,
     agent_root: &str,
+    project_id: Option<&str>,
     target: Option<&J>,
 ) -> Result<Option<String>, Fwd> {
     let priming = match profile.typed.priming.as_deref().filter(|p| !p.is_empty()) {
@@ -49,6 +50,7 @@ pub(super) fn effective_priming(
             None => None,
         },
     };
+    let priming = profile.typed.append_project_priming(priming, project_id);
     Ok(match target {
         None => priming,
         Some(t) => match (t.get("priming"), t.get("priming_append")) {

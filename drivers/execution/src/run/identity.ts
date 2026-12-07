@@ -20,6 +20,20 @@ import { combinePrompts } from './util.js'
 
 const DEFAULT_RUN_TASK_ID = 'primary'
 
+export function resolveRunProjectId(
+  projectPath: string,
+  aspHome: string | undefined,
+  projectId: string | undefined,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return (
+    projectId ??
+    inferProjectIdFromCwd({ cwd: projectPath, aspHome }) ??
+    env['ASP_PROJECT'] ??
+    basename(projectPath)
+  )
+}
+
 export interface RunIdentity {
   agentId: string | undefined
   projectId: string
@@ -50,12 +64,7 @@ export function resolveRunIdentity(args: ResolveRunIdentityArgs): RunIdentity {
   const env = args.env ?? process.env
   const combinedPrompt = combinePrompts(args.defaultPrompt, args.userPrompt)
   const agentId = agentProfile ? basename(agentProfile.agentRoot) : undefined
-  const inferredProjectId = inferProjectIdFromCwd({
-    cwd: projectPath,
-    ...(aspHome !== undefined ? { aspHome } : {}),
-  })
-  const projectId =
-    args.projectId ?? inferredProjectId ?? env['ASP_PROJECT'] ?? basename(projectPath)
+  const projectId = resolveRunProjectId(projectPath, aspHome, args.projectId, env)
   const taskId = args.taskId ?? env['ASP_TASK_ID'] ?? DEFAULT_RUN_TASK_ID
   const expansionContext = agentProfile
     ? {

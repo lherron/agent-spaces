@@ -173,6 +173,7 @@ export function planProjectTargetRuntime(
   options: {
     aspHome: string
     projectPath: string
+    primingProjectId?: string | undefined
     /** Already selected by the compiler/catalog; drivers do not re-resolve it. */
     execution: ResolvedHarnessAdapter
   }
@@ -187,7 +188,11 @@ export function planProjectTargetRuntime(
     : undefined
   assertResolvedAdapter(options.execution)
   const { harnessId, adapter } = options.execution
-  const primingPrompt = resolveAgentPrimingPromptForRun(target, agentProfile)
+  const primingPrompt = resolveAgentPrimingPromptForRun(
+    target,
+    agentProfile,
+    options.primingProjectId
+  )
   const effectiveManifest =
     agentDefaults !== undefined
       ? buildSyntheticRunManifest(manifest, targetName, agentDefaults, harnessId, primingPrompt)

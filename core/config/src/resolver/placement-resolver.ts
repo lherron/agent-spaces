@@ -15,8 +15,9 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseToml } from '@iarna/toml'
+import { parseScopeHandle, parseScopeRef } from 'agent-scope'
 import {
   mergeAgentWithProjectTarget,
   parseAgentProfile,
@@ -148,6 +149,23 @@ interface PlacementMaterializationResolution {
   materialization: ResolvedPlacementMaterialization
 }
 
+function resolvePrimingProjectId(placement: RuntimePlacement): string | undefined {
+  const scopeRef = placement.correlation?.sessionRef?.scopeRef
+  if (scopeRef) {
+    try {
+      return parseScopeRef(scopeRef).projectId
+    } catch {
+      try {
+        const projectId = parseScopeHandle(scopeRef).projectId
+        if (projectId !== undefined) return projectId
+      } catch {
+        // An unmanaged scope uses the placement root, as in prompt expansion.
+      }
+    }
+  }
+  return placement.projectRoot ? basename(resolve(placement.projectRoot)) : undefined
+}
+
 /**
  * Extract materialization inputs and compose-space list from a RuntimeBundleRef.
  */
@@ -160,7 +178,11 @@ function resolvePlacementMaterialization(
   switch (bundle.kind) {
     case 'agent-project': {
       const projectTarget = loadProjectTargetOptional(bundle.projectRoot, bundle.agentName)
-      const primingPrompt = resolveAgentPrimingPrompt(profile, placement.agentRoot)
+      const primingPrompt = resolveAgentPrimingPrompt(
+        profile,
+        placement.agentRoot,
+        resolvePrimingProjectId(placement)
+      )
       const effective = mergeAgentWithProjectTarget(
         {
           ...profile,

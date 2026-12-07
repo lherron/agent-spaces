@@ -825,6 +825,10 @@ fn resolve_steps(request: &J, env: &Env) -> Step<Answer> {
             }
         }
     }
+    let priming_project_id = marker_project_id
+        .clone()
+        .or_else(|| project_root.as_deref().map(basename));
+    let priming = profile.append_project_priming(priming, priming_project_id.as_deref());
     if let Some(p) = &priming {
         priming_source = valid_source(p);
     }

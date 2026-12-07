@@ -549,6 +549,7 @@ export function parseAgentProfile(content: string, filePath?: string): AgentRunt
       'identity',
       'priming',
       'priming_file',
+      'priming_append_by_project',
       'instructions',
       'session',
       'spaces',
@@ -617,6 +618,23 @@ export function parseAgentProfile(content: string, filePath?: string): AgentRunt
 
   if (profile.priming !== undefined && profile.priming_file !== undefined) {
     fail(source, '/priming_file', 'cannot set both priming and priming_file', 'conflict')
+  }
+
+  const projectPriming = parsed['priming_append_by_project']
+  if (projectPriming !== undefined) {
+    const path = '/priming_append_by_project'
+    if (!isPlainObject(projectPriming) || projectPriming instanceof Date) {
+      fail(source, path, 'must be a table', 'type')
+    }
+    profile.priming_append_by_project = Object.fromEntries(
+      Object.entries(projectPriming).map(([projectId, prompt]) => {
+        const entryPath = `${path}/${projectId}`
+        const error = validateToken(projectId, 'projectId')
+        if (error !== undefined) fail(source, entryPath, error, 'pattern')
+        if (typeof prompt !== 'string') fail(source, entryPath, 'must be a string', 'type')
+        return [projectId, prompt]
+      })
+    )
   }
 
   if (parsed['instructions'] !== undefined) {

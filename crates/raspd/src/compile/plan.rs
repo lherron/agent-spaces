@@ -193,7 +193,19 @@ pub(super) fn classify_compile(
     phases.lap("resolve");
 
     // resolvePlacementContext({ ...placement, dryRun: true }).
-    let effective_priming = provisioning::effective_priming(&profile, &agent_root, project_target)?;
+    let priming_project_id = if src.has_session_ref() {
+        scoped.project_id.clone()
+    } else {
+        src.project_root
+            .as_deref()
+            .map(|root| basename(&resolve(&[root])))
+    };
+    let effective_priming = provisioning::effective_priming(
+        &profile,
+        &agent_root,
+        priming_project_id.as_deref(),
+        project_target,
+    )?;
     let compose = provisioning::compose(&profile.raw, src.run_mode.as_deref(), project_target);
     let claude = provisioning::claude_defaults(&profile, project_target);
     let defaults = match selection.harness {

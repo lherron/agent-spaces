@@ -70,6 +70,7 @@ export interface AgentRuntimeProfile {
   identity?: AgentIdentity | undefined
   priming?: string | undefined
   priming_file?: string | undefined
+  priming_append_by_project?: Record<string, string> | undefined
   instructions?: AgentProfileInstructions | undefined
   session?: AgentProfileSession | undefined
   spaces?: AgentProfileSpaces | undefined

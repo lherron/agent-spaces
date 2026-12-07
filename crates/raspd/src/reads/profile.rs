@@ -54,9 +54,27 @@ pub struct Profile {
     pub identity_avatar: Option<String>,
     pub priming: Option<String>,
     pub priming_file: Option<String>,
+    pub priming_append_by_project: std::collections::BTreeMap<String, String>,
 }
 
 impl Profile {
+    pub fn append_project_priming(
+        &self,
+        base: Option<String>,
+        project_id: Option<&str>,
+    ) -> Option<String> {
+        let addition = project_id
+            .and_then(|id| self.priming_append_by_project.get(id))
+            .filter(|prompt| !prompt.is_empty());
+        match addition {
+            Some(prompt) => match base.filter(|p| !p.is_empty()) {
+                Some(base) => Some(format!("{base}\n{prompt}")),
+                None => Some(prompt.clone()),
+            },
+            None => base,
+        }
+    }
+
     pub fn scalar(&self, key: &str) -> Option<&J> {
         self.provisioning
             .as_ref()?
@@ -528,6 +546,7 @@ pub fn parse(content: &str) -> R<Profile> {
             "identity",
             "priming",
             "priming_file",
+            "priming_append_by_project",
             "instructions",
             "session",
             "spaces",
@@ -587,6 +606,24 @@ pub fn parse(content: &str) -> R<Profile> {
     }
     if profile.priming.is_some() && profile.priming_file.is_some() {
         return fail("/priming_file", "cannot set both priming and priming_file");
+    }
+    if let Some(additions) = parsed.get("priming_append_by_project") {
+        let path = "/priming_append_by_project";
+        if !additions.is_record() {
+            return fail(path, "must be a table");
+        }
+        for (project_id, value) in additions.js_entries() {
+            let entry_path = format!("{path}/{project_id}");
+            if let Some(error) = validate_token(project_id, "projectId") {
+                return fail(&entry_path, &error);
+            }
+            let J::Str(prompt) = value else {
+                return fail(&entry_path, "must be a string");
+            };
+            profile
+                .priming_append_by_project
+                .insert(project_id.to_owned(), prompt.clone());
+        }
     }
     if let Some(instructions) = parsed.get("instructions") {
         if !instructions.is_record() {

@@ -196,15 +196,18 @@ export function mergePrimingPrompt(
 
 export function resolveAgentPrimingPrompt(
   profile: AgentRuntimeProfile,
-  agentRoot: string
+  agentRoot: string,
+  projectId?: string
 ): string | undefined {
-  if (profile.priming) {
-    return profile.priming
+  const base =
+    profile.priming ||
+    (profile.priming_file ? readFileSync(join(agentRoot, profile.priming_file), 'utf8') : undefined)
+  const additions = profile.priming_append_by_project
+  if (additions === undefined || projectId === undefined || !Object.hasOwn(additions, projectId)) {
+    return base
   }
-  if (profile.priming_file) {
-    return readFileSync(join(agentRoot, profile.priming_file), 'utf8')
-  }
-  return undefined
+  const addition = additions[projectId]
+  return addition ? (base ? `${base}\n${addition}` : addition) : base
 }
 
 export function mergeAgentWithProjectTarget(

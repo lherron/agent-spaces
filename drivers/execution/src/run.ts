@@ -56,6 +56,7 @@ import {
   type RunSystemPromptBudget,
   materializeRunSystemPrompt,
   resolveRunIdentity,
+  resolveRunProjectId,
 } from './run/identity.js'
 import {
   type PlacementRuntimeModelResolution,
@@ -239,9 +240,15 @@ export async function run(targetName: string, options: RunOptions): Promise<RunR
   const manifest = await loadProjectManifest(options.projectPath, aspHome)
   debugLog('manifest ok')
 
+  const resolvedProjectId = resolveRunProjectId(
+    options.projectPath,
+    options.aspHome,
+    options.projectId
+  )
   const runtimePlan = planProjectTargetRuntime(manifest, targetName, {
     aspHome,
     projectPath: options.projectPath,
+    primingProjectId: options.continuationKey ? undefined : resolvedProjectId,
     execution: options.execution,
   })
   debugLog('plan ok')
@@ -302,7 +309,7 @@ export async function run(targetName: string, options: RunOptions): Promise<RunR
     aspHome: options.aspHome,
     defaultPrompt,
     userPrompt: options.prompt,
-    projectId: options.projectId,
+    projectId: resolvedProjectId,
     taskId: options.taskId,
   })
   const materializationIdentity =

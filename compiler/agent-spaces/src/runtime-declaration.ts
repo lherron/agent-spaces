@@ -1,5 +1,5 @@
 import { constants, accessSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import {
   buildRuntimeBundleRef,
@@ -262,7 +262,11 @@ async function resolveObservedRuntimeDeclaration(
   let priming: string | undefined
   let primingSource: SourceObservation = { state: 'absent', code: 'not_declared' }
   try {
-    priming = resolveAgentPrimingPrompt(profile, agentRoot)
+    priming = resolveAgentPrimingPrompt(
+      profile,
+      agentRoot,
+      markerProjectId ?? (projectRoot ? basename(projectRoot) : undefined)
+    )
     if (priming !== undefined) primingSource = validSource(priming)
   } catch (error) {
     if (isSourceReadError(error)) {

@@ -82,14 +82,15 @@ export function resolveAgentPrimingPromptForRun(
         priming_append?: string | undefined
       }
     | undefined,
-  agentProfile: LoadedAgentProfile | undefined
+  agentProfile: LoadedAgentProfile | undefined,
+  projectId?: string
 ): string | undefined {
   if (target?.priming !== undefined) {
     return target.priming
   }
 
   const basePrompt = agentProfile
-    ? resolveAgentPrimingPrompt(agentProfile.profile, agentProfile.agentRoot)
+    ? resolveAgentPrimingPrompt(agentProfile.profile, agentProfile.agentRoot, projectId)
     : undefined
 
   if (target?.priming_append) {
