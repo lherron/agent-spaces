@@ -52,7 +52,13 @@ export const ORACLE = join(BUN_REPLIES, '_oracle.json')
 
 export type NativeSpec = {
   /** Every case of a native row (and of a split row's native part), in run order. */
-  cases: { id: string; reason: string; expect?: 'success' }[]
+  cases: {
+    id: string
+    reason: string
+    expect?: 'success'
+    bothModes?: boolean
+    exactRefusal?: boolean
+  }[]
   /** Cases where raspd deliberately answers differently from Bun. */
   departures: { case: string; reason: string; why: string }[]
 }
@@ -143,7 +149,9 @@ export async function captureNative(
   binary: string,
   subject: 'raspd' | 'bun',
   identity: ReleaseIdentity,
-  only?: RegExp
+  only?: RegExp,
+  mode: 'sole' | 'fronted' = 'sole',
+  casesToCapture?: ReadonlySet<string>
 ): Promise<Record<string, Capture & { params: unknown }>> {
   const unlock = await lock()
   const out: Record<string, Capture & { params: unknown }> = {}
@@ -153,7 +161,10 @@ export async function captureNative(
     mkdirSync(NATIVE_SCRATCH, { recursive: true })
     // Seat umasks (077) would give the restored stage other modes than the seed.
     const umask = process.umask(0o022)
-    const rig = await startRig(NATIVE_SCRATCH, binary, [], subject, identity)
+    // An absent upstream exposes any accidental relay of a native case.
+    const extraArgs =
+      mode === 'fronted' ? ['--upstream', join(NATIVE_SCRATCH, 'no-upstream.sock')] : []
+    const rig = await startRig(NATIVE_SCRATCH, binary, extraArgs, subject, identity)
     try {
       const seed = join(NATIVE_SCRATCH, 'seed')
       cpSync(rig.stage.base, seed, {
@@ -166,6 +177,7 @@ export async function captureNative(
       const seedTree = treeManifest(rig.stage.base, new Map())
       const cases = await loadCases()
       for (const { id } of spec.cases) {
+        if (casesToCapture && !casesToCapture.has(id)) continue
         if (only && !only.test(id)) continue
         const pc = cases.get(id)
         if (pc === undefined) throw new Error(`native case ${id} is missing from cases/`)
@@ -264,7 +276,8 @@ export function compareNative(
   id: string,
   pc: ProbeCase,
   bunCapture: Capture & { params: unknown },
-  raspdCapture: Capture & { params: unknown }
+  raspdCapture: Capture & { params: unknown },
+  exactRefusal = false
 ): Verdict {
   const problems: string[] = []
   let [bun, raspd] = [bunCapture, raspdCapture]
@@ -274,6 +287,14 @@ export function compareNative(
     const got = refusalOf(raspd.method, pick(raspd))
     if (JSON.stringify(got) !== JSON.stringify(bunRefusal))
       problems.push(`Bun refused ${JSON.stringify(bunRefusal)}, raspd ${JSON.stringify(got)}`)
+    if (exactRefusal) {
+      if (!Bun.deepEquals(bun.params, raspd.params))
+        problems.push('request differs from the recorded one (rerun record-bun.ts)')
+      if (!Bun.deepEquals(pick(bun), pick(raspd)))
+        problems.push('refusal reply differs from the recorded Bun reply')
+      if (!Bun.deepEquals(bun.tree, raspd.tree))
+        problems.push('refusal stage differs from the recorded Bun stage')
+    }
     return { id, bun: 'refusal', problems }
   }
   if (JSON.stringify(bun.params) !== JSON.stringify(raspd.params))
@@ -314,7 +335,9 @@ export function compareNative(
   }
 }
 
-export function readBunCapture(id: string): (Capture & { params: unknown }) | undefined {
+export function readBunCapture(
+  id: string
+): (Capture & { params: unknown; oracle?: ReleaseIdentity }) | undefined {
   const path = join(BUN_REPLIES, `${id}.json`)
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
 }

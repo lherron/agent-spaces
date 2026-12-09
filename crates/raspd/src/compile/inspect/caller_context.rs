@@ -43,6 +43,7 @@ pub(super) fn inspect_authority(
                 authority::native_failure(Fwd {
                     reason: error.reason,
                     detail: None,
+                    compile_message: None,
                 })
             })?;
             (None, Some(message))

@@ -130,8 +130,17 @@ pub(super) fn resolve_selection(
         .get("bundle")
         .and_then(|b| b.get("agentName"))
         .and_then(J::as_str);
-    if basename(agent_root) != agent_id || agent_name.is_some_and(|n| n != agent_id) {
-        return Err(fwd(crate::reason!("configured_context_mismatch")).into());
+    let root_name = basename(agent_root);
+    if let Some(mismatch) = [Some(root_name.as_str()), agent_name]
+        .into_iter()
+        .flatten()
+        .find(|name| *name != agent_id)
+    {
+        return Err(fwd(crate::reason!("configured_context_mismatch"))
+            .with_compile_message(format!(
+                "Compilation agent {agent_id} disagrees with explicit context identity {mismatch}"
+            ))
+            .into());
     }
     let profile_layer: Vec<(String, J)> = {
         let scalars = J::Obj(profile.typed.provisioning.clone().unwrap_or_default());
@@ -226,6 +235,9 @@ pub(super) fn resolve_selection(
             crate::reason!("unsupported_model"),
             picked("model", &model_id, &model),
         )
+        .with_compile_message(format!(
+            "Harness {harness_id} does not support model {model_id} from {provider_id}"
+        ))
         .into());
     }
     let presentation = layers.iter().find_map(|(source, layer)| {

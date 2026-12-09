@@ -1,0 +1,414 @@
+{
+  "method": "aspc.inspectRuntimePlacement",
+  "params": {
+    "schemaVersion": "aspc-inspect-runtime-placement-request/v1",
+    "context": {
+      "agentId": "p-inspect-priming",
+      "agentRoot": "/private/tmp/raspd-sole-native/stage/agents/p-inspect-priming",
+      "project": {
+        "mode": "root",
+        "projectRoot": "/private/tmp/raspd-sole-native/stage/project",
+        "projectId": "project"
+      },
+      "cwd": "/private/tmp/raspd-sole-native/stage/project",
+      "runMode": "task",
+      "taskId": "T-11951",
+      "provisionDirectives": {
+        "harness": "claude"
+      }
+    },
+    "preparationCorrelation": {
+      "sessionRef": {
+        "scopeRef": "agent:p-inspect-priming:project:project:task:T-11951",
+        "laneRef": "main"
+      },
+      "hostSessionId": "hsid-inspect",
+      "generation": 1,
+      "runtimeId": "rt-inspect",
+      "invocationId": "inv-inspect",
+      "initialInputId": "input-inspect",
+      "runId": "run-inspect"
+    },
+    "dispatchEnv": {
+      "AGENT_SCOPE_REF": "agent:p-inspect-priming:project:project:task:T-11951",
+      "AGENT_LANE_REF": "main",
+      "AGENT_TASK": "T-11951"
+    }
+  },
+  "replies": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "facadeInfo": {
+          "name": "aspc-facade",
+          "version": "0.1.1"
+        },
+        "protocolVersion": "aspc/0.1",
+        "capabilities": {
+          "catalogAgents": true,
+          "inspectAgent": true,
+          "catalogAgentInspection": true,
+          "inspectAgentSelection": true,
+          "compileHarnessInvocation": true,
+          "resolveRuntimeDeclaration": true,
+          "inspectRuntimePlacement": true,
+          "inspectRuntimePlacementPreparationCorrelation": true,
+          "inspectRuntimePlacementPreparationTaskContext": true,
+          "observeRuntimeCapability": true,
+          "observeContinuationArtifact": true,
+          "prepareProcessInvocation": true,
+          "prepareProcessInvocationTaskContext": true,
+          "cohostedBroker": false,
+          "transports": [
+            "unix-jsonrpc-ndjson"
+          ]
+        },
+        "release": {
+          "releaseId": "asp-be52e3ad2d17-20261207T164500Z-bd1afb",
+          "sourceCommit": "be52e3ad2d170f83ab45291958b72f80290c2ce9",
+          "builtAt": "2026-12-07T16:45:00.722Z"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "schemaVersion": "aspc-inspect-runtime-placement-response/v1",
+        "ok": true,
+        "declaration": {
+          "schemaVersion": "aspc-resolve-runtime-declaration-response/v1",
+          "ok": true,
+          "evaluatedAt": "2026-12-09T13:16:41.795Z",
+          "contextHash": "63e0d630e2da02926fdbea9ce2ddc2f40affa7f740b734376973dc36f1be9ad8",
+          "agentSources": {
+            "aspHome": "/private/tmp/raspd-sole-native/stage/asp-home",
+            "agentsRoot": "/private/tmp/raspd-sole-native/stage/agents",
+            "provenance": "caller-agent-root"
+          },
+          "markerProjectId": "project",
+          "searchedAgentRoots": [],
+          "source": {
+            "agentProfile": {
+              "state": "valid",
+              "code": "parsed",
+              "contentHash": "5e8b6426fd3de16133400d6345d2ad469912ba847aaed8f84d0e2a7b7121653a"
+            },
+            "projectTargets": {
+              "state": "absent",
+              "code": "not_declared"
+            },
+            "selectedTarget": {
+              "state": "absent",
+              "code": "not_declared"
+            },
+            "priming": {
+              "state": "valid",
+              "code": "parsed",
+              "contentHash": "87c1d0b3aa3168e432540d96bdc6c6fa6fb16ee3632650f2e3ab7a8dd8a608fd"
+            }
+          },
+          "identity": {
+            "operator": false
+          },
+          "policy": {
+            "placement": {
+              "pins": {},
+              "homes": {}
+            }
+          },
+          "baselineProvisioning": {
+            "scalars": {
+              "yolo": false,
+              "remote": false
+            }
+          },
+          "provisioning": {
+            "scalars": {
+              "yolo": false,
+              "remote": false,
+              "harness": "claude"
+            },
+            "effectiveHarness": "claude"
+          },
+          "priming": {
+            "content": "# caf�\nPriming",
+            "source": "priming.txt"
+          },
+          "placement": {
+            "agentRoot": "/private/tmp/raspd-sole-native/stage/agents/p-inspect-priming",
+            "projectRoot": "/private/tmp/raspd-sole-native/stage/project",
+            "cwd": "/private/tmp/raspd-sole-native/stage/project",
+            "runMode": "task",
+            "bundle": {
+              "kind": "agent-project",
+              "agentName": "p-inspect-priming",
+              "projectRoot": "/private/tmp/raspd-sole-native/stage/project"
+            }
+          },
+          "bundle": {
+            "ref": {
+              "kind": "agent-project",
+              "agentName": "p-inspect-priming",
+              "projectRoot": "/private/tmp/raspd-sole-native/stage/project"
+            },
+            "identity": "5448bd292861640753e61fc8b069f80d10469d954be0d897bd45712e7021ffe5"
+          },
+          "diagnostics": []
+        },
+        "inspection": {
+          "schemaVersion": "agent-inspection/v2",
+          "identity": {
+            "agentId": "p-inspect-priming",
+            "agentName": "p-inspect-priming",
+            "projectId": "project",
+            "mode": "task",
+            "scope": "agent:p-inspect-priming:project:project",
+            "taskId": "T-11951",
+            "lane": "main",
+            "harness": "claude",
+            "presentation": false
+          },
+          "parts": [
+            {
+              "kind": "prompt",
+              "partId": "prompt:prompt:soul",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "template",
+                    "sourceId": "context-section:prompt/0/soul",
+                    "sourceRef": "agent-root:///SOUL.md -> /private/tmp/raspd-sole-native/stage/agents/p-inspect-priming/SOUL.md"
+                  }
+                ]
+              },
+              "value": {
+                "zone": "prompt",
+                "name": "soul",
+                "sourceType": "file",
+                "order": 0,
+                "content": "# p-inspect-priming\n\nProbe agent.\n"
+              }
+            },
+            {
+              "kind": "prompt",
+              "partId": "prompt:prompt:heartbeat",
+              "disposition": {
+                "kind": "skipped",
+                "reason": "predicate"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "template",
+                    "sourceId": "context-section:prompt/1/heartbeat",
+                    "sourceRef": "agent-root:///HEARTBEAT.md -> /private/tmp/raspd-sole-native/stage/agents/p-inspect-priming/HEARTBEAT.md"
+                  }
+                ]
+              },
+              "value": {
+                "zone": "prompt",
+                "name": "heartbeat",
+                "sourceType": "file",
+                "order": 1
+              }
+            },
+            {
+              "kind": "capability",
+              "partId": "capability:runtime-plan",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "runtime-plan",
+                    "sourceId": "canonical-compile",
+                    "sourceRef": "agent-runtime-plan/v2"
+                  }
+                ]
+              },
+              "value": {
+                "capabilityId": "runtime-plan",
+                "enabled": true
+              }
+            },
+            {
+              "kind": "runtime-setting",
+              "partId": "runtime-setting:locked-env-keys",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "runtime-plan",
+                    "sourceId": "canonical-compile",
+                    "sourceRef": "agent-runtime-plan/v2"
+                  }
+                ]
+              },
+              "value": {
+                "settingId": "locked-env-keys",
+                "value": [
+                  "AGENTCHAT_ID",
+                  "ASP_AGENT_CACHE_DIR",
+                  "ASP_AGENT_LOG_DIR",
+                  "ASP_AGENT_NAME",
+                  "ASP_AGENT_ROOT",
+                  "ASP_AGENT_STATE_DIR",
+                  "ASP_AGENT_VAR_DIR",
+                  "ASP_HOME",
+                  "ASP_PLUGIN_ROOT",
+                  "ASP_PRIMING_PROMPT",
+                  "ASP_PROJECT",
+                  "ASP_PROJECT_ID",
+                  "ASP_PROJECT_ROOT",
+                  "ASP_PROJECT_STATE_DIR"
+                ]
+              }
+            },
+            {
+              "kind": "harness",
+              "partId": "harness:selected",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "runtime-plan",
+                    "sourceId": "canonical-compile",
+                    "sourceRef": "agent-runtime-plan/v2"
+                  }
+                ]
+              },
+              "value": {
+                "family": "claude",
+                "runtime": "claude-code",
+                "provider": "anthropic"
+              }
+            },
+            {
+              "kind": "model",
+              "partId": "model:selected",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "runtime-plan",
+                    "sourceId": "canonical-compile",
+                    "sourceRef": "agent-runtime-plan/v2"
+                  }
+                ]
+              },
+              "value": {
+                "provider": "anthropic",
+                "modelId": "opus[1m]"
+              }
+            },
+            {
+              "kind": "artifact",
+              "partId": "artifact:bundle",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "runtime-plan",
+                    "sourceId": "canonical-compile",
+                    "sourceRef": "agent-runtime-plan/v2"
+                  }
+                ]
+              },
+              "value": {
+                "artifactKind": "bundle",
+                "bundleIdentity": "bundle:4060e39a4a6717fe"
+              }
+            },
+            {
+              "kind": "execution-profile",
+              "partId": "execution-profile:profile_a4df2c2692c2eaa2c311ed03569f51d5",
+              "disposition": {
+                "kind": "effective"
+              },
+              "provenance": {
+                "contributions": [
+                  {
+                    "kind": "runtime-plan",
+                    "sourceId": "canonical-compile",
+                    "sourceRef": "agent-runtime-plan/v2"
+                  }
+                ]
+              },
+              "value": {
+                "profileId": "profile_a4df2c2692c2eaa2c311ed03569f51d5",
+                "controllerKind": "claude-code-tmux",
+                "configuration": {
+                  "recipeId": "claude-code"
+                }
+              }
+            }
+          ],
+          "completeness": {
+            "kind": "complete"
+          },
+          "freshness": {
+            "kind": "unknown",
+            "reason": "The canonical compile produced no lock hash"
+          },
+          "diagnostics": []
+        },
+        "prompt": {
+          "state": "present",
+          "value": {
+            "systemPrompt": "# p-inspect-priming\n\nProbe agent.\n",
+            "systemPromptMode": "replace",
+            "primingPrompt": "# caf�\nPriming",
+            "promptSectionSizes": [
+              {
+                "name": "prompt.soul",
+                "chars": 34
+              }
+            ],
+            "reminderSectionSizes": [],
+            "promptTotalChars": 34,
+            "reminderTotalChars": 0,
+            "totalContextChars": 34,
+            "nearMaxChars": false
+          }
+        },
+        "effectiveEnvironmentHash": "7235986a034e3a929a1dbc5ad75aec985f1507cd7320dc49f94ca797a365e943"
+      }
+    }
+  ],
+  "tree": {
+    "agents/p-inspect-priming/SOUL.md": "file 644 282ca5050011164666d909489b82ff061dcc3ba5bb0c1d430e7e63dfe56d69ba",
+    "agents/p-inspect-priming/agent-profile.toml": "file 644 bc63e704b26bea94445adbe47c4f75da56d26b78d4369fad29b2df19269dc7dd",
+    "agents/p-inspect-priming/priming.txt": "file 644 744b75127318d3bf547ad455518d1ba783d552a0dfc104e703fa4caa228faf1a",
+    "agents/p-inspect-priming/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
+    "asp-home/codex-homes/project_p-inspect-priming/bundles/.versions/cf0223c4fe148786a112159450c142b4f26b447b209f3d036ded8292b5231aa9/p-inspect-priming/claude/.asp-materialized.json": "file 644 94210c6adecf48dec5ff9cbe0cdc3881dc0ebae1e9a98004c1ba2c16a01c6536",
+    "asp-home/codex-homes/project_p-inspect-priming/bundles/.versions/cf0223c4fe148786a112159450c142b4f26b447b209f3d036ded8292b5231aa9/p-inspect-priming/claude/.asp-runtime-artifacts/system-prompts/28/282ca5050011164666d909489b82ff061dcc3ba5bb0c1d430e7e63dfe56d69ba/system-prompt.md": "file 644 282ca5050011164666d909489b82ff061dcc3ba5bb0c1d430e7e63dfe56d69ba",
+    "asp-home/codex-homes/project_p-inspect-priming/bundles/.versions/cf0223c4fe148786a112159450c142b4f26b447b209f3d036ded8292b5231aa9/p-inspect-priming/claude/plugins/000-p-inspect-priming-agent/.claude-plugin/plugin.json": "file 644 ff67a487f5784655bc48b0c625ebab86f344766ef00a598b9a1e88982aff8b56",
+    "asp-home/codex-homes/project_p-inspect-priming/bundles/.versions/cf0223c4fe148786a112159450c142b4f26b447b209f3d036ded8292b5231aa9/p-inspect-priming/claude/plugins/000-p-inspect-priming-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
+    "asp-home/codex-homes/project_p-inspect-priming/bundles/.versions/cf0223c4fe148786a112159450c142b4f26b447b209f3d036ded8292b5231aa9/p-inspect-priming/claude/settings.json": "file 644 6644612e77d3cf7cac6c538e982c5240f6c908f9651bd29af36b016e2d7f394c",
+    "asp-home/codex-homes/project_p-inspect-priming/bundles/.versions/cf0223c4fe148786a112159450c142b4f26b447b209f3d036ded8292b5231aa9/p-inspect-priming/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
+    "asp-home/global-lock.json": "file 644 b296cc4347f66bae5ee3f2f2a54d40c8fbcb06fe7a718c91af18b45023ca9333",
+    "asp-home/tmp/locks/bundle-scope-1af46e93d8d5ae841b43ae95189b4ae9.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "asp-home/tmp/locks/lock-file-db691e722abd598e7db0504c74c48714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "claude-home/.claude.json": "file 600 71f065e607109d098f3f1a7228ea1b05ed2f5649bc977154d707f7efd3414a5b"
+  },
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-be52e3ad2d17-20261207T164500Z-bd1afb",
+    "sourceCommit": "be52e3ad2d170f83ab45291958b72f80290c2ce9",
+    "builtAt": "2026-12-07T16:45:00.722Z"
+  }
+}

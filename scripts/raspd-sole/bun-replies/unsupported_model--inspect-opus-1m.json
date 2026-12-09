@@ -1,0 +1,100 @@
+{
+  "method": "aspc.inspectRuntimePlacement",
+  "params": {
+    "schemaVersion": "aspc-inspect-runtime-placement-request/v1",
+    "context": {
+      "agentId": "p-inspect-model",
+      "agentRoot": "/private/tmp/raspd-sole-native/stage/agents/p-inspect-model",
+      "project": {
+        "mode": "root",
+        "projectRoot": "/private/tmp/raspd-sole-native/stage/project",
+        "projectId": "project"
+      },
+      "cwd": "/private/tmp/raspd-sole-native/stage/project",
+      "runMode": "task",
+      "taskId": "T-11951"
+    },
+    "preparationCorrelation": {
+      "sessionRef": {
+        "scopeRef": "agent:p-inspect-model:project:project:task:T-11951",
+        "laneRef": "main"
+      },
+      "hostSessionId": "hsid-inspect",
+      "generation": 1,
+      "runtimeId": "rt-inspect",
+      "invocationId": "inv-inspect",
+      "initialInputId": "input-inspect",
+      "runId": "run-inspect"
+    },
+    "dispatchEnv": {
+      "AGENT_SCOPE_REF": "agent:p-inspect-model:project:project:task:T-11951",
+      "AGENT_LANE_REF": "main",
+      "AGENT_TASK": "T-11951"
+    }
+  },
+  "replies": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "facadeInfo": {
+          "name": "aspc-facade",
+          "version": "0.1.1"
+        },
+        "protocolVersion": "aspc/0.1",
+        "capabilities": {
+          "catalogAgents": true,
+          "inspectAgent": true,
+          "catalogAgentInspection": true,
+          "inspectAgentSelection": true,
+          "compileHarnessInvocation": true,
+          "resolveRuntimeDeclaration": true,
+          "inspectRuntimePlacement": true,
+          "inspectRuntimePlacementPreparationCorrelation": true,
+          "inspectRuntimePlacementPreparationTaskContext": true,
+          "observeRuntimeCapability": true,
+          "observeContinuationArtifact": true,
+          "prepareProcessInvocation": true,
+          "prepareProcessInvocationTaskContext": true,
+          "cohostedBroker": false,
+          "transports": [
+            "unix-jsonrpc-ndjson"
+          ]
+        },
+        "release": {
+          "releaseId": "asp-be52e3ad2d17-20261207T164500Z-bd1afb",
+          "sourceCommit": "be52e3ad2d170f83ab45291958b72f80290c2ce9",
+          "builtAt": "2026-12-07T16:45:00.722Z"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "schemaVersion": "aspc-inspect-runtime-placement-response/v1",
+        "ok": false,
+        "declaration": {
+          "schemaVersion": "aspc-resolve-runtime-declaration-response/v1",
+          "ok": false,
+          "failure": {
+            "kind": "unavailable",
+            "code": "inspection_failed",
+            "message": "Harness codex-hrcpty does not support model opus[1m] from openai-codex"
+          }
+        }
+      }
+    }
+  ],
+  "tree": {
+    "agents/p-inspect-model/SOUL.md": "file 644 130b233c3b3feb254a6aabe8a72cf1ff7b1a2619e81da109422521195fcc163c",
+    "agents/p-inspect-model/agent-profile.toml": "file 644 d3ba1fbc0ac18a1c1f2a3340145637ab88564db041b16e5dd1f7de49d23dba1f",
+    "agents/p-inspect-model/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04"
+  },
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-be52e3ad2d17-20261207T164500Z-bd1afb",
+    "sourceCommit": "be52e3ad2d170f83ab45291958b72f80290c2ce9",
+    "builtAt": "2026-12-07T16:45:00.722Z"
+  }
+}

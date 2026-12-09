@@ -140,6 +140,15 @@ impl Reason {
 pub struct Fwd {
     pub reason: Reason,
     pub detail: Option<String>,
+    /// The canonical compile diagnostic when a caller embeds it in a reply.
+    pub compile_message: Option<String>,
+}
+
+impl Fwd {
+    pub fn with_compile_message(mut self, message: String) -> Self {
+        self.compile_message = Some(message);
+        self
+    }
 }
 
 // -- the table -----------------------------------------------------------------------

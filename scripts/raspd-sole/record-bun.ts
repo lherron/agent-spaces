@@ -31,7 +31,11 @@ const identity = {
 }
 const captures = await captureNative(aspd, 'bun', identity, only)
 mkdirSync(BUN_REPLIES, { recursive: true })
-writeFileSync(ORACLE, `${JSON.stringify(identity, null, 2)}\n`)
+// A filtered recording may use a newer release than the rest of the corpus.
+if (only === undefined) writeFileSync(ORACLE, `${JSON.stringify(identity, null, 2)}\n`)
 for (const [id, capture] of Object.entries(captures))
-  writeFileSync(join(BUN_REPLIES, `${id}.json`), `${JSON.stringify(capture, null, 2)}\n`)
+  writeFileSync(
+    join(BUN_REPLIES, `${id}.json`),
+    `${JSON.stringify({ ...capture, oracle: identity }, null, 2)}\n`
+  )
 console.log(`recorded ${Object.keys(captures).length} cases`)

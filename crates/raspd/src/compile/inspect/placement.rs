@@ -278,6 +278,9 @@ pub(super) fn participant_only_message(agent_root: &str) -> String {
 /// `inspection_failed` (inspectAgentForContext's `compiler_exception` and
 /// refusal diagnostics, joined); any other relays.
 fn compile_refused(f: Fwd, agent_root: &str) -> Result<J, Fwd> {
+    if let Some(message) = &f.compile_message {
+        return Ok(failure_reply("unavailable", "inspection_failed", message));
+    }
     let message = match (f.reason.as_str(), f.detail.as_deref()) {
         // launchRefusal, before anything is written.
         ("agent_participant_only", _) => participant_only_message(agent_root),

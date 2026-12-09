@@ -3,7 +3,7 @@
 //! they layer (`layerSessionMetadata`).
 use super::{Fwd, fwd};
 use crate::json::J;
-use crate::reads::jspath::{join, read_text};
+use crate::reads::jspath::{join, read_error, read_text};
 use crate::reads::{profile, targets};
 
 /// The validated agent profile: the raw TOML plus R2's typed reads.
@@ -15,7 +15,7 @@ pub struct Profile {
 pub fn read_profile(agent_root: &str) -> Result<Profile, Fwd> {
     let path = join(&[agent_root, "agent-profile.toml"]);
     let content = if std::path::Path::new(&path).exists() {
-        read_text(&path).map_err(|_| fwd(crate::reason!("source_read_unavailable")))?
+        read_provisioning_source(&path)?
     } else {
         "version = 4\n".to_owned()
     };
@@ -36,18 +36,32 @@ pub fn read_target(project_root: Option<&str>, agent_name: &str) -> Result<Optio
     let Some(path) = project_root.and_then(targets::project_targets_path) else {
         return Ok(None);
     };
-    let content = read_text(&path).map_err(|_| fwd(crate::reason!("source_read_unavailable")))?;
+    let content = read_provisioning_source(&path)?;
     let manifest = match targets::parse(&content, &path) {
         Ok(m) => m,
         Err(targets::TargetsError::Forward(r)) => return Err(fwd(r)),
-        Err(targets::TargetsError::Invalid(_)) => {
-            return Err(fwd(crate::reason!("project_targets_invalid")));
+        Err(targets::TargetsError::Invalid(message)) => {
+            return Err(fwd(crate::reason!("project_targets_invalid"))
+                .with_compile_message(format!("Invalid project targets {path}: {message}")));
         }
     };
     Ok(manifest
         .get("targets")
         .and_then(|t| t.get(agent_name))
         .cloned())
+}
+
+fn read_provisioning_source(path: &str) -> Result<String, Fwd> {
+    read_text(path).map_err(|error| {
+        let failure = fwd(crate::reason!("source_read_unavailable"));
+        match read_error(&error, path) {
+            Some(fs) => failure.with_compile_message(format!(
+                "Unable to read provisioning source {path}: {}",
+                fs.message
+            )),
+            None => failure,
+        }
+    })
 }
 
 /// `session.metadata` leaves of profile then target, as `layerSessionMetadata`.

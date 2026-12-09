@@ -57,6 +57,83 @@ function probeCase(id: string, reason: string, condition: string, swap: (path: s
 }
 
 const cases: ProbeCase[] = [
+  ...(
+    [
+      ['opus', 'codex-hrcpty', 'opus'],
+      ['gpt-6.2-sol', 'claude-hrcpty', 'gpt-6.2-sol'],
+      ['opus-1m', 'codex-hrcpty', 'opus[1m]'],
+    ] as const
+  ).map(([id, harness, model]) => ({
+    reason: 'unsupported_model',
+    id: `unsupported_model--inspect-${id}`,
+    method: 'aspc.inspectRuntimePlacement',
+    condition: `agent-profile model ${model} is unsupported by ${harness}`,
+    setup: (c: Ctx) =>
+      c.agent(
+        'p-inspect-model',
+        `${PROFILE}\n[provisioning]\nharness = "${harness}"\nmodel = "${model}"\n`
+      ),
+    params: (c: Ctx) => {
+      const p = inspectFor(c, 'p-inspect-model')
+      delete p.context.provisionDirectives
+      return p
+    },
+  })),
+  {
+    reason: 'configured_context_mismatch',
+    id: 'configured_context_mismatch--inspect',
+    method: 'aspc.inspectRuntimePlacement',
+    condition: "agentRoot's basename differs from context.agentId",
+    setup: (c) => c.agent('p-inspect-other', PROFILE),
+    params: (c) => {
+      const p = c.base('inspect:claude:preview')
+      p.context.agentRoot = join(c.stage.agentsRoot, 'p-inspect-other')
+      return p
+    },
+  },
+  {
+    reason: 'project_targets_invalid',
+    id: 'project_targets_invalid--inspect-cwd',
+    method: 'aspc.inspectRuntimePlacement',
+    condition: 'project mode none: the inspection compile reads invalid targets from cwd',
+    setup: (c) =>
+      c.write(
+        join(c.stage.projectRoot, 'project-agents.toml'),
+        'schema = 2\n[targets.pathmark-dev]\npriming = "a"\npriming_append = "b"\n'
+      ),
+    params: (c) => {
+      const p = c.base('inspect:claude:preview')
+      p.context.project = { mode: 'none' }
+      return p
+    },
+  },
+  {
+    reason: 'source_read_unavailable',
+    id: 'source_read_unavailable--inspect-cwd',
+    method: 'aspc.inspectRuntimePlacement',
+    condition: 'project mode none: the inspection compile cannot read the targets file in cwd',
+    setup: (c) => {
+      const manifest = join(c.stage.projectRoot, 'project-agents.toml')
+      c.write(manifest, 'schema = 2\n')
+      chmodSync(manifest, 0)
+    },
+    params: (c) => {
+      const p = c.base('inspect:claude:preview')
+      p.context.project = { mode: 'none' }
+      return p
+    },
+  },
+  {
+    reason: 'priming_file_unreadable',
+    id: 'priming_file_unreadable--inspect-latin1',
+    method: 'aspc.inspectRuntimePlacement',
+    condition: 'inspect a profile whose priming_file contains a non-UTF-8 byte',
+    setup: (c) => {
+      const root = c.agent('p-inspect-priming', 'version = 4\npriming_file = "priming.txt"\n')
+      writeFileSync(join(root, 'priming.txt'), LATIN1('Priming'))
+    },
+    params: (c) => inspectFor(c, 'p-inspect-priming'),
+  },
   {
     reason: 'soul_unreadable',
     id: 'soul_unreadable--latin1',

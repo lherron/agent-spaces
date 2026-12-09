@@ -28,6 +28,7 @@
  * by its whole reply and stage tree, the way the compare runner compares; a
  * Bun refusal by envelope and code. A mismatch fails unless native.json's
  * `departures` lists the case; a listed departure that matches fails too.
+ * Cases marked bothModes also run against fronted raspd with an absent upstream.
  *
  * Usage: bun scripts/raspd-sole/table-e2e.ts --raspd <binary>
  *          [--scratch <dir>] [--only <case-id regex>] [--out <results.json>] [--keep]
@@ -55,11 +56,12 @@ import {
   type Verdict,
   captureNative,
   compareNative,
+  loadCases,
   spec as nativeSpec,
   readBunCapture,
 } from './native.ts'
 import { checkOperations } from './operations.ts'
-import { drive, frame, logLines, startRig } from './rig.ts'
+import { type ReleaseIdentity, drive, frame, logLines, startRig } from './rig.ts'
 
 const repo = resolve(import.meta.dir, '..', '..')
 const arg = (name: string) => {
@@ -215,12 +217,8 @@ function treeDiff(a: Map<string, string>, b: Map<string, string>): string[] {
 }
 
 // -- the native half -----------------------------------------------------------------------
-async function nativeHalf(): Promise<(Verdict & { departed?: boolean })[]> {
-  const cases = new Map<string, ProbeCase>()
-  for (const m of readdirSync(join(import.meta.dir, 'cases')).filter((f) => f.endsWith('.ts'))) {
-    const mod = await import(join(import.meta.dir, 'cases', m))
-    for (const pc of mod.default as ProbeCase[]) cases.set(pc.id ?? pc.reason, pc)
-  }
+async function nativeHalf(mode: 'sole' | 'fronted'): Promise<(Verdict & { departed?: boolean })[]> {
+  const cases = await loadCases()
   const ids = new Set(nativeSpec.cases.map((c) => c.id))
   const departures = new Map(nativeSpec.departures.map((d) => [d.case, d]))
   for (const d of nativeSpec.departures)
@@ -231,18 +229,37 @@ async function nativeHalf(): Promise<(Verdict & { departed?: boolean })[]> {
     if (row?.disposition === 'native' && row.slice === 2)
       failures.push(`${id}: ${reason} is still a slice-2 placeholder row`)
   }
-  const identity = JSON.parse(readFileSync(ORACLE, 'utf8'))
-  const captured = await captureNative(raspd as string, 'raspd', identity, only)
-  const verdicts: (Verdict & { departed?: boolean })[] = []
-  for (const [id, mine] of Object.entries(captured)) {
+  const defaultOracle: ReleaseIdentity = JSON.parse(readFileSync(ORACLE, 'utf8'))
+  const groups = new Map<string, { oracle: ReleaseIdentity; ids: Set<string> }>()
+  const recordings = new Map<string, NonNullable<ReturnType<typeof readBunCapture>>>()
+  for (const { id, bothModes } of nativeSpec.cases) {
+    if ((only && !only.test(id)) || (mode === 'fronted' && !bothModes)) continue
     const bun = readBunCapture(id)
     if (bun === undefined) {
       failures.push(`${id}: no recorded Bun reply (run record-bun.ts)`)
       continue
     }
-    const v = compareNative(id, cases.get(id) as ProbeCase, bun, mine)
+    recordings.set(id, bun)
+    const oracle = bun.oracle ?? defaultOracle
+    const key = oracle.releaseId
+    const group = groups.get(key) ?? { oracle, ids: new Set<string>() }
+    group.ids.add(id)
+    groups.set(key, group)
+  }
+  const captured: Awaited<ReturnType<typeof captureNative>> = {}
+  for (const { oracle, ids } of groups.values())
+    Object.assign(captured, await captureNative(raspd as string, 'raspd', oracle, only, mode, ids))
+  const verdicts: (Verdict & { departed?: boolean })[] = []
+  for (const [id, bun] of recordings) {
+    const mine = captured[id]
+    if (mine === undefined) {
+      failures.push(`${mode} ${id}: no raspd capture`)
+      continue
+    }
+    const spec = nativeSpec.cases.find((c) => c.id === id)
+    const v = compareNative(id, cases.get(id) as ProbeCase, bun, mine, spec?.exactRefusal)
     if (
-      nativeSpec.cases.find((c) => c.id === id)?.expect === 'success' &&
+      spec?.expect === 'success' &&
       (mine.replies[1] as { result?: { ok?: boolean; agents?: unknown[] } })?.result?.ok !== true &&
       !Array.isArray((mine.replies[1] as { result?: { agents?: unknown[] } })?.result?.agents)
     )
@@ -256,13 +273,15 @@ async function nativeHalf(): Promise<(Verdict & { departed?: boolean })[]> {
     if (departure !== undefined) {
       if (v.problems.length === 0) failures.push(`${id}: listed departure but raspd matches Bun`)
       verdicts.push({ ...v, departed: true })
-      console.log(`DEPART ${id} (${departure.why}) ${v.problems.join(' | ')}`)
+      console.log(`${mode} DEPART ${id} (${departure.why}) ${v.problems.join(' | ')}`)
       continue
     }
     verdicts.push(v)
-    console.log(`${v.problems.length === 0 ? 'MATCH' : 'FAIL'} ${id} ${v.problems.join(' | ')}`)
+    console.log(
+      `${mode} ${v.problems.length === 0 ? 'MATCH' : 'FAIL'} ${id} ${v.problems.join(' | ')}`
+    )
     if (v.problems.length > 0) {
-      failures.push(`${id}: ${v.problems.join(' | ')}`)
+      failures.push(`${mode} ${id}: ${v.problems.join(' | ')}`)
       for (const d of [...(v.replyDiffs ?? []), ...(v.treeDiffs ?? [])].slice(0, 8))
         console.log(
           `    ${d.path}: bun ${JSON.stringify(d.a)?.slice(0, 200)} raspd ${JSON.stringify(d.b)?.slice(0, 200)}`
@@ -294,12 +313,7 @@ try {
   if (JSON.stringify(health?.result) !== '{"ok":true,"degraded":[]}')
     failures.push(`health in sole mode: ${JSON.stringify(health?.result)}`)
 
-  const modules = readdirSync(join(import.meta.dir, 'cases')).filter((f) => f.endsWith('.ts'))
-  const cases = new Map<string, ProbeCase>()
-  for (const m of modules.sort()) {
-    const mod = await import(join(import.meta.dir, 'cases', m))
-    for (const pc of mod.default as ProbeCase[]) cases.set(pc.id ?? pc.reason, pc)
-  }
+  const cases = await loadCases()
   const selected: { id: string; pc: ProbeCase; row: Row }[] = []
   const unrunRows: string[] = []
   for (const row of flag('--native-only') ? [] : table.rows) {
@@ -454,13 +468,16 @@ try {
     if (problems.length > 0) failures.push(`${id}: ${problems.join(' | ')}`)
   }
   await rig.stop()
-  const native = flag('--no-native') ? [] : await nativeHalf()
+  const native = flag('--no-native') ? [] : await nativeHalf('sole')
+  const frontedNative = flag('--no-native') ? [] : await nativeHalf('fronted')
   const summary = {
     rowsRun: [...new Set(results.map((r) => r.reason))].length,
     casesRun: results.length,
     rowsWithoutRunnableCase: unrunRows,
     lockRowsNotRun: [...UNRUN_LOCK_CASES],
     nativeCasesRun: native.length,
+    frontedNativeCasesRun: frontedNative.length,
+    frontedNativeMatched: frontedNative.filter((v) => v.problems.length === 0).length,
     nativeMatched: native.filter((v) => v.problems.length === 0).length,
     nativeDeparted: native.filter((v) => v.departed).map((v) => v.id),
     failures,
@@ -469,7 +486,7 @@ try {
   if (arg('--out'))
     writeFileSync(
       arg('--out') as string,
-      `${JSON.stringify({ summary, results, native, operations }, null, 2)}\n`
+      `${JSON.stringify({ summary, results, native, frontedNative, operations }, null, 2)}\n`
     )
 } finally {
   await rig.stop()

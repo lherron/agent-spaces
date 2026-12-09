@@ -7,7 +7,7 @@ use super::profile_target::Profile;
 use super::{Fwd, fwd, fwd_at, s};
 use crate::disposition::{Context, Reason};
 use crate::json::J;
-use crate::reads::jspath::join;
+use crate::reads::jspath::{join, read_error, read_text};
 
 /// The adapter's `getDefaultRunOptions` on the synthetic agent-project manifest.
 pub(super) struct ClaudeDefaults {
@@ -43,10 +43,16 @@ pub(super) fn effective_priming(
             .as_deref()
             .filter(|p| !p.is_empty())
         {
-            Some(file) => Some(
-                std::fs::read_to_string(join(&[agent_root, file]))
-                    .map_err(|_| fwd(crate::reason!("priming_file_unreadable")))?,
-            ),
+            Some(file) => {
+                let path = join(&[agent_root, file]);
+                Some(read_text(&path).map_err(|error| {
+                    let failure = fwd(crate::reason!("priming_file_unreadable"));
+                    match read_error(&error, &path) {
+                        Some(fs) => failure.with_compile_message(fs.message),
+                        None => failure,
+                    }
+                })?)
+            }
             None => None,
         },
     };

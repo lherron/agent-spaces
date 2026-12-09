@@ -66,6 +66,7 @@ pub fn fwd(reason: Reason) -> Fwd {
     Fwd {
         reason,
         detail: None,
+        compile_message: None,
     }
 }
 
@@ -78,6 +79,7 @@ pub fn fwd_at(reason: Reason, detail: String) -> Fwd {
     Fwd {
         reason,
         detail: Some(detail),
+        compile_message: None,
     }
 }
 

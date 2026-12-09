@@ -1,6 +1,48 @@
 {
   "cases": [
     {
+      "id": "unsupported_model--inspect-opus",
+      "reason": "unsupported_model",
+      "bothModes": true,
+      "exactRefusal": true
+    },
+    {
+      "id": "unsupported_model--inspect-gpt-6.2-sol",
+      "reason": "unsupported_model",
+      "bothModes": true,
+      "exactRefusal": true
+    },
+    {
+      "id": "unsupported_model--inspect-opus-1m",
+      "reason": "unsupported_model",
+      "bothModes": true,
+      "exactRefusal": true
+    },
+    {
+      "id": "configured_context_mismatch--inspect",
+      "reason": "configured_context_mismatch",
+      "bothModes": true,
+      "exactRefusal": true
+    },
+    {
+      "id": "project_targets_invalid--inspect-cwd",
+      "reason": "project_targets_invalid",
+      "bothModes": true,
+      "exactRefusal": true
+    },
+    {
+      "id": "source_read_unavailable--inspect-cwd",
+      "reason": "source_read_unavailable",
+      "bothModes": true,
+      "exactRefusal": true
+    },
+    {
+      "id": "priming_file_unreadable--inspect-latin1",
+      "reason": "priming_file_unreadable",
+      "bothModes": true,
+      "expect": "success"
+    },
+    {
       "id": "unjudged_frame--garbage",
       "reason": "(unjudged_frame)"
     },
