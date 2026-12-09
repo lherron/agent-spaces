@@ -7,8 +7,14 @@ follows Foundry's `verify-foundry` MAINTAIN.md.
 **Edit scope:** this skill directory (`spaces/verify-agent-spaces/`). No product code. A product defect becomes an
 agent-spaces task.
 
-**The last pass** is the newest `verify.upkeep` fact's `head` (`wrkp log agent-spaces --type verify.upkeep --limit
-1 --json`), or, when there is none, the skill's first commit (`git log --reverse --format=%H --
+Use the newest `verify.upkeep` fact's `head` for **the last pass**.
+
+```bash
+prae project timeline agent-spaces --type verify.upkeep --order desc --limit 1 --json \
+  | jq -r '.result.entries[0].projectEvent.attributes.head // empty'
+```
+
+If the timeline has no upkeep fact, use the skill's first commit (`git log --reverse --format=%H --
 spaces/verify-agent-spaces | head -1`). Every "since the last pass" below means `<that sha>..HEAD`.
 
 **Evidence** goes under the pass task's `artifact_dir` (`~/praesidium/var/wrkq-artifacts/<task>/`), laid out as
@@ -84,15 +90,30 @@ finding from step 2 that went into the map without a drive behind it, with why i
 ## 7. Post the fact
 
 End every pass by posting `verify.upkeep`, including a blocked one, and including a pass that stopped early. Its
-attributes and meanings are the `consumes` block of fitkit's `verify-upkeep@2` entry (`foundry direct
-fitkit.catalog '{}'` from a foundry root). `features` is the count of `features/*.md` other than README.md;
-`head` is `git rev-parse HEAD` after the ship. Post it last, after the task comment, so its `occurred_at` is the
-pass's finish time:
+attributes and meanings are in the `consumes` block of fitkit's `verify-upkeep@3` definition. Read the installed
+definition from `~/praesidium/foundry`.
 
 ```bash
-wrkp post agent-spaces --type verify.upkeep --key verify-upkeep:<task> -m "verify-agent-spaces upkeep <task>: <outcome>" \
-  --attr outcome=<clean|changed|blocked> --attr features=<n> --attr driven=<n> --attr head=<sha> --attr task=<task>
+foundry direct fitkit.definitions '{}' | jq '.result.checks[] | select(.check == "verify-upkeep")'
 ```
 
-The key makes a repeated post one fact. Then complete the task (or leave it open only when it is blocked, and say
-on what).
+Post after the task comment so `occurred_at` records the pass's finish time. Set `task` to the pass's task ID,
+`outcome` to `clean`, `changed`, or `blocked`, `features` to the number of feature files excluding `README.md`,
+and `driven` to the number driven. The `task` attribute records the pass ID and the fact stays on the project
+root timeline.
+
+```bash
+prae project fact post agent-spaces --type verify.upkeep --action-id "verify-upkeep:${task}" \
+  --summary "verify-agent-spaces upkeep ${task}: $outcome" \
+  --attr "outcome=$outcome" --attr "features=$features" --attr "driven=$driven" \
+  --attr "head=$(git rev-parse HEAD)" --attr "task=$task" --json
+```
+
+Use `.result.uuid` from the successful post as `fact_uuid` and read back the type and attributes.
+
+```bash
+prae project fact get "$fact_uuid" --json
+```
+
+Repeating the same post with the same action ID returns the original UUID. After readback, complete the task
+(or leave it open only when it is blocked, and say on what).
