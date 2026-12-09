@@ -61,8 +61,8 @@ export function createAntigravityHrcptyDriver(
   let stopChild: Promise<void> | undefined
   let interruptRequest: { turn: TurnId; sent: Promise<void> } | undefined
   // hrc-pty keeps the pane after its child exits (remain-on-exit) and ends only
-  // when HRC ends the lease. agy quitting on its own (/quit) is reported here as
-  // the invocation exiting, as the Claude paths do, so HRC tears the seat down.
+  // when HRC ends the lease. agy exiting on its own is reported here as the
+  // invocation exiting, as the Claude paths do; a clean exit is a user quit.
   let childEvents: HrcptyEventSubscription | undefined
   let stopping = false
 
@@ -231,6 +231,15 @@ export function createAntigravityHrcptyDriver(
             },
             { driver: { ...driver, rawType: 'child.exited' } }
           )
+          if (code === 0 && signal === null) {
+            // A clean exit is the user leaving (/quit), as Claude's SessionEnd
+            // prompt_input_exit: HRC then reaps the lease and closes the pane.
+            ctx.emit(
+              'continuation.cleared',
+              { reason: 'prompt_input_exit' },
+              { driver: { ...driver, rawType: 'child.exited' } }
+            )
+          }
           ctx.emit(
             'invocation.exited',
             { exitCode: code, signal: signal === null ? null : String(signal) },
