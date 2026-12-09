@@ -50,12 +50,14 @@ sender, so these lines identify the real sender and the submission.
 
 - A session has one unresolved attempt at a time. Each write is made once and
   never resent.
-- The marker in the transcript's peer row or `queued_command` row settles the
-  submission as executed or absorbed. A UserPromptSubmit `prompt` carrying the
-  marker settles it as executed.
+- The marker in the transcript's peer row settles the submission as executed;
+  the marker in a `queued_command` row, read mid-turn, settles it as absorbed.
+  A UserPromptSubmit `prompt` carrying the marker settles it as executed.
 - With no marker after 30 s, the submission is settled `submission.lost`, a
   `CLAUDE_DESKTOP_DELIVERY_UNCONFIRMED` notice records the receiver's registry
-  status, and delivery continues.
+  status, and delivery continues. A transcript queue `enqueue` row carrying the
+  marker shows the session received it: a `CLAUDE_DESKTOP_DELIVERY_QUEUED`
+  notice is recorded and the window extends to 15 minutes from that row.
 - When the latest hook or prompt row reports `bypassPermissions`, nothing is
   written and the steer is rejected with `receiver_bypass_permissions`. The
   envelope stays pending until the session leaves bypass mode.
