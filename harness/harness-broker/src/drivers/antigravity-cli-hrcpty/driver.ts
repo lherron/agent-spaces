@@ -10,7 +10,7 @@ import {
   CONSERVATIVE_LIFECYCLE_CAPABILITIES,
 } from 'spaces-harness-broker-protocol'
 import { BrokerError } from '../../errors'
-import { HrcptyPtyController } from '../../runtime/hrcpty'
+import { type HrcptyEventSubscription, HrcptyPtyController } from '../../runtime/hrcpty'
 import { TmuxPaneNotQuiescentError } from '../../runtime/tmux'
 import type { ApplyInputResult, Driver, DriverContext } from '../driver'
 import { hasChildHarnessProcess, withDeliveryEvidence, withSteerRequiresOwnTurn } from '../driver'
@@ -60,6 +60,11 @@ export function createAntigravityHrcptyDriver(
   let delivery = Promise.resolve()
   let stopChild: Promise<void> | undefined
   let interruptRequest: { turn: TurnId; sent: Promise<void> } | undefined
+  // hrc-pty keeps the pane after its child exits (remain-on-exit) and ends only
+  // when HRC ends the lease. agy quitting on its own (/quit) is reported here as
+  // the invocation exiting, as the Claude paths do, so HRC tears the seat down.
+  let childEvents: HrcptyEventSubscription | undefined
+  let stopping = false
 
   function requireController(): HrcptyPtyController {
     if (controller === undefined) {
@@ -88,6 +93,9 @@ export function createAntigravityHrcptyDriver(
   }
 
   async function dispose(): Promise<void> {
+    stopping = true
+    childEvents?.close()
+    childEvents = undefined
     hooks?.close()
     hooks = undefined
     const pty = controller
@@ -141,6 +149,7 @@ export function createAntigravityHrcptyDriver(
       controller = pty
 
       const startup = Promise.withResolvers<void>()
+      let started = false
       let timeout: ReturnType<typeof setTimeout> | undefined
       try {
         const hello = await pty.hello()
@@ -167,6 +176,7 @@ export function createAntigravityHrcptyDriver(
             startup.resolve()
           },
           onWorkspaceMismatch: () => {
+            stopping = true
             stopChild = pty.signal('TERM').catch((error: unknown) => {
               ctx.emit('diagnostic', {
                 level: 'warn',
@@ -201,7 +211,44 @@ export function createAntigravityHrcptyDriver(
           },
           { driver }
         )
-        await pty.spawn(launch)
+        const child: { pid?: number } = {}
+        let exitedEarly: { code: number | null; signal: number | null } | undefined
+        const onChildExit = (code: number | null, signal: number | null): void => {
+          if (stopping) return
+          if (!started) {
+            startup.reject(
+              new Error(`Antigravity exited during startup (code ${code}, signal ${signal})`)
+            )
+            return
+          }
+          stopping = true
+          ctx.emit(
+            'driver.notice',
+            {
+              message: 'Antigravity exited; reporting the invocation exited',
+              code: 'ANTIGRAVITY_CHILD_EXITED',
+              data: { pid: child.pid, code, signal },
+            },
+            { driver: { ...driver, rawType: 'child.exited' } }
+          )
+          ctx.emit(
+            'invocation.exited',
+            { exitCode: code, signal: signal === null ? null : String(signal) },
+            { driver: { ...driver, rawType: 'child.exited' } }
+          )
+          void dispose()
+        }
+        childEvents = await pty.subscribeEvents((event) => {
+          if (event.method !== 'child.exited') return
+          const params = event.params as { pid: number; code: number | null; signal: number | null }
+          if (child.pid === undefined) {
+            exitedEarly = { code: params.code, signal: params.signal }
+            return
+          }
+          if (params.pid === child.pid) onChildExit(params.code, params.signal)
+        })
+        child.pid = (await pty.spawn(launch)).pid
+        if (exitedEarly !== undefined) onChildExit(exitedEarly.code, exitedEarly.signal)
         timeout = setTimeout(
           () =>
             startup.reject(
@@ -212,6 +259,7 @@ export function createAntigravityHrcptyDriver(
           spec.process.limits?.startupTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS
         )
         await startup.promise
+        started = true
         return { ok: true }
       } catch (error) {
         await dispose()
@@ -264,6 +312,7 @@ export function createAntigravityHrcptyDriver(
     },
 
     async stop() {
+      stopping = true
       // Outside the workspace guard, HRC owns the child and supervisor lease.
       await dispose()
       return { accepted: true, state: 'exited' }
