@@ -45,7 +45,7 @@ fn non_empty(v: &J) -> bool {
 /// `buildCodexConfig(mcpConfig, overrides)`.
 pub(super) fn codex_config(servers: &[(String, J)], overrides: &[J]) -> Result<J, Fwd> {
     let mut base = J::obj([
-        ("model", J::str("gpt-5.6-terra")),
+        ("model", J::str("gpt-6.1-terra")),
         ("model_reasoning_effort", J::str("high")),
         ("model_reasoning_summary", J::str("detailed")),
         ("sandbox_mode", J::str("workspace-write")),

@@ -104,7 +104,7 @@ describe('central harness selection catalog', () => {
       resolveHarnessExecution({ agent: { id: 'cody' }, requested: { harness: 'codex' } })
     ).toMatchObject({
       ok: true,
-      selection: { modelProvider: 'openai-codex', model: 'gpt-5.6-terra' },
+      selection: { modelProvider: 'openai-codex', model: 'gpt-6.1-terra' },
     })
     expect(
       resolveHarnessExecution({

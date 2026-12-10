@@ -41,7 +41,7 @@ describe('placement invocation produces full argv (T-00874)', () => {
     expect(spec.argv).not.toContain('exec')
     expect(spec.argv).not.toContain('--model')
     expect(spec.codexAppServer).toMatchObject({
-      model: 'gpt-5.6-terra',
+      model: 'gpt-6.1-terra',
       approvalPolicy: 'never',
       featureFlags: ['goals'],
     })

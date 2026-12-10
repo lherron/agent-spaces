@@ -197,7 +197,7 @@ describe('CodexAdapter', () => {
 
       const configRaw = await readFile(join(outputDir, 'codex.home', 'config.toml'), 'utf-8')
       const parsed = TOML.parse(configRaw) as Record<string, unknown>
-      expect(parsed['model']).toBe('gpt-5.6-terra')
+      expect(parsed['model']).toBe('gpt-6.1-terra')
       expect(parsed['model_reasoning_effort']).toBe('high')
       expect(parsed['model_reasoning_summary']).toBe('detailed')
       expect((parsed['features'] as Record<string, unknown>)['hooks']).toBe(true)

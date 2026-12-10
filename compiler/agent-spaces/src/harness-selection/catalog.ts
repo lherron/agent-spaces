@@ -199,7 +199,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
     supportedModelProviders: [
       {
         id: 'openai-codex',
-        defaultModel: 'gpt-5.6-terra',
+        defaultModel: 'gpt-6.1-terra',
         supportedModels: [
           'gpt-5.6-terra',
           'gpt-6.2-sol',
@@ -251,7 +251,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
     supportedModelProviders: [
       {
         id: 'openai-codex',
-        defaultModel: 'gpt-5.6-terra',
+        defaultModel: 'gpt-6.1-terra',
         supportedModels: [
           'gpt-5.6-terra',
           'gpt-6.2-sol',

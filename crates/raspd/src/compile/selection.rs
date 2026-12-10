@@ -197,7 +197,7 @@ pub(super) fn resolve_selection(
             "codex" | "codex-hrcpty" => (
                 Harness::Codex,
                 "openai-codex",
-                "gpt-5.6-terra",
+                "gpt-6.1-terra",
                 &CODEX_MODELS,
             ),
             _ if tool_free => return Err(ToolPolicyRefusal::Unsupported(harness_id.into()).into()),
