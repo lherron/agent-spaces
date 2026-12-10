@@ -110,9 +110,9 @@
           ]
         },
         "release": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z"
+          "releaseId": "asp-2c135c59708d-20261210T162309Z-5320cd",
+          "sourceCommit": "2c135c59708d7ea01bb94872457d52e21d2d7db8",
+          "builtAt": "2026-12-10T16:23:09.868Z"
         }
       }
     },
@@ -128,8 +128,8 @@
             "name": "agent-spaces",
             "version": "0.1.1"
           },
-          "compileId": "compile_39e9c4beb09bf17b298f4bbc2583e154",
-          "createdAt": "2026-11-28T07:57:39.831Z",
+          "compileId": "compile_9a3f83714bb94bfc5e169f7ef53bdbaa",
+          "createdAt": "2026-12-10T16:23:42.121Z",
           "agent": {
             "id": "p-e-shc-agent"
           },
@@ -196,7 +196,7 @@
           "selection": {
             "harness": "codex",
             "modelProvider": "openai-codex",
-            "model": "gpt-5.6-terra",
+            "model": "gpt-6.1-terra",
             "presentation": false,
             "provenance": {
               "harness": "compile-request",
@@ -216,10 +216,10 @@
             },
             "presentationFulfillment": "attachable",
             "profile": {
-              "profileId": "profile_aecf6c839dfbee0f922f6848eb0efd56",
-              "profileHash": "6679c11b13085e9152ee43469ae793bc88bd271bbf09ca29ce02d22cd09eaa71",
-              "compatibilityHash": "de8d618d2ccd753a44fc5e8af19d59c0de1c56d89bbb3990cf8533bbe3c33ef6",
-              "startRequestHash": "d93c8cdc00ddd64b87d0320ca7a5c82029f62e2f28b7f9c336d7bc0890b6bfa8"
+              "profileId": "profile_9af89c932038dff8c54d99c649ffec7e",
+              "profileHash": "5f81909ecd12780f89ec9f74de253f60d2818b04aa1f7f94db81b400f8185528",
+              "compatibilityHash": "e212bb21ade1221cd27b7b3255b0b1c54cda7a4802d9ccf228610df3cf4b8641",
+              "startRequestHash": "ce75d8f783e4342637dfd6d358e09e0d559f1a84f1e1fb7822a44d52f8f0a623"
             },
             "dispatchRequest": {
               "startRequest": {
@@ -273,7 +273,7 @@
                   },
                   "driver": {
                     "kind": "codex-app-server",
-                    "model": "gpt-5.6-terra",
+                    "model": "gpt-6.1-terra",
                     "approvalPolicy": "never",
                     "permissionPolicy": {
                       "mode": "deny"
@@ -338,19 +338,19 @@
             ]
           },
           "diagnostics": [],
-          "planHash": "6dd39c2546c824406b4ee8ba6d19f0481e7295703afa600ff250f5918e217086"
+          "planHash": "7860dbb20909a8ac897fbd08be5de50a296b0f84e4fc97f3d491fad3ce7068ef"
         },
         "sessionMetadata": {},
         "diagnostics": [],
-        "effectiveEnvironmentHash": "4bfe694768e15d681e11e921810fcc88420c9808a3e852e81c189df2d1de9526",
+        "effectiveEnvironmentHash": "25e94dd1c237df77e32bc4afd4cdc8327240e88d800a9504a0b1ac6efbe35c51",
         "executionRelease": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z",
-          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685",
+          "releaseId": "asp-2c135c59708d-20261210T162309Z-5320cd",
+          "sourceCommit": "2c135c59708d7ea01bb94872457d52e21d2d7db8",
+          "builtAt": "2026-12-10T16:23:09.868Z",
+          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-2c135c59708d-20261210T162309Z-5320cd",
           "worker": {
             "protocol": "harness-broker/0.2",
-            "executable": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685/harness-broker",
+            "executable": "/private/tmp/raspd-sole-native/releases/asp-2c135c59708d-20261210T162309Z-5320cd/harness-broker",
             "hostedDrivers": [
               "claude-code-hrcpty",
               "claude-code-tmux",
@@ -382,12 +382,12 @@
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/.asp-materialized.json": "file 644 ad69a61ec36bf0632c454680ebd17676885eef92d1e13e98f94e2f0b14c69f75",
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/.asp-runtime-artifacts/system-prompts/b3/b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4/system-prompt.md": "file 644 b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4",
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/AGENTS.md": "file 644 01709ea1758950761ee4bc5b3b7a4af98553d7f295ce6d142d9763390397f8d0",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/config.toml": "file 644 418631e6729d9d70e6e28885acaeb476b473a7607d00c46f5955177607ea0144",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/config.toml": "file 644 d4b353a0d7c091f06f06d7fc5bf4625837551a032e28248b8be63f058834f3c4",
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/hooks.json": "file 644 8d40e6d8709afcc0d1ac7051713487481f88d2ed5a2edb3c0d79df7d2109ea6f",
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/manifest.json": "file 644 3c18ec605dc52ef81f6a77e1c465c608e44b2517acbb0d60771beb9a0eabe3b2",
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
     "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/project_p-e-shc-agent/config.toml": "file 644 2b4bfce1f5971d53deaaddabf88538398a58be68aba8c0266f34226ea0cd89e6",
+    "asp-home/codex-homes/project_p-e-shc-agent/config.toml": "file 644 5b3f67fd0207399d7658c8402453fdd1757ec5a9e97cd5a3436af64715655efb",
     "asp-home/codex-homes/project_p-e-shc-agent/hooks.json": "file 644 8d40e6d8709afcc0d1ac7051713487481f88d2ed5a2edb3c0d79df7d2109ea6f",
     "asp-home/codex-homes/project_p-e-shc-agent/manifest.json": "file 644 3c18ec605dc52ef81f6a77e1c465c608e44b2517acbb0d60771beb9a0eabe3b2",
     "asp-home/codex-homes/project_p-e-shc-agent/prompts": "symlink -> .asp-managed-directory-versions/prompts/«derived:codex-runtime-fingerprint#1»",
@@ -396,5 +396,10 @@
     "asp-home/tmp/locks/bundle-scope-89083769680b39a370ff417dad55db36.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "asp-home/tmp/locks/lock-file-db691e722abd598e7db0504c74c48714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
-  "violations": []
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-2c135c59708d-20261210T162309Z-5320cd",
+    "sourceCommit": "2c135c59708d7ea01bb94872457d52e21d2d7db8",
+    "builtAt": "2026-12-10T16:23:09.868Z"
+  }
 }
