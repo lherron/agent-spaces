@@ -25,7 +25,9 @@ separate path. It loads ordered ASP resources directly from a validated agent
 profile through `AgentSpacesResourceLoader`. The runtime boundary is defined in
 `architecture/records/invariants/agent-spaces.agent-harness-runtime-boundary.yaml`.
 The completed native release-worker design is preserved as attachment `ATT-00423`
-on T-08680. Retrieve it with `prae task attachment get ATT-00423`.
+on T-08680. Retrieve it with
+`prae task attachment get ATT-00423 --output-file /tmp/ATT-00423`, then read
+that file.
 
 1. **Parse manifests** — `project-agents.toml` (or an agent's
    `agent-profile.toml` / a bare space ref / a filesystem path) and every
