@@ -1,4 +1,4 @@
-import type { HarnessId } from 'spaces-runtime-contracts'
+import { type HarnessId, resolveModelFamily } from 'spaces-runtime-contracts'
 import { HARNESS_CATALOG, HARNESS_IDS } from './catalog.js'
 import type { ProcessImplementation } from './types.js'
 
@@ -22,7 +22,7 @@ export function catalogCapabilities() {
       modelProviders: definition.supportedModelProviders.map(
         ({ id: provider, defaultModel, supportedModels }) => ({
           id: provider,
-          defaultModel,
+          defaultModel: resolveModelFamily(provider, defaultModel),
           supportedModels: [...supportedModels],
         })
       ),
@@ -57,7 +57,7 @@ export function catalogProcessImplementationForHarness(
   return {
     ...implementation,
     harness,
-    defaultModel: provider.defaultModel,
+    defaultModel: resolveModelFamily(provider.id, provider.defaultModel),
     supportedModels: [...provider.supportedModels],
   }
 }
@@ -81,7 +81,10 @@ export function resolveCatalogProcessModel(
   implementation: CatalogProcessImplementation,
   requested: string | undefined
 ): { ok: true; model: string } | { ok: false; modelId: string } {
-  const model = requested ?? implementation.defaultModel
+  const model = resolveModelFamily(
+    implementation.provider,
+    requested ?? implementation.defaultModel
+  )
   return implementation.supportedModels.includes(model)
     ? { ok: true, model }
     : { ok: false, modelId: model }

@@ -625,6 +625,7 @@ export function registerRunCommand(program: Command): void {
             process.exit(await executeDirectAgentHarness(directPlan))
           }
         }
+        if (options.model !== undefined) options.model = selected.selection.model
         let result: RunResult
 
         switch (mode) {

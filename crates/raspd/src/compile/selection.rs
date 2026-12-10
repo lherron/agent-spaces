@@ -64,6 +64,13 @@ const ANTIGRAVITY_MODELS: [&str; 4] = [
     "gemini-3.8-flash",
 ];
 
+const ANTIGRAVITY_MODEL_FAMILIES: &[(&str, &str)] = &[
+    ("neon", "gemini-4-neon"),
+    ("argon", "gemini-4-argon"),
+    ("hydrogen", "gemini-4-hydrogen"),
+    ("flash", "gemini-3.8-flash"),
+];
+
 const CODEX_MODELS: [&str; 10] = [
     "gpt-5.6-terra",
     "gpt-6.2-sol",
@@ -77,6 +84,13 @@ const CODEX_MODELS: [&str; 10] = [
     "gpt-5.5",
 ];
 
+const CODEX_MODEL_FAMILIES: &[(&str, &str)] = &[
+    ("sol", "gpt-6.2-sol"),
+    ("astra", "gpt-6.2-astra"),
+    ("terra", "gpt-6.1-terra"),
+    ("luna", "gpt-6-luna"),
+];
+
 const CLAUDE_MODELS: [&str; 6] = [
     "opus[1m]",
     "opus",
@@ -85,6 +99,18 @@ const CLAUDE_MODELS: [&str; 6] = [
     "haiku",
     "claude-sonnet-4-5",
 ];
+
+pub(super) fn resolve_model_family(harness: Harness, model: &str) -> &str {
+    let families = match harness {
+        Harness::Antigravity => ANTIGRAVITY_MODEL_FAMILIES,
+        Harness::Codex => CODEX_MODEL_FAMILIES,
+        Harness::Claude => &[],
+    };
+    families
+        .iter()
+        .find_map(|(family, id)| (*family == model).then_some(*id))
+        .unwrap_or(model)
+}
 
 /// One wire-spelled provisioning layer (`toWireLayer`).
 fn wire_layer(source: Option<&J>, snake: bool) -> Vec<(String, J)> {
@@ -194,12 +220,7 @@ pub(super) fn resolve_selection(
             "claude" | "claude-hrcpty" => {
                 (Harness::Claude, "anthropic", "opus[1m]", &CLAUDE_MODELS)
             }
-            "codex" | "codex-hrcpty" => (
-                Harness::Codex,
-                "openai-codex",
-                "gpt-6.1-terra",
-                &CODEX_MODELS,
-            ),
+            "codex" | "codex-hrcpty" => (Harness::Codex, "openai-codex", "terra", &CODEX_MODELS),
             _ if tool_free => return Err(ToolPolicyRefusal::Unsupported(harness_id.into()).into()),
             _ => {
                 return Err(fwd_at(
@@ -225,15 +246,16 @@ pub(super) fn resolve_selection(
         .into());
     }
     let model = scalar("model");
-    let model_id = match &model {
-        Some((J::Str(m), _)) => m.clone(),
+    let requested_model = match &model {
+        Some((J::Str(m), _)) => m.as_str(),
         Some(_) => return Err(fwd(crate::reason!("model_shape")).into()),
-        None => default_model.into(),
+        None => default_model,
     };
-    if !models.contains(&model_id.as_str()) {
+    let model_id = resolve_model_family(kind, requested_model);
+    if !models.contains(&model_id) {
         return Err(fwd_at(
             crate::reason!("unsupported_model"),
-            picked("model", &model_id, &model),
+            picked("model", model_id, &model),
         )
         .with_compile_message(format!(
             "Harness {harness_id} does not support model {model_id} from {provider_id}"
@@ -260,7 +282,7 @@ pub(super) fn resolve_selection(
     let mut selection = J::obj([
         ("harness", J::str(harness_id)),
         ("modelProvider", J::str(provider_id)),
-        ("model", J::str(&model_id)),
+        ("model", J::str(model_id)),
     ]);
     if let Some(e) = &effort_id {
         selection.set("reasoningEffort", J::str(e));
@@ -278,7 +300,7 @@ pub(super) fn resolve_selection(
     selection.set("provenance", provenance);
     Ok(Selection {
         selection,
-        model: model_id,
+        model: model_id.to_owned(),
         reasoning_effort: effort_id,
         harness: kind,
         presentation: presented,

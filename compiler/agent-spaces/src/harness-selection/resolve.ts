@@ -1,8 +1,9 @@
-import type {
-  HarnessId,
-  HarnessSelectionRequest,
-  ReasoningEffort,
-  SelectionProvenanceLayer,
+import {
+  type HarnessId,
+  type HarnessSelectionRequest,
+  type ReasoningEffort,
+  type SelectionProvenanceLayer,
+  resolveModelFamily,
 } from 'spaces-runtime-contracts'
 import { DEFAULT_HARNESS_ID, HARNESS_CATALOG } from './catalog.js'
 import type {
@@ -108,7 +109,10 @@ export function resolveHarnessExecution(input: ResolveHarnessExecutionInput): Ha
   }
 
   const modelResolved = resolveScalar(input, 'model')
-  const model = modelResolved?.value ?? providerDefinition.defaultModel
+  const model = resolveModelFamily(
+    provider,
+    modelResolved?.value ?? providerDefinition.defaultModel
+  )
   if (!providerDefinition.supportedModels.includes(model)) {
     return refusal(
       'unsupported_model',

@@ -57,6 +57,17 @@ function probeCase(id: string, reason: string, condition: string, swap: (path: s
 }
 
 const cases: ProbeCase[] = [
+  {
+    reason: 'unsupported_model',
+    id: 'model_family--codex-sol',
+    method: 'aspc.compileHarnessInvocation',
+    condition: 'headless Codex compile resolves the sol family to a concrete model',
+    params: (c) => {
+      const p = c.base('compile:codex-app-server:birth')
+      p.compileRequest.requested = { ...p.compileRequest.requested, model: 'sol' }
+      return p
+    },
+  },
   ...(
     [
       ['opus', 'codex-hrcpty', 'opus'],

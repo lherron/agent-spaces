@@ -3,10 +3,11 @@
  * construction (model defaults, MCP servers, status line, hooks feature flag).
  */
 import type { McpConfig } from 'spaces-config'
+import { resolveModelFamily } from 'spaces-runtime-contracts'
 
 const DEFAULT_SANDBOX_MODE = 'workspace-write'
 const DEFAULT_APPROVAL_POLICY = 'on-request'
-export const DEFAULT_CODEX_CLI_MODEL = 'gpt-6.1-terra'
+export const DEFAULT_CODEX_CLI_MODEL = resolveModelFamily('openai-codex', 'terra')
 export const DEFAULT_CODEX_REASONING_EFFORT = 'high'
 export const DEFAULT_CODEX_REASONING_SUMMARY = 'detailed'
 const DEFAULT_TUI_STATUS_LINE = ['model-with-reasoning', 'context-remaining', 'current-dir']

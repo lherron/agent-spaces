@@ -9,12 +9,13 @@ import type {
   SpaceRefString,
   TargetDefinition,
 } from 'spaces-config'
-import type {
-  PlacementRuntimeModelResolution as ContractPlacementRuntimeModelResolution,
-  PlacementRuntimePlan as ContractPlacementRuntimePlan,
-  HarnessFrontend,
-  HarnessId,
-  ProviderDomain as HarnessProvider,
+import {
+  type PlacementRuntimeModelResolution as ContractPlacementRuntimeModelResolution,
+  type PlacementRuntimePlan as ContractPlacementRuntimePlan,
+  type HarnessFrontend,
+  type HarnessId,
+  type ProviderDomain as HarnessProvider,
+  resolveModelFamily,
 } from 'spaces-runtime-contracts'
 
 import {
@@ -92,6 +93,7 @@ function parsePlacementRuntimeModelId(
 
 function resolvePlacementRuntimeModel(
   adapter: HarnessAdapter,
+  provider: HarnessProvider,
   requestedModel: string | undefined,
   defaultRunOptions: Partial<HarnessRunOptions>,
   effectiveConfig: ResolvedPlacementContext['materialization']['effectiveConfig'],
@@ -114,7 +116,9 @@ function resolvePlacementRuntimeModel(
       : { ok: false, modelId: spaceCodexConfigModel }
   }
 
-  const candidateModel = explicitModel ?? defaultModelId
+  const selectedModel = explicitModel ?? defaultModelId
+  const candidateModel =
+    selectedModel === undefined ? undefined : resolveModelFamily(provider, selectedModel)
 
   if (!candidateModel || !supportedModels.has(candidateModel)) {
     return { ok: false, modelId: candidateModel ?? 'unknown' }
@@ -239,6 +243,7 @@ export async function planPlacementRuntime(
       : undefined
   const model = resolvePlacementRuntimeModel(
     adapter,
+    provider,
     options.model,
     defaultRunOptions,
     materialization.effectiveConfig,

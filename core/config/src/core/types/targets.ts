@@ -6,6 +6,7 @@
  */
 
 import type { ProvisioningScalars } from 'agent-scope'
+import { resolveModelFamily } from 'spaces-runtime-contracts'
 
 import type { SpaceRefString } from './refs.js'
 
@@ -215,7 +216,8 @@ export function getEffectiveCodexOptions(
   const target = manifest.targets[targetName]
   const options = mergeCodexOptions(manifest.codex, target?.provisioning?.codex)
   const provisioning = target?.provisioning
-  if (provisioning?.model !== undefined) options.model = provisioning.model
+  const model = provisioning?.model ?? options.model
+  if (model !== undefined) options.model = resolveModelFamily('openai-codex', model)
   if (provisioning?.reasoning_effort !== undefined) {
     options.model_reasoning_effort = provisioning.reasoning_effort
   }

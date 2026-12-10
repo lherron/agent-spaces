@@ -2,6 +2,7 @@
 //! the spaces' `[codex.config]` and the target's codex options as dotted
 //! overrides, `features.hooks` forced on, rendered through a canonical JSON
 //! round trip and the iarna stringifier.
+use crate::compile::selection::{Harness, resolve_model_family};
 use crate::compile::space_plan::SpacePlan;
 use crate::compile::util::canonicalize;
 use crate::compile::{Fwd, fwd, iarna, truthy};
@@ -45,7 +46,10 @@ fn non_empty(v: &J) -> bool {
 /// `buildCodexConfig(mcpConfig, overrides)`.
 pub(super) fn codex_config(servers: &[(String, J)], overrides: &[J]) -> Result<J, Fwd> {
     let mut base = J::obj([
-        ("model", J::str("gpt-6.1-terra")),
+        (
+            "model",
+            J::str(resolve_model_family(Harness::Codex, "terra")),
+        ),
         ("model_reasoning_effort", J::str("high")),
         ("model_reasoning_summary", J::str("detailed")),
         ("sandbox_mode", J::str("workspace-write")),

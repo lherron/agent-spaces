@@ -1,6 +1,11 @@
 {
   "cases": [
     {
+      "id": "model_family--codex-sol",
+      "reason": "unsupported_model",
+      "expect": "success"
+    },
+    {
       "id": "unsupported_model--inspect-opus",
       "reason": "unsupported_model",
       "bothModes": true,

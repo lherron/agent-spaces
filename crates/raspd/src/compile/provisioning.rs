@@ -4,6 +4,7 @@
 //! defaults, and the codex options the fingerprint covers
 //! (`loadEffectiveCodexOptions`).
 use super::profile_target::Profile;
+use super::selection::{Harness, resolve_model_family};
 use super::{Fwd, fwd, fwd_at, s};
 use crate::disposition::{Context, Reason};
 use crate::json::J;
@@ -316,6 +317,10 @@ fn effective_codex_options(manifest: &J, target_name: &str) -> J {
         if let Some(v) = provisioning.and_then(|p| p.get(scalar)) {
             out.set(key, v.clone());
         }
+    }
+    if let Some(model) = out.get("model").and_then(J::as_str) {
+        let concrete_model = J::str(resolve_model_family(Harness::Codex, model));
+        out.set("model", concrete_model);
     }
     out
 }

@@ -7,6 +7,29 @@ export const ANTIGRAVITY_MODEL_IDS = [
   'gemini-3.8-flash',
 ] as const
 
+const OPENAI_MODEL_FAMILIES: ReadonlyMap<string, string> = new Map([
+  ['sol', 'gpt-6.2-sol'],
+  ['astra', 'gpt-6.2-astra'],
+  ['terra', 'gpt-6.1-terra'],
+  ['luna', 'gpt-6-luna'],
+])
+
+const GOOGLE_MODEL_FAMILIES: ReadonlyMap<string, string> = new Map([
+  ['neon', 'gemini-4-neon'],
+  ['argon', 'gemini-4-argon'],
+  ['hydrogen', 'gemini-4-hydrogen'],
+  ['flash', 'gemini-3.8-flash'],
+])
+
+/** Resolve version-free model families within the selected provider. */
+export function resolveModelFamily(provider: string, model: string): string {
+  if (provider === 'openai' || provider === 'openai-codex') {
+    return OPENAI_MODEL_FAMILIES.get(model) ?? model
+  }
+  if (provider === 'google') return GOOGLE_MODEL_FAMILIES.get(model) ?? model
+  return model
+}
+
 /**
  * Provider-qualified Pi model metadata shared by Pi materialization paths.
  *
@@ -90,7 +113,10 @@ export function findPiProviderModelCatalogEntry(
   modelProvider: string,
   alias: string
 ): PiProviderModelCatalogEntry | undefined {
+  const prefix = `${modelProvider}/`
+  if (!alias.startsWith(prefix)) return undefined
+  const modelId = `${prefix}${resolveModelFamily(modelProvider, alias.slice(prefix.length))}`
   return PI_PROVIDER_MODEL_CATALOG.find(
-    (model) => model.modelProvider === modelProvider && model.alias === alias
+    (model) => model.modelProvider === modelProvider && model.alias === modelId
   )
 }
