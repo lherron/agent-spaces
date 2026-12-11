@@ -362,6 +362,7 @@ export class CodexAdapter implements HarnessAdapter {
     { id: DEFAULT_CODEX_CLI_MODEL, name: 'GPT-6.1-Terra', default: true, identityKind: 'full' },
     { id: 'gpt-5.6-terra', name: 'GPT-5.6-Terra', identityKind: 'full' },
     { id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', identityKind: 'full' },
+    { id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', identityKind: 'full' },
     { id: 'gpt-6.2-astra', name: 'GPT-6.2-Astra', identityKind: 'full' },
     { id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', identityKind: 'full' },
     { id: 'gpt-6-astra', name: 'GPT-6-Astra', identityKind: 'full' },

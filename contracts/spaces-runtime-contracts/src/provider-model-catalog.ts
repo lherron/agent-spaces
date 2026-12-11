@@ -9,7 +9,7 @@ export const ANTIGRAVITY_MODEL_IDS = [
 
 const OPENAI_MODEL_FAMILIES: ReadonlyMap<string, string> = new Map([
   ['sol', 'gpt-6.2-sol'],
-  ['astra', 'gpt-6.2-astra'],
+  ['astra', 'gpt-6.3-astra'],
   ['terra', 'gpt-6.1-terra'],
   ['luna', 'gpt-6-luna'],
 ])
@@ -51,6 +51,7 @@ export type PiProviderModelCatalogEntry = {
 
 const OPENAI_PI_MODEL_IDS = [
   'gpt-6.2-sol',
+  'gpt-6.3-astra',
   'gpt-6.2-astra',
   'gpt-6.1-sol',
   'gpt-6.1-terra',

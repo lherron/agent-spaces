@@ -34,6 +34,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
         defaultModel: 'gpt-5.5',
         supportedModels: [
           'gpt-6.2-sol',
+          'gpt-6.3-astra',
           'gpt-6.2-astra',
           'gpt-6.1-sol',
           'gpt-6.1-terra',
@@ -54,6 +55,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
         defaultModel: 'gpt-5.5',
         supportedModels: [
           'gpt-6.2-sol',
+          'gpt-6.3-astra',
           'gpt-6.2-astra',
           'gpt-6.1-sol',
           'gpt-6.1-terra',
@@ -203,6 +205,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
         supportedModels: [
           'gpt-5.6-terra',
           'gpt-6.2-sol',
+          'gpt-6.3-astra',
           'gpt-6.2-astra',
           'gpt-6.1-sol',
           'gpt-6.1-terra',
@@ -255,6 +258,7 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
         supportedModels: [
           'gpt-5.6-terra',
           'gpt-6.2-sol',
+          'gpt-6.3-astra',
           'gpt-6.2-astra',
           'gpt-6.1-sol',
           'gpt-6.1-terra',

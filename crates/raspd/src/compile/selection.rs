@@ -71,9 +71,10 @@ const ANTIGRAVITY_MODEL_FAMILIES: &[(&str, &str)] = &[
     ("flash", "gemini-3.8-flash"),
 ];
 
-const CODEX_MODELS: [&str; 10] = [
+const CODEX_MODELS: [&str; 11] = [
     "gpt-5.6-terra",
     "gpt-6.2-sol",
+    "gpt-6.3-astra",
     "gpt-6.2-astra",
     "gpt-6.1-sol",
     "gpt-6.1-terra",
@@ -86,7 +87,7 @@ const CODEX_MODELS: [&str; 10] = [
 
 const CODEX_MODEL_FAMILIES: &[(&str, &str)] = &[
     ("sol", "gpt-6.2-sol"),
-    ("astra", "gpt-6.2-astra"),
+    ("astra", "gpt-6.3-astra"),
     ("terra", "gpt-6.1-terra"),
     ("luna", "gpt-6-luna"),
 ];

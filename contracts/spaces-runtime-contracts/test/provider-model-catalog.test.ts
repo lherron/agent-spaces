@@ -10,7 +10,7 @@ describe('resolveModelFamily', () => {
   test('resolves aliases within their provider and preserves other model names', () => {
     for (const provider of ['openai', 'openai-codex']) {
       expect(resolveModelFamily(provider, 'sol')).toBe('gpt-6.2-sol')
-      expect(resolveModelFamily(provider, 'astra')).toBe('gpt-6.2-astra')
+      expect(resolveModelFamily(provider, 'astra')).toBe('gpt-6.3-astra')
       expect(resolveModelFamily(provider, 'terra')).toBe('gpt-6.1-terra')
       expect(resolveModelFamily(provider, 'luna')).toBe('gpt-6-luna')
       expect(resolveModelFamily(provider, 'gpt-5.6-terra')).toBe('gpt-5.6-terra')
