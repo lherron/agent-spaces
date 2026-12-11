@@ -8,12 +8,16 @@ use std::{
 use serde_json::{Value, json};
 
 use crate::{
-    DRIVER, Error, Event, Invocation, State, codex, events, presentation::Notice,
-    protocol::TurnInput,
+    codex,
+    events::{self, Event},
+    presentation::Notice,
+    protocol::{DRIVER, Error, TurnInput},
 };
 
+use super::{Invocation, State, codex_runtime::missing_codex_transcript, projection::admission};
+
 #[derive(Default)]
-pub struct PresentedTurn {
+pub(super) struct PresentedTurn {
     pending: Option<String>,
     pending_policy: Option<String>,
     queue_request: Option<(u64, String)>,
@@ -80,14 +84,14 @@ fn queue_id(value: &Value) -> Option<&str> {
 }
 
 impl Invocation {
-    pub fn presented_startup_stage(&self) -> Option<&'static str> {
+    pub(super) fn presented_startup_stage(&self) -> Option<&'static str> {
         match self.presented_turn.startup.as_ref()? {
             Startup::Hooks(_) | Startup::Trust(_) => Some("hook-trust"),
             Startup::List(..) | Startup::Delete(..) => Some("thread-resume"),
         }
     }
 
-    pub fn owns_provider_queue_slot(&self) -> bool {
+    pub(super) fn owns_provider_queue_slot(&self) -> bool {
         self.presented_turn.pending.is_some()
             || self.presented_turn.queue_request.is_some()
             || self
@@ -96,7 +100,7 @@ impl Invocation {
                 .is_some_and(|driver| driver.pending.is_some() || driver.blocked())
     }
 
-    pub fn report_surface(&mut self) -> io::Result<()> {
+    pub(super) fn report_surface(&mut self) -> io::Result<()> {
         if let Some(host) = &self.presentation {
             let raw_type = if host.surface["kind"] == "hrcpty-socket" {
                 "hrcpty.surface"
@@ -111,7 +115,7 @@ impl Invocation {
         Ok(())
     }
 
-    pub async fn presentation_notice(&mut self, notice: Option<Notice>) -> io::Result<()> {
+    pub(super) async fn presentation_notice(&mut self, notice: Option<Notice>) -> io::Result<()> {
         match notice {
             Some(Notice::Control(value))
                 if value["type"] == "app-server-renderer.quit"
@@ -148,7 +152,7 @@ impl Invocation {
                 let result = self
                     .transcript
                     .as_mut()
-                    .ok_or_else(crate::missing_codex_transcript)
+                    .ok_or_else(missing_codex_transcript)
                     .and_then(|transcript| transcript.commit_hook(&line));
                 if let Err(error) = &result {
                     self.diagnostic(
@@ -172,7 +176,7 @@ impl Invocation {
         }
     }
 
-    pub async fn start_hook_trust(&mut self) -> io::Result<()> {
+    pub(super) async fn start_hook_trust(&mut self) -> io::Result<()> {
         self.presented_turn.startup = Some(Startup::Hooks(101));
         self.arm(self.dispatch.startup_timeout);
         self.send(101, "hooks/list", json!({})).await
@@ -202,7 +206,7 @@ impl Invocation {
         self.send(id, "thread/queue/delete", params).await
     }
 
-    pub async fn presented_rpc(&mut self, frame: &Value) -> io::Result<bool> {
+    pub(super) async fn presented_rpc(&mut self, frame: &Value) -> io::Result<bool> {
         if let Some(stage) = self.presented_turn.startup.take() {
             let id = match &stage {
                 Startup::Hooks(id)
@@ -319,7 +323,7 @@ impl Invocation {
         Ok(true)
     }
 
-    pub async fn start_presented_turn(&mut self, input: TurnInput) -> io::Result<()> {
+    pub(super) async fn start_presented_turn(&mut self, input: TurnInput) -> io::Result<()> {
         let Some(thread) = self.thread_key() else {
             return self
                 .fail(
@@ -354,7 +358,7 @@ impl Invocation {
         self.continuation.as_ref()?.get("key")?.as_str()
     }
 
-    pub fn pending_presented_input(&mut self) -> Option<String> {
+    pub(super) fn pending_presented_input(&mut self) -> Option<String> {
         self.presented_turn.pending.take()
     }
 
@@ -390,7 +394,7 @@ impl Invocation {
         if let Some(id) = self.input_id.clone() {
             submissions.insert(0, id.clone());
             self.emit(
-                crate::admission(
+                admission(
                     "submission.executed",
                     json!({"submissionId":id,"turnId":turn}),
                 )
@@ -434,7 +438,7 @@ impl Invocation {
         )
     }
 
-    pub async fn presented_notification(
+    pub(super) async fn presented_notification(
         &mut self,
         method: &str,
         params: &Value,
@@ -544,7 +548,7 @@ impl Invocation {
                 self.fallback_steer();
                 if unresolved && let Some(id) = self.presented_turn.pending.take() {
                     self.emit(
-                        crate::admission(
+                        admission(
                             "submission.lost",
                             json!({
                                 "submissionId":id,"reason":"turn-correlation-lost"
@@ -572,7 +576,7 @@ impl Invocation {
         Ok(())
     }
 
-    pub fn record_presented_steer(&mut self, id: &str, turn: &str) {
+    pub(super) fn record_presented_steer(&mut self, id: &str, turn: &str) {
         if let Some(manifest) = self
             .turn_manifests
             .last_mut()

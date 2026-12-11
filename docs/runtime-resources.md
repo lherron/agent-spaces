@@ -2,62 +2,64 @@
 
 ## Ownership
 
-Agent directories declare the desired event hooks and external channel
-bindings. ASP reads and validates those files and compiles a deterministic
-plan with `core/config/src/resources/compiler.ts#compileResourcesPlan`.
-The plan describes desired projections and carries their source identity.
-Compilation leaves ACP's operational stores untouched.
+Agent directories declare the event hooks and external channel bindings they
+want. ASP reads and validates those files and compiles a deterministic plan
+with `core/config/src/resources/compiler.ts#compileResourcesPlan`; `asp
+resources plan <agent> --project <project>`
+(`apps/cli/src/commands/resources/index.ts`) prints it. The plan describes
+the projections the agent wants and records where each came from. Compiling
+writes to no operational store.
 
-ACP owns the operational rows, decides whether a plan can be applied, and
-provides the apply, status, and reconcile surfaces. Runtime changes in those
-stores leave the authored files untouched. This lets the owner enforce store
-constraints, update provenance transactionally, and preserve execution history.
+Two resource directories are read:
 
-An authored event hook lives in `event-hooks/` and projects to an ACP job with
-an event trigger. Bare `hooks/` is reserved for harness and shell hook
-concepts. Keeping the directories distinct lets resource discovery tell an
-ACP subscription from a harness hook without running either one. The compiler
-enforces the distinction in
-`core/config/src/resources/compiler.ts#discoverResourceFiles`.
+| Directory | Resource kind | Projection table |
+| --- | --- | --- |
+| `channels/` | `interface-binding` | `interface_bindings` |
+| `event-hooks/` | `event-hook` | `jobs` (an ACP job with an event trigger) |
 
-## Provenance
+Bare `hooks/` is reserved for harness and shell hooks, so resource discovery
+can tell an ACP subscription from a harness hook without running either one.
+`core/config/src/resources/compiler.ts#discoverResourceFiles` refuses a
+resource file under `hooks/`.
 
-`managedBy: agent-directory` identifies a managed plan and its projections.
-A source owner scope, resource kind, and resource name identify the declaration.
-The projection also carries the source path and the intended operational row.
+## No applier today
 
-`core/config/src/resources/compiler.ts#resourceProjection` computes two hashes.
+ACP was the intended owner of the operational rows and of the apply, status
+and reconcile surfaces. agent-control-plane 7591fe4 (2026-12-02, "Retire ACP
+jobs runtime and operator surfaces") deleted the jobs store, the
+managed-resource apply orchestrator, its routes and the `acp admin
+managed-resource` CLI. What remains is the interface store's managed-binding
+provenance (`packages/acp-interface-store/src/managed-resources.ts`:
+`applyManagedBinding`, `detectBindingDrift`, `disableManagedBinding`), which
+nothing calls.
 
-- `sourceHash` hashes the normalized parsed source. Formatting-only edits leave
-  it unchanged.
-- `desiredProjectionHash` hashes the canonical desired row shape. ACP can
-  compare that shape with the operational row without rediscovering source
-  files or interpreting their syntax.
+So a plan is compiled and nothing applies it. Event-hook projections target a
+`jobs` table that no longer exists, and files under an agent's `channels/` or
+`event-hooks/` have no runtime effect.
 
-ACP stores provenance beside the row it manages, in the owning jobs or
-interface store. Each store commits the operational row and provenance in one
-transaction. A plan can span both stores, so apply gives a result for each
-resource. Callers can retry the same desired plan after a partial result.
+## Provenance in the plan
 
-Manual rows have no managed provenance. Taking over a manual row is an
-explicit adoption with evidence of which row is being adopted. Reconcile
-acts on the source owner's managed projections. A source removed from a plan
-is reconciled through ACP's stale-resource policy, which can disable the
-projection while preserving its history.
+`managedBy: agent-directory` marks a managed plan and its projections. The
+source owner scope, resource kind and resource name identify a declaration;
+the projection id is `agent-directory:<ownerScopeRef>:<kind>:<name>`. Each
+projection also carries its source path and the row it targets.
 
-## Where checks run
+`core/config/src/resources/compiler.ts#resourceProjection` computes two
+hashes:
 
-- ASP rejects malformed source, unsupported paths, and cross-owner targets
-  during plan compilation. The refusal identifies the offending source.
-  Event target ownership is checked by
-  `core/config/src/resources/compiler.ts#assertSameOwnerEventTarget`.
-- ACP validates the compiled plan at its mutation boundary. Runtime checks
-  such as the availability of a named gateway belong to ACP, because ASP
-  compiles declarations independently of the deployed gateway inventory.
-- ACP's managed binding or job store checks collisions before changing the
-  conflicting row. Generic binding upsert cannot establish ownership.
-- ACP status reads operational drift. Reapplying the same source keeps the
-  declared desired shape authoritative even if an operator edited the row.
-- A source owner rename requires an explicit migration of its projections.
-  ACP keys provenance by source owner, so an ordinary apply for a new owner
-  cannot silently take over the old owner's rows.
+- `sourceHash` hashes the normalized parsed source, so formatting-only edits
+  leave it unchanged.
+- `desiredProjectionHash` hashes the canonical shape of the desired row, so a
+  store can compare it with its operational row without rereading source
+  files.
+
+## Checks at compile time
+
+ASP refuses malformed source, unsupported paths and cross-owner targets while
+compiling the plan, naming the offending file. A channel binding must name a
+target agent and project, and both must be the owner's (`CROSS_OWNER_TARGET`,
+`#assertSameOwnerTarget`); an event hook's target defaults to the owner, and an
+agent or project it names must be the owner's (`CROSS_OWNER_EVENT_HOOK`,
+`core/config/src/resources/compiler.ts#assertSameOwnerEventTarget`). Checks
+that depend on deployed inventory, such as whether a named gateway exists,
+were left to the applier.

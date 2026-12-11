@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::{Event, protocol::VERSION};
+use crate::{events::Event, protocol::VERSION};
 
 pub struct Claude {
     pub host: crate::claude_host::Host,

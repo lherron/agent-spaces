@@ -20,7 +20,10 @@ use tokio::{
 use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
 use uuid::Uuid;
 
-use crate::protocol::{self, DRIVER, Dispatch, VERSION};
+use crate::{
+    invocation::Input,
+    protocol::{self, DRIVER, Dispatch, VERSION},
+};
 
 pub struct Codex {
     child: Option<Child>,
@@ -96,7 +99,7 @@ impl Codex {
         self.child.as_ref().and_then(Child::id)
     }
 
-    pub async fn next(&mut self) -> crate::Input {
+    pub async fn next(&mut self) -> Input {
         // Receive from stderr independently of stdout or the websocket.
         let stderr = &mut self.stderr;
         let socket = &mut self.socket;
@@ -117,7 +120,7 @@ impl Codex {
                 } else {
                     Ok(None)
                 }
-            } => crate::Input::Native(line),
+            } => Input::Native(line),
             line = async {
                 match stderr {
                     Some(stderr) => stderr.next_line().await,
@@ -127,7 +130,7 @@ impl Codex {
                 if !matches!(line, Ok(Some(_))) {
                     self.stderr = None;
                 }
-                crate::Input::Stderr(line)
+                Input::Stderr(line)
             }
         }
     }

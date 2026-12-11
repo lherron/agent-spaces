@@ -4,7 +4,13 @@ use std::io;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use crate::{Client, Error, Event, Invocation, State, admission, protocol};
+use crate::{
+    events::Event,
+    protocol::{self, Error},
+    unix::Client,
+};
+
+use super::{Invocation, State, projection::admission};
 
 enum InterruptTarget {
     Controller(Client, Value),
@@ -35,7 +41,7 @@ impl PendingInterrupt {
 }
 
 impl Invocation {
-    pub(super) async fn interrupt(
+    pub(crate) async fn interrupt(
         &mut self,
         client: Client,
         id: Value,

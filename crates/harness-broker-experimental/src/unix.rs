@@ -20,10 +20,15 @@ use tokio::{
     sync::mpsc,
 };
 
-use crate::{ClientInput, reply_frame, stdout_frame};
+use crate::protocol;
 
 pub type Client = u64;
 pub const STDIO: Client = 0;
+
+pub(super) enum ClientInput {
+    Line(Client, String),
+    Closed(Client),
+}
 
 #[derive(Clone, Default)]
 pub struct Output(Rc<RefCell<Connections>>);
@@ -410,4 +415,24 @@ impl Ledger {
     pub fn acked(&self) -> u64 {
         self.acked
     }
+}
+
+fn reply_frame(id: Value, result: protocol::Result<Value>) -> Value {
+    match result {
+        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        Err(error) => {
+            let mut value = json!({"code": error.code, "message": error.message});
+            if let Some(data) = error.data {
+                value["data"] = data;
+            }
+            json!({"jsonrpc": "2.0", "id": id, "error": value})
+        }
+    }
+}
+
+pub(super) fn stdout_frame(frame: Value) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    serde_json::to_writer(&mut stdout, &frame)?;
+    stdout.write_all(b"\n")?;
+    stdout.flush()
 }

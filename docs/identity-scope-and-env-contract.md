@@ -71,11 +71,10 @@ handle for the main lane.
 
 ## Correlation fields
 
-The canonical host correlation field is `hostSessionId`. `cpSessionId` is a
-deprecated compatibility input only and should not be presented as the
-primary field in new public docs or APIs. `hostSessionId` is canonical in
-`BaseEvent` and request types; `RunEventEmitter`/`RunEvent` have been
-removed from the public surface.
+The host correlation field is `hostSessionId`, in `BaseEvent`
+(compiler/agent-spaces/src/types.ts) and the request types. The older
+`cpSessionId` input was deleted with T-04600 (64d5f9c), and
+`RunEventEmitter`/`RunEvent` are gone from the public surface.
 
 The continuation term is `continuationKey`
 (`HarnessContinuationKey`/`HarnessContinuationRef`,

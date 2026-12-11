@@ -4,7 +4,9 @@ use std::{io, time::Duration};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use crate::{Error, Invocation, State, Submission, protocol};
+use crate::protocol::{self, Error};
+
+use super::{Invocation, State, claude_turn::missing_driver, submission::Submission};
 
 pub(super) struct HeldSubmission {
     pub(super) submission: Submission,
@@ -14,14 +16,14 @@ pub(super) struct HeldSubmission {
     ttl_ms: Value,
 }
 
-pub(super) struct Withdraw<'a> {
+pub(crate) struct Withdraw<'a> {
     key: &'static str,
     id: &'a str,
     reason: &'a str,
 }
 
 impl<'a> Withdraw<'a> {
-    pub(super) fn parse(params: &'a Value) -> protocol::Result<Self> {
+    pub(crate) fn parse(params: &'a Value) -> protocol::Result<Self> {
         let fields = protocol::object(params, "params")?;
         for key in fields.keys() {
             if !matches!(key.as_str(), "submissionId" | "envelopeId" | "reason") {
@@ -84,7 +86,7 @@ impl Invocation {
         self.submission_event("queue.enqueued", &id, payload)
     }
 
-    pub(super) fn queue_entries(&self) -> Vec<Value> {
+    pub(crate) fn queue_entries(&self) -> Vec<Value> {
         self.broker_queue
             .iter()
             .enumerate()
@@ -131,7 +133,7 @@ impl Invocation {
         Ok(())
     }
 
-    pub(super) fn edit_queue(
+    pub(crate) fn edit_queue(
         &mut self,
         method: &str,
         params: &Value,
@@ -194,7 +196,7 @@ impl Invocation {
         Ok(Ok(result))
     }
 
-    pub(super) fn withdraw(&mut self, selector: Withdraw<'_>) -> io::Result<Value> {
+    pub(crate) fn withdraw(&mut self, selector: Withdraw<'_>) -> io::Result<Value> {
         let matches = |id: &str| {
             selector.key == "submissionId" && id == selector.id
                 || selector.key == "envelopeId"
@@ -239,10 +241,7 @@ impl Invocation {
                 .iter()
                 .any(|entry| matches(&entry.id) && entry.possibly_written);
         if let Some((id, false, own)) = &claude_pending {
-            self.claude
-                .as_mut()
-                .ok_or_else(crate::claude_turn::missing_driver)?
-                .pending = None;
+            self.claude.as_mut().ok_or_else(missing_driver)?.pending = None;
             if *own && self.state == State::TurnStart {
                 self.state = State::Ready;
                 self.deadline = None;

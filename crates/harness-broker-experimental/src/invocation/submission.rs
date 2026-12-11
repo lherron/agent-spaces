@@ -4,7 +4,13 @@ use std::{io, time::Duration};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{DRIVER, Error, Event, Invocation, State, admission, codex, protocol};
+use crate::{
+    codex,
+    events::Event,
+    protocol::{self, DRIVER, Error},
+};
+
+use super::{Invocation, State, projection::admission};
 
 pub(super) struct Submission {
     pub(super) id: String,
@@ -109,7 +115,7 @@ impl Invocation {
         Ok(())
     }
 
-    pub(super) async fn admit(
+    pub(crate) async fn admit(
         &mut self,
         method: &str,
         params: &Value,
@@ -262,7 +268,7 @@ impl Invocation {
         Ok(Ok(response))
     }
 
-    pub(super) async fn actuate_submissions(&mut self) -> io::Result<()> {
+    pub(crate) async fn actuate_submissions(&mut self) -> io::Result<()> {
         self.expire_controls()?;
         self.actuate_preempt().await?;
         if self.state == State::Ready

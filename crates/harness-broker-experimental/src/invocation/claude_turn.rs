@@ -4,13 +4,14 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, sleep};
 
 use crate::{
-    Error, Event, Invocation, State, admission,
     claude::{self, Assistant, Pending, Structured},
     claude_host::Delivery,
-    events::tool_started,
+    events::{Event, tool_started},
     presentation::Notice,
-    protocol::{CLAUDE_TMUX, TurnInput},
+    protocol::{CLAUDE_TMUX, Error, TurnInput},
 };
+
+use super::{Invocation, State, projection::admission, submission::cancellation};
 
 pub(super) fn missing_driver() -> io::Error {
     io::Error::other("Claude driver is absent")
@@ -915,7 +916,7 @@ impl Invocation {
             .as_mut()
             .and_then(|driver| driver.pending.take())
         {
-            self.emit(crate::cancellation(&input.id, input.written))?;
+            self.emit(cancellation(&input.id, input.written))?;
         }
         Ok(())
     }
