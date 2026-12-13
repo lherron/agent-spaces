@@ -37,6 +37,15 @@ function Initialize-Environment {
     $config.env.ASP_AGENTS_ROOT = "$root\agents"
     $bins = foreach ($tool in 'claude','codex','muse','pi','bun','jq','git','pwsh') {
         $exe = (Get-Command "$tool.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if ($tool -eq 'codex' -and !$exe) {
+            # npm exposes .cmd and .ps1 shims. ASP_CODEX_PATH must point at
+            # the native payload, including when deploying an older checkout.
+            $vendor = 'node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe'
+            $npm = (Get-Command codex.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+            $prefix = if ($npm) { Split-Path $npm } else { "$env:APPDATA\npm" }
+            $exe = @("$env:USERPROFILE\.bun\bin\codex.exe","$prefix\$vendor") |
+                Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        }
         if ($tool -in 'claude','codex','muse','pi') {
             # Pin optional tools even when absent to prevent desktop overrides.
             $config.env["ASP_$($tool.ToUpperInvariant())_PATH"] = $exe ?? "$env:USERPROFILE\.local\bin\$tool.exe"

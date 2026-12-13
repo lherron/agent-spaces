@@ -334,7 +334,8 @@ point and its arguments stable across implementations. The daemon drains
 on stdin EOF, with 30 seconds of keeper grace.
 
 First setup records ASP_HOME, ASP_AGENTS_ROOT, PATH and absolute Claude,
-Codex, Muse and Pi paths in `service/config.json` under `env`. Absent tools
+Codex, Muse and Pi paths in `service/config.json` under `env`. For npm Codex,
+setup selects the native vendor executable behind the command shim. Absent tools
 default to their paths under the user's `.local\bin`. Update the config if
 a tool moves. Keep credentials out of these path settings. Deployment
 validates the paths and atomically replaces `service/aspd.env` before
