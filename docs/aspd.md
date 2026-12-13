@@ -323,7 +323,7 @@ just aspd-deploy-windows alphawin "$(git rev-parse origin/main)"
 just aspd-status-windows alphawin
 ```
 
-Deployment needs PowerShell 7.3+, Git access to the repository and the
+Deployment needs HRC keeper 2141ea0d or later, PowerShell 7.3+, Git access to the repository and the
 [Windows build prerequisites](standalone-asp-releases.md#native-windows-11-claude-worker).
 It builds a fresh detached checkout under `%USERPROFILE%\praesidium-work\agent-spaces`
 and seals the result directly into `%USERPROFILE%\praesidium\var\aspd\releases`.
@@ -332,6 +332,15 @@ The first deployment initializes the namespace and registers the per-user
 The keeper launches `current\libexec\aspd.exe` directly. Keep that entry
 point and its arguments stable across implementations. The daemon drains
 on stdin EOF, with 30 seconds of keeper grace.
+
+First setup records ASP_HOME, ASP_AGENTS_ROOT, PATH and absolute Claude,
+Codex, Muse and Pi paths in `service/config.json` under `env`. Absent tools
+default to their paths under the user's `.local\bin`. Update the config if
+a tool moves. Keep credentials out of these path settings. Deployment
+validates the paths and atomically replaces `service/aspd.env` before
+activation. The keeper reads that file on every launch and inherits other
+desktop variables. The Windows Bun daemon reports its effective ASP paths
+in the `aspd.serving` event.
 
 Activation replaces the `current` junction, requests restart and waits for
 a matching live release. A stopped keeper requires an explicit start.

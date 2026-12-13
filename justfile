@@ -599,9 +599,10 @@ serve-dashboard:
 conform-aspd release workdir artifact_dir:
     python3 conformance/aspd/run.py --release "{{ release }}" --workdir "{{ workdir }}" --artifact-dir "{{ artifact_dir }}"
 
-# Windows worker operations from max3. Only deployment changes the node.
+# Deploy a pinned origin/main commit under the Windows aspd keeper from max3.
 aspd-deploy-windows host sha:
     @bash scripts/aspd-service/windows.sh deploy {{quote(host)}} {{quote(sha)}}
 
+# Read Windows aspd socket identity, release selection and keeper ownership as JSON.
 aspd-status-windows host:
     @bash scripts/aspd-service/windows.sh status {{quote(host)}}

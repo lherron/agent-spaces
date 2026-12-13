@@ -20,6 +20,53 @@ $hrc = "$root\hrc-owner\hrc-runtime-current"
 $keeper = "$hrc\bin\hrc-keeper.exe"
 $register = "$hrc\keeper\register.ps1"
 
+$configPath = "$ns\service\config.json"
+$envPath = "$ns\service\aspd.env"
+$pathKeys = 'ASP_HOME','ASP_AGENTS_ROOT','ASP_CLAUDE_PATH','ASP_CODEX_PATH','ASP_MUSE_PATH','ASP_PI_PATH'
+
+function Write-AtomicText($Path, $Text) {
+    $tmp = "$Path.$([guid]::NewGuid())"
+    try {
+        [IO.File]::WriteAllText($tmp,$Text,[Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($tmp,$Path,$true)
+    } finally { [IO.File]::Delete($tmp) }
+}
+
+function Initialize-Environment {
+    $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json -AsHashtable
+    $config.env.ASP_AGENTS_ROOT = "$root\agents"
+    $bins = foreach ($tool in 'claude','codex','muse','pi','bun','jq','git','pwsh') {
+        $exe = (Get-Command "$tool.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if ($tool -in 'claude','codex','muse','pi') {
+            # Pin optional tools even when absent to prevent desktop overrides.
+            $config.env["ASP_$($tool.ToUpperInvariant())_PATH"] = $exe ?? "$env:USERPROFILE\.local\bin\$tool.exe"
+        }
+        if ($exe) { Split-Path $exe }
+    }
+    $config.env.PATH = (@($bins | Select-Object -Unique) + "$env:SystemRoot\System32" + $env:SystemRoot) -join ';'
+    Write-AtomicText $configPath ($config | ConvertTo-Json -Depth 16)
+}
+
+function Read-Environment {
+    $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json -AsHashtable
+    if ($config.socketPath -ne $socket) { throw 'Wrong namespace socket' }
+    # Only emit declared path settings. Never export credentials or the SSH environment.
+    $keys = $pathKeys + 'PATH'
+    foreach ($key in $config.env.Keys) {
+        if ($key -cnotin $keys) { throw "Unsupported aspd environment key: $key" }
+    }
+    $lines = foreach ($key in $keys) {
+        $value = $config.env[$key]
+        if ($value -isnot [string] -or $value -match '[\r\n\x00"]') { throw "Invalid $key" }
+        $paths = if ($key -eq 'PATH') { $value.Split(';') } else { $value }
+        foreach ($path in $paths) {
+            if (![IO.Path]::IsPathFullyQualified($path)) { throw "Expected absolute path in $key" }
+        }
+        "$key=$value"
+    }
+    ($lines -join "`n") + "`n"
+}
+
 function Invoke-Control($Operation) {
     $reply = & $keeper $Operation --name $name --root $root | Out-String
     if ($LASTEXITCODE) { throw "Keeper $Operation failed for $name" }
@@ -84,8 +131,9 @@ function Build-Release {
         git -c core.autocrlf=false checkout -q --detach FETCH_HEAD
         if ((git rev-parse HEAD) -cne $Commit -or (git status --porcelain)) { throw 'Wrong or dirty source' }
         bun install --frozen-lockfile --ignore-scripts | Out-Host
-        if (!(Test-Path "$ns\service\config.json")) {
+        if (!(Test-Path $configPath)) {
             bun scripts/aspd-service.ts init $ns | Out-Null
+            Initialize-Environment
         }
         # The Windows builder seals, atomically renames and inspects the release.
         $report = bun scripts/asp-release.ts build --output-root "$ns\releases" | ConvertFrom-Json
@@ -136,20 +184,25 @@ function Remove-OldReleases($Previous) {
 
 function Deploy {
     $before = Get-Status
-    if ($before.ok -and $before.sourceCommit -ceq $Commit) { return $before }
+    if ($before.ok -and $before.sourceCommit -ceq $Commit -and (Test-Path $envPath) -and
+        [IO.File]::ReadAllText($envPath) -ceq (Read-Environment)) { return $before }
     if ($before.stopped) { throw "Keeper $name is explicitly stopped. Start it before deploying." }
     if ($before.servingPid -and !$before.keeperOwned) { throw 'Socket served outside keeper' }
     if (!$before.keeperPid -and (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)) {
         throw "Registered keeper $name is unavailable. Wait for its scheduled recovery."
     }
+    if (Test-Path $configPath) { $null = Read-Environment }
     $release = Build-Release
+    $content = Read-Environment
+    Write-AtomicText $envPath $content
+    if ([IO.File]::ReadAllText($envPath) -cne $content) { throw 'Keeper environment mismatch' }
     Select-Release $release.releasePath
     if ($before.keeperPid) {
         $null = Invoke-Control restart
     } else {
         # Stable Windows service entry point for the release's implementation.
-        $command = '"{0}\libexec\aspd.exe" serve --release-root "{0}" --socket "{1}" --log "{2}\logs\aspd.log" --asp-home "{2}\state\asp-home" --agents-root "{3}\agents" --stop-on-stdin-eof' -f $current,$socket,$ns,$root
-        $options = '--root "{0}" --grace-seconds 30 --stdout "{1}\logs\aspd.out.log" --stderr "{1}\logs\aspd.err.log"' -f $root,$ns
+        $command = '"{0}\libexec\aspd.exe" serve --release-root "{0}" --socket "{1}" --log "{2}\logs\aspd.log" --stop-on-stdin-eof' -f $current,$socket,$ns
+        $options = '--root "{0}" --env-file "{2}" --grace-seconds 30 --stdout "{1}\logs\aspd.out.log" --stderr "{1}\logs\aspd.err.log"' -f $root,$ns,$envPath
         $null = & $register -Name $name -Keeper $keeper -KeeperOptions $options -ServiceCommand $command -WorkingDirectory $ns
     }
     $deadline = [DateTime]::UtcNow.AddSeconds(65)
@@ -171,6 +224,10 @@ if (!(Test-Path $keeper -PathType Leaf) -or !(Test-Path $register -PathType Leaf
 if ($Verb -eq 'status') {
     Get-Status | ConvertTo-Json -Compress
 } else {
+    $usage = & $keeper --help | Out-String
+    if ($LASTEXITCODE -or $usage -notmatch '--env-file') {
+        throw 'Install HRC keeper 2141ea0d or later with --env-file support'
+    }
     $null = New-Item -ItemType Directory -Force $ns
     $lock = [IO.File]::Open("$ns\deploy.lock",'OpenOrCreate','ReadWrite','None')
     try { Deploy | ConvertTo-Json -Compress } finally { $lock.Dispose() }
