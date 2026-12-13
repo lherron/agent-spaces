@@ -38,7 +38,7 @@ jobs:
       # incremental state only takes disk.
       CARGO_INCREMENTAL: "0"
       # Ignored build output persists between runs; past this many GiB the
-      # worktree's target/ is dropped and the next build warms it again (T-10419).
+      # worktree's crates/target is dropped and the next build warms it again (T-10419).
       TARGET_CAP_GB: "3"
       # Private cargo git deps (cardo) fetch over mini's ssh key.
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
@@ -55,18 +55,18 @@ jobs:
           git clean -fdq
           echo "verifying $REPO ${BEFORE:0:12}..${SHA:0:12} in $WORKTREE"
 
-      # Stale artifacts pile up in target/ because cargo never prunes old hashes.
+      # Stale artifacts pile up in crates/target because cargo never prunes old hashes.
       # The trim takes the verify lock so it never races a build.
       - name: Trim build caches
         working-directory: ${{ env.WORKTREE }}
         run: |
           mkdir -p "$(dirname "$LOCK")"
           lockf "$LOCK" sh -c '
-            [ -d target ] || exit 0
-            kb=$(du -sk target | cut -f1)
+            [ -d crates/target ] || exit 0
+            kb=$(du -sk crates/target | cut -f1)
             if [ "$kb" -gt $((TARGET_CAP_GB * 1048576)) ]; then
-              echo "target/ is $((kb / 1024))M, over the ${TARGET_CAP_GB}G cap; removing it"
-              rm -rf target
+              echo "crates/target is $((kb / 1024))M, over the ${TARGET_CAP_GB}G cap; removing it"
+              rm -rf crates/target
             fi'
 
       # agent-spaces' verify builds against installed workspace deps; on a
