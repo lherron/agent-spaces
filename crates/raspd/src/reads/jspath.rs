@@ -343,9 +343,11 @@ pub fn read_error(error: &io::Error, path: &str) -> Option<FsError> {
     }
 }
 
+/// `access(path, R_OK)`. Node's Windows check reads only the attributes, and
+/// `File::open` refuses a directory there.
 #[cfg(windows)]
 pub fn access_readable(path: &str) -> io::Result<()> {
-    std::fs::File::open(path).map(drop)
+    std::fs::metadata(path).map(drop)
 }
 #[cfg(unix)]
 pub fn access_readable(path: &str) -> Result<(), io::Error> {

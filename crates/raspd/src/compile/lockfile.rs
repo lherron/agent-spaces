@@ -113,13 +113,26 @@ fn try_acquire(dir: &Path, stale: Duration, check_stale: bool) -> io::Result<Att
     try_acquire(dir, stale, false)
 }
 
-fn set_mtime_now(dir: &Path) -> io::Result<()> {
+fn set_mtime(dir: &Path, time: SystemTime) -> io::Result<()> {
+    #[cfg(unix)]
     let file = std::fs::File::open(dir)?;
-    let now = SystemTime::now();
+    // Windows opens a directory only with backup semantics, and setting its
+    // times needs attribute write access.
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_WRITE_ATTRIBUTES,
+        };
+        std::fs::OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)?
+    };
     file.set_times(
         std::fs::FileTimes::new()
-            .set_accessed(now)
-            .set_modified(now),
+            .set_accessed(time)
+            .set_modified(time),
     )
 }
 
@@ -177,7 +190,7 @@ fn acquire(path: &str, options: &LockOptions) -> Result<Held, LockError> {
                 if *finished {
                     return;
                 }
-                if timeout.timed_out() && set_mtime_now(&dir).is_err() {
+                if timeout.timed_out() && set_mtime(&dir, SystemTime::now()).is_err() {
                     // proper-lockfile marks the lock compromised; the
                     // directory is no longer ours to remove.
                     compromised.store(true, Ordering::Release);
@@ -218,10 +231,7 @@ mod tests {
         // A stale lock directory is taken over.
         std::fs::create_dir(base.join("locks/x.lock.lock")).unwrap();
         let old = SystemTime::now() - Duration::from_secs(60);
-        std::fs::File::open(base.join("locks/x.lock.lock"))
-            .unwrap()
-            .set_times(std::fs::FileTimes::new().set_modified(old))
-            .unwrap();
+        set_mtime(&base.join("locks/x.lock.lock"), old).unwrap();
         assert!(with_lock(&path_s, &quick, || ()).is_ok());
         let _ = std::fs::remove_dir_all(&base);
     }
