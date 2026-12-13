@@ -134,15 +134,17 @@ pub(super) fn emit_claude(
     if let Some(sp) = &plan.system_prompt
         && let Some(content) = sp.prompt.as_deref().filter(|c| !c.is_empty())
     {
-        args.extend([
-            if sp.append {
-                "--append-system-prompt"
-            } else {
-                "--system-prompt"
-            }
-            .into(),
-            content.to_owned(),
-        ]);
+        let flag = if sp.append {
+            "--append-system-prompt"
+        } else {
+            "--system-prompt"
+        };
+        // CreateProcess counts the entire command line against its 32K
+        // UTF-16 limit. A normal agent's system prompt alone can exceed it.
+        match system_prompt_path.as_ref() {
+            Some(path) if cfg!(windows) => args.extend([format!("{flag}-file"), path.clone()]),
+            _ => args.extend([flag.into(), content.to_owned()]),
+        }
     }
     args.extend(extra);
 
