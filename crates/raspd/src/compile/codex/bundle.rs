@@ -219,7 +219,10 @@ pub fn compose_target(
     let dest_auth = join(&[&home, "auth.json"]);
     let _ = fs::remove_file(&dest_auth);
     if exists(&user_auth) {
+        #[cfg(unix)]
         let _ = symlink(&user_auth, &dest_auth);
+        #[cfg(windows)]
+        link_auth(&user_auth, &dest_auth)?;
     }
 
     let manifest = manifest(artifacts, target_name, composed, &servers);
@@ -249,5 +252,15 @@ pub fn load_bundle(output: &str) -> Result<Bundle, Fwd> {
         agents_bytes: agents.len() as usize,
         root_dir: output.to_owned(),
         home,
+    })
+}
+
+#[cfg(windows)]
+pub(super) fn link_auth(target: &str, dest: &str) -> Result<(), Fwd> {
+    std::os::windows::fs::symlink_file(target, dest).map_err(|e| {
+        crate::compile::fwd_at(
+            crate::reason!("materialize_io"),
+            format!("Codex auth.json requires a file symlink. Check Windows Developer Mode. {e}"),
+        )
     })
 }

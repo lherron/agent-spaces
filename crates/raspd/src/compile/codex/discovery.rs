@@ -5,7 +5,7 @@
 use crate::compile::util::{exec_environment, js_trim};
 use crate::compile::{Fwd, fwd};
 use crate::reads::capability::{MIN_CODEX_VERSION, compare_semver, parse_semver};
-use crate::reads::jspath::{exists, join};
+use crate::reads::jspath::exists;
 use std::fs;
 use std::sync::Mutex;
 
@@ -36,31 +36,38 @@ fn binary_fingerprint(candidate: &str) -> Option<String> {
 
 fn candidates() -> Vec<String> {
     let env = exec_environment();
-    let home = crate::reads::homedir();
+
     let mut out: Vec<String> = vec![env.get("ASP_CODEX_PATH").cloned().unwrap_or_default()];
-    if env.get("ASP_CODEX_SKIP_COMMON_PATHS").map(String::as_str) != Some("1") {
-        out.push(join(&[&home, ".local", "bin", "codex"]));
-        out.push(join(&[&home, ".bun", "bin", "codex"]));
-        let nvm = join(&[&home, ".nvm", "versions", "node"]);
-        if let Ok(read) = fs::read_dir(&nvm) {
-            for entry in read.flatten() {
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    out.push(join(&[&nvm, &name, "bin", "codex"]));
+    #[cfg(windows)]
+    out.extend(crate::reads::capability::native_codex(env));
+    #[cfg(unix)]
+    {
+        use crate::reads::jspath::join;
+        let home = crate::reads::homedir();
+        if env.get("ASP_CODEX_SKIP_COMMON_PATHS").map(String::as_str) != Some("1") {
+            out.push(join(&[&home, ".local", "bin", "codex"]));
+            out.push(join(&[&home, ".bun", "bin", "codex"]));
+            let nvm = join(&[&home, ".nvm", "versions", "node"]);
+            if let Ok(read) = fs::read_dir(&nvm) {
+                for entry in read.flatten() {
+                    if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                        let name = entry.file_name().to_string_lossy().into_owned();
+                        out.push(join(&[&nvm, &name, "bin", "codex"]));
+                    }
                 }
             }
+            out.push("/opt/homebrew/bin/codex".into());
+            out.push("/usr/local/bin/codex".into());
         }
-        out.push("/opt/homebrew/bin/codex".into());
-        out.push("/usr/local/bin/codex".into());
-    }
-    for dir in env
-        .get("PATH")
-        .map(String::as_str)
-        .unwrap_or_default()
-        .split(crate::reads::jspath::DELIMITER)
-        .filter(|d| !d.is_empty())
-    {
-        out.push(join(&[dir, "codex"]));
+        for dir in env
+            .get("PATH")
+            .map(String::as_str)
+            .unwrap_or_default()
+            .split(crate::reads::jspath::DELIMITER)
+            .filter(|d| !d.is_empty())
+        {
+            out.push(join(&[dir, "codex"]));
+        }
     }
     let mut seen: Vec<String> = vec![];
     out.into_iter()

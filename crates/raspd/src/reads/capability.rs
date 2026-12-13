@@ -449,27 +449,61 @@ fn executable(path: &str) -> bool {
 }
 
 /// `codexCandidates()`.
+#[cfg(windows)]
+pub(crate) fn native_codex(env: &Env) -> Vec<String> {
+    let value = |name: &str| {
+        env.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+            .unwrap_or_default()
+    };
+    let npm = "node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe";
+    let mut paths = vec![];
+    if value("ASP_CODEX_SKIP_COMMON_PATHS") != "1" {
+        let home = homedir();
+        let appdata = match value("APPDATA") {
+            "" => join(&[&home, "AppData/Roaming"]),
+            s => s.into(),
+        };
+        paths.extend([
+            join(&[&home, ".local/bin/codex.exe"]),
+            join(&[&home, ".bun/bin/codex.exe"]),
+            join(&[&appdata, "npm", npm]),
+        ]);
+    }
+    for dir in value("PATH").split(';').filter(|s| !s.is_empty()) {
+        paths.extend([join(&[dir, "codex.exe"]), join(&[dir, npm])]);
+    }
+    paths
+}
+
 fn codex_candidates(env: &Env) -> Vec<String> {
     if let Some(o) = env.get("ASP_CODEX_PATH").filter(|o| !o.is_empty()) {
         return vec![o.clone()];
     }
-    let mut candidates = vec![];
-    if env.get("ASP_CODEX_SKIP_COMMON_PATHS").map(String::as_str) != Some("1") {
-        let home = homedir();
-        candidates.push(join(&[&home, ".local/bin/codex"]));
-        candidates.push(join(&[&home, ".bun/bin/codex"]));
-        candidates.push("/opt/homebrew/bin/codex".into());
-        candidates.push("/usr/local/bin/codex".into());
-    }
-    for d in env
-        .get("PATH")
-        .map(String::as_str)
-        .unwrap_or_default()
-        .split(crate::reads::jspath::DELIMITER)
-        .filter(|d| !d.is_empty())
-    {
-        candidates.push(join(&[d, "codex"]));
-    }
+    #[cfg(windows)]
+    let candidates = native_codex(env);
+    #[cfg(unix)]
+    let candidates = {
+        let mut candidates = vec![];
+        if env.get("ASP_CODEX_SKIP_COMMON_PATHS").map(String::as_str) != Some("1") {
+            let home = homedir();
+            candidates.push(join(&[&home, ".local/bin/codex"]));
+            candidates.push(join(&[&home, ".bun/bin/codex"]));
+            candidates.push("/opt/homebrew/bin/codex".into());
+            candidates.push("/usr/local/bin/codex".into());
+        }
+        for d in env
+            .get("PATH")
+            .map(String::as_str)
+            .unwrap_or_default()
+            .split(crate::reads::jspath::DELIMITER)
+            .filter(|d| !d.is_empty())
+        {
+            candidates.push(join(&[d, "codex"]));
+        }
+        candidates
+    };
     let mut unique: Vec<String> = vec![];
     for c in candidates {
         if !c.is_empty() && !unique.contains(&c) {

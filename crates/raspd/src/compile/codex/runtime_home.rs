@@ -15,7 +15,11 @@ use crate::compile::lockfile::{self, MATERIALIZATION};
 use crate::compile::util::{canonicalize, random_uuid, sanitize_segment, sha256_hex};
 use crate::compile::{Fwd, lock_fwd};
 use crate::json::{J, quoted};
-use crate::reads::jspath::{exists, join, relative, resolve};
+#[cfg(unix)]
+use crate::reads::jspath::relative;
+use crate::reads::jspath::{exists, join, resolve};
+#[cfg(windows)]
+mod junction;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
@@ -131,7 +135,8 @@ fn sync_managed_file(template: &str, home: &str, rel: &str) -> Result<(), Fwd> {
 fn sync_managed_dir(template: &str, home: &str, rel: &str, key: &str) -> Result<(), Fwd> {
     let src = join(&[template, rel]);
     let dest = join(&[home, rel]);
-    if !exists(&src) {
+    let present = exists(&src);
+    if !present && (cfg!(unix) || !exists(&dest)) {
         return rm_rf(&dest);
     }
     let versions = join(&[home, MANAGED_VERSIONS, rel]);
@@ -142,29 +147,41 @@ fn sync_managed_dir(template: &str, home: &str, rel: &str, key: &str) -> Result<
     let result = (|| {
         if !exists(&version) {
             fs::create_dir(&staging).map_err(io_fwd)?;
-            copy_dir(&src, &staging, false)?;
+            if present {
+                copy_dir(&src, &staging, false)?;
+            }
             if let Err(e) = fs::rename(&staging, &version)
-                && !(e.raw_os_error() == Some(libc::EEXIST) && exists(&version))
+                && !(e.kind() == std::io::ErrorKind::AlreadyExists && exists(&version))
             {
                 return Err(io_fwd(e));
             }
         }
-        symlink(relative(home, &version), &pending).map_err(io_fwd)?;
-        match fs::symlink_metadata(&dest) {
-            Ok(m) if m.file_type().is_symlink() => fs::rename(&pending, &dest).map_err(io_fwd),
-            Ok(_) => {
-                let legacy = join(&[&versions, &format!(".legacy-{rel}-{}", random_uuid())]);
-                fs::rename(&dest, &legacy).map_err(io_fwd)?;
-                fs::rename(&pending, &dest).map_err(io_fwd)
+        #[cfg(windows)]
+        {
+            junction::publish(&dest, &pending, &version).map_err(io_fwd)
+        }
+        #[cfg(unix)]
+        {
+            symlink(relative(home, &version), &pending).map_err(io_fwd)?;
+            match fs::symlink_metadata(&dest) {
+                Ok(m) if m.file_type().is_symlink() => fs::rename(&pending, &dest).map_err(io_fwd),
+                Ok(_) => {
+                    let legacy = join(&[&versions, &format!(".legacy-{rel}-{}", random_uuid())]);
+                    fs::rename(&dest, &legacy).map_err(io_fwd)?;
+                    fs::rename(&pending, &dest).map_err(io_fwd)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    fs::rename(&pending, &dest).map_err(io_fwd)
+                }
+                Err(e) => Err(io_fwd(e)),
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                fs::rename(&pending, &dest).map_err(io_fwd)
-            }
-            Err(e) => Err(io_fwd(e)),
         }
     })();
     let _ = rm_rf(&staging);
+    #[cfg(unix)]
     let _ = fs::remove_file(&pending);
+    #[cfg(windows)]
+    let _ = fs::remove_dir(&pending);
     result
 }
 
@@ -208,6 +225,9 @@ fn sync_home(
     let metadata_path = join(&[home, ".asp-runtime.json"]);
     write_json(&metadata_path, &runtime_metadata(h, fingerprint, false))?;
     for rel in MANAGED_FILES {
+        if cfg!(windows) && rel == "auth.json" {
+            continue;
+        }
         sync_managed_file(template, home, rel)?;
     }
     for rel in MANAGED_DIRS {
@@ -260,6 +280,22 @@ pub fn prepare_runtime_home(h: &Home) -> Result<(String, Option<usize>), Fwd> {
         &join(&[&home, ".asp-runtime.lock"]),
         &MATERIALIZATION,
         || -> Result<(), Fwd> {
+            // Cached templates may predate login. A file link follows a token refresh.
+            #[cfg(windows)]
+            {
+                let target = join(&[&crate::reads::homedir(), ".codex", "auth.json"]);
+                let dest = join(&[&home, "auth.json"]);
+                if exists(&target)
+                    && fs::read_link(&dest).ok().as_deref() != Some(std::path::Path::new(&target))
+                {
+                    let pending = join(&[&home, &format!(".auth-{}.pending", random_uuid())]);
+                    super::bundle::link_auth(&target, &pending)?;
+                    if let Err(e) = fs::rename(&pending, &dest) {
+                        let _ = fs::remove_file(&pending);
+                        return Err(io_fwd(e));
+                    }
+                }
+            }
             if home_matches(&home, &fingerprint) {
                 return Ok(());
             }
