@@ -50,6 +50,12 @@ defined by the [compiler catalog](../compiler/agent-spaces/src/harness-selection
 
 ## Current service operations
 
+Only the system namespace at `~/praesidium/var/aspd` uses the shared
+Cardo root. Other namespaces launch raspd with `--kernel-root <ns>/kernel`
+so the registry, log and state stay together under the namespace. On
+Windows this argument belongs to the persistent keeper registration.
+Unregister an existing isolated keeper that lacks it before redeploying.
+
 `aspd` requires an explicit namespace for each status or lifecycle operation.
 Use the Justfile service recipes for routine lifecycle operations and readback.
 

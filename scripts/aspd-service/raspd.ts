@@ -5,6 +5,8 @@
  * (T-13018). Detached, or its own user supervisor job when supervised.
  */
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { userInfo } from 'node:os'
+import { join } from 'node:path'
 import { inspectRelease } from '../asp-release/inspect.ts'
 import { fixedExecutablePath, renderLaunchScript, writeLaunchScript } from './daemon-launch.ts'
 import {
@@ -103,6 +105,11 @@ export async function startRaspd(
   const logs = serviceLogPaths(p.ns, config)
   mkdirSync(logs.dir, { recursive: true, mode: 0o700 })
   const args = sole ? [] : ['--upstream', front.bunSocketPath]
+  // Only the account's system namespace owns the default Cardo registry.
+  // Both detached and supervised launches use this argument list.
+  if (p.ns !== join(userInfo().homedir, 'praesidium', 'var', 'aspd')) {
+    args.push('--kernel-root', join(p.ns, 'kernel'))
+  }
   if (config.wrkqEndpoint !== undefined) args.push('--wrkq-endpoint', config.wrkqEndpoint)
 
   if (supervisor !== undefined) {

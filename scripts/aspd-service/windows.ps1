@@ -23,6 +23,12 @@ $hrc = "$root\hrc-owner\hrc-runtime-current"
 $keeper = "$hrc\bin\hrc-keeper.exe"
 $register = "$hrc\keeper\register.ps1"
 
+# Keeper registration persists across direct/sole switches. Bun ignores the
+# kernel option, so include it even when first registering a direct release.
+$kernelOption = if ($ns -ne "$env:USERPROFILE\praesidium\var\aspd") {
+    ' --kernel-root "{0}\kernel"' -f $ns
+} else { '' }
+
 $configPath = "$ns\service\config.json"
 $envPath = "$ns\service\aspd.env"
 $pathKeys = 'ASP_HOME','ASP_AGENTS_ROOT','ASP_CLAUDE_PATH','ASP_CODEX_PATH','ASP_MUSE_PATH','ASP_PI_PATH'
@@ -222,6 +228,12 @@ function Remove-OldReleases($Previous) {
 
 function Deploy {
     $before = Get-Status
+    if ($kernelOption -and $before.keeperPid) {
+        $action = (Get-ScheduledTask -TaskName $name).Actions
+        if (!$action.Arguments.Contains($kernelOption)) {
+            throw "Unregister the legacy isolated keeper $name before deploying. It lacks a private kernel root."
+        }
+    }
     if ($before.ok -and $before.role -eq $Role -and $before.sourceCommit -ceq $Commit -and (Test-Path $envPath) -and
         [IO.File]::ReadAllText($envPath) -ceq (Read-Environment)) {
         if ($Payload) { $Payload.CopyTo([IO.Stream]::Null) }
@@ -243,7 +255,7 @@ function Deploy {
         $null = Invoke-Control restart
     } else {
         # Stable Windows service entry point for the release's implementation.
-        $command = '"{0}\libexec\aspd.exe" serve --release-root "{0}" --socket "{1}" --log "{2}\logs\aspd.log" --stop-on-stdin-eof' -f $current,$socket,$ns
+        $command = '"{0}\libexec\aspd.exe" serve --release-root "{0}" --socket "{1}" --log "{2}\logs\aspd.log" --stop-on-stdin-eof{3}' -f $current,$socket,$ns,$kernelOption
         $options = '--root "{0}" --env-file "{2}" --grace-seconds 30 --stdout "{1}\logs\aspd.out.log" --stderr "{1}\logs\aspd.err.log"' -f $root,$ns,$envPath
         $null = & $register -Name $name -Keeper $keeper -KeeperOptions $options -ServiceCommand $command -WorkingDirectory $ns
     }
