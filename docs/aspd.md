@@ -336,7 +336,17 @@ The keeper launches `current\libexec\aspd.exe` directly. Keep that entry
 point and its arguments stable across implementations. The daemon drains
 on stdin EOF, with 30 seconds of keeper grace.
 
-First setup records ASP_HOME, ASP_AGENTS_ROOT, PATH and absolute Claude,
+Pins with the `build-raspd-windows` recipe serve raspd alone (`role=sole`).
+Use a clean checkout on max3 with cargo-xwin. The deploy command builds
+raspd for the requested commit and streams it into the Windows namespace.
+The worker verifies SHA-256 after transfer and again on the sealed service
+executable. The rest of the build runs on Windows. Older pins keep using
+Bun (`role=direct`), including during rollback. A failed native build stops
+the deployment.
+
+First setup includes the python3.exe directory in PATH and pins
+CLAUDE_CODE_GIT_BASH_PATH to Git for Windows. It records ASP_HOME,
+ASP_AGENTS_ROOT, PATH and absolute Claude,
 Codex, Muse and Pi paths in `service/config.json` under `env`. For npm Codex,
 setup selects the native vendor executable behind the command shim. Absent tools
 default to their paths under the user's `.local\bin`. Update the config if

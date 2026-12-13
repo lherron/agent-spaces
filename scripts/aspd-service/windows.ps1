@@ -2,7 +2,10 @@
 param(
     [ValidateSet('deploy','status')][string]$Verb,
     [string]$Commit,
-    [string]$TestTask
+    [string]$TestTask,
+    [ValidateSet('direct','sole')][string]$Role = 'direct',
+    [IO.Stream]$Payload,
+    [string]$Digest
 )
 $ErrorActionPreference = 'Stop'
 $root = "$env:USERPROFILE\praesidium\var"
@@ -35,7 +38,8 @@ function Write-AtomicText($Path, $Text) {
 function Initialize-Environment {
     $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json -AsHashtable
     $config.env.ASP_AGENTS_ROOT = "$root\agents"
-    $bins = foreach ($tool in 'claude','codex','muse','pi','bun','jq','git','pwsh') {
+    $config.env.CLAUDE_CODE_GIT_BASH_PATH = "$env:ProgramFiles\Git\bin\bash.exe"
+    $bins = foreach ($tool in 'claude','codex','muse','pi','bun','jq','git','pwsh','python3') {
         $exe = (Get-Command "$tool.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
         if ($tool -eq 'codex' -and !$exe) {
             # npm exposes .cmd and .ps1 shims. ASP_CODEX_PATH must point at
@@ -61,6 +65,7 @@ function Read-Environment {
     if ($config.socketPath -ne $socket) { throw 'Wrong namespace socket' }
     # Only emit declared path settings. Never export credentials or the SSH environment.
     $keys = $pathKeys + 'PATH'
+    if ($config.env.Contains('CLAUDE_CODE_GIT_BASH_PATH')) { $keys += 'CLAUDE_CODE_GIT_BASH_PATH' }
     foreach ($key in $config.env.Keys) {
         if ($key -cnotin $keys) { throw "Unsupported aspd environment key: $key" }
     }
@@ -115,6 +120,9 @@ function Get-Status {
         $serving.created -ceq $control.serviceCreated -and $serving.parent -eq $control.keeperPid
     $matches = $null -ne $selected -and $release.releaseId -ceq $selected.releaseId -and
         $release.sourceCommit -ceq $selected.sourceCommit -and $release.sourceCommit -cmatch '^[0-9a-f]{40}$'
+    if ($serving.version.frontDoor) {
+        $matches = $matches -and $serving.version.frontDoor.sourceCommit -ceq $release.sourceCommit
+    }
     [ordered]@{
         ok = $owned -and $matches -and $control.stopped -eq $false
         role = if ($serving) { $serving.version.frontDoor.role ?? 'direct' }
@@ -129,11 +137,25 @@ function Get-Status {
     }
 }
 
+function Receive-Raspd($Path) {
+    $file = [IO.File]::Open($Path,'CreateNew','Write','None')
+    try { $Payload.CopyTo($file) } finally { $file.Dispose() }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash
+    if (!$actual -or $actual -ne $Digest) { throw 'raspd SHA-256 mismatch after transfer' }
+    [Console]::Error.WriteLine("Verified raspd SHA-256 $Digest")
+}
+
 function Build-Release {
     $source = "$work\build-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     $null = New-Item -ItemType Directory $source
+    $native = "$ns\raspd-$([guid]::NewGuid()).exe"
     Push-Location $source
     try {
+        $nativeArgs = @()
+        if ($Role -eq 'sole') {
+            Receive-Raspd $native
+            $nativeArgs = @('--raspd-windows',$native,'--raspd-sha256',$Digest)
+        }
         $PSNativeCommandUseErrorActionPreference = $true
         git init -q
         git fetch -q --no-tags --depth=1 git@github.com:lherron/agent-spaces.git $Commit
@@ -145,11 +167,18 @@ function Build-Release {
             Initialize-Environment
         }
         # The Windows builder seals, atomically renames and inspects the release.
-        $report = bun scripts/asp-release.ts build --output-root "$ns\releases" | ConvertFrom-Json
+        $report = bun scripts/asp-release.ts build --output-root "$ns\releases" @nativeArgs | ConvertFrom-Json
         if (!$report.ok -or $report.sourceCommit -cne $Commit) { throw 'Release build mismatch' }
+        if ($Role -eq 'sole') {
+            $installed = Join-Path $report.releasePath 'libexec\aspd.exe'
+            if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -ne $Digest) {
+                throw 'Installed aspd differs from the cross-built raspd'
+            }
+        }
         $report
     } finally {
         Pop-Location
+        [IO.File]::Delete($native)
         Remove-Item -LiteralPath $source -Recurse -Force
     }
 }
@@ -193,14 +222,18 @@ function Remove-OldReleases($Previous) {
 
 function Deploy {
     $before = Get-Status
-    if ($before.ok -and $before.sourceCommit -ceq $Commit -and (Test-Path $envPath) -and
-        [IO.File]::ReadAllText($envPath) -ceq (Read-Environment)) { return $before }
+    if ($before.ok -and $before.role -eq $Role -and $before.sourceCommit -ceq $Commit -and (Test-Path $envPath) -and
+        [IO.File]::ReadAllText($envPath) -ceq (Read-Environment)) {
+        if ($Payload) { $Payload.CopyTo([IO.Stream]::Null) }
+        return $before
+    }
     if ($before.stopped) { throw "Keeper $name is explicitly stopped. Start it before deploying." }
     if ($before.servingPid -and !$before.keeperOwned) { throw 'Socket served outside keeper' }
     if (!$before.keeperPid -and (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)) {
         throw "Registered keeper $name is unavailable. Wait for its scheduled recovery."
     }
     if (Test-Path $configPath) { $null = Read-Environment }
+    if ($Role -eq 'sole' -and !$Payload) { return 'build' }
     $release = Build-Release
     $content = Read-Environment
     Write-AtomicText $envPath $content
@@ -217,7 +250,7 @@ function Deploy {
     $deadline = [DateTime]::UtcNow.AddSeconds(65)
     do {
         $after = Get-Status
-        if ($after.ok -and $after.sourceCommit -ceq $Commit -and $after.releaseId -ceq $release.releaseId) {
+        if ($after.ok -and $after.role -eq $Role -and $after.sourceCommit -ceq $Commit -and $after.releaseId -ceq $release.releaseId) {
             try { Remove-OldReleases $before.releaseId } catch { [Console]::Error.WriteLine("Retention skipped: $_") }
             return $after
         }
@@ -239,5 +272,8 @@ if ($Verb -eq 'status') {
     }
     $null = New-Item -ItemType Directory -Force $ns
     $lock = [IO.File]::Open("$ns\deploy.lock",'OpenOrCreate','ReadWrite','None')
-    try { Deploy | ConvertTo-Json -Compress } finally { $lock.Dispose() }
+    try {
+        $result = Deploy
+        if ($result -is [string]) { $result } else { $result | ConvertTo-Json -Compress }
+    } finally { $lock.Dispose() }
 }
