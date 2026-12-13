@@ -117,6 +117,13 @@ function assertReportedIdentity(
   }
 }
 
+export function assertWindowsRaspd(payload: string, sourceCommit: string): void {
+  const result = Bun.spawnSync({ cmd: [payload, '--version'], stdout: 'pipe', stderr: 'pipe' })
+  const match = /^raspd \S+ \(([a-f0-9]{40})\)$/.exec(result.stdout.toString().trim())
+  if (result.exitCode !== 0 || match?.[1] !== sourceCommit)
+    fail(`raspd source commit mismatch, expected ${sourceCommit}`)
+}
+
 function inspectExecutable(
   manifest: AspReleaseManifest,
   name: ExecutableName,
@@ -124,7 +131,14 @@ function inspectExecutable(
   canonicalRoot: string
 ): NonNullable<ExecutableResolution[ExecutableName]> {
   const executable = manifest.executables[name]
-  if (executable?.runtimeClosure !== runtimeClosureOf(name)) {
+  const native =
+    manifest.platform === 'win32' && name === 'aspd' && executable?.implementation === 'raspd'
+  if (
+    native &&
+    (executable.payload !== 'libexec/aspd.exe' || executable.launcher !== executable.payload)
+  )
+    fail('invalid Windows raspd path')
+  if (executable?.runtimeClosure !== runtimeClosureOf(native ? 'raspd' : name)) {
     fail(`invalid runtime closure for ${name}`)
   }
   const launcher = resolve(releasePath, executable.launcher)
@@ -155,10 +169,14 @@ function inspectExecutable(
     }
   }
   const probe = name === 'harness-broker-experimental' ? payload : launcher
-  assertReportedIdentity(manifest, name, probe, releasePath)
+  if (native) assertWindowsRaspd(payload, manifest.sourceCommit)
+  else assertReportedIdentity(manifest, name, probe, releasePath)
   return {
     launcher,
     payload,
+    ...(native
+      ? { implementation: 'raspd' as const, payloadSha256: executable.payloadSha256 }
+      : {}),
     observedReleaseId: manifest.releaseId,
     observedSourceCommit: manifest.sourceCommit,
     embeddedIdentity: executable.embeddedIdentity === true,

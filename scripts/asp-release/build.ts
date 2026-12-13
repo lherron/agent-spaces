@@ -21,7 +21,7 @@ import {
 import { pruneReleases } from '../aspd-service/release-retention.ts'
 import { buildNativeExecutable, compileReleaseExecutable } from './compile.ts'
 import { fail } from './fail.ts'
-import { inspectRelease } from './inspect.ts'
+import { assertWindowsRaspd, inspectRelease } from './inspect.ts'
 import {
   type AspReleaseManifest,
   type BunExecutableName,
@@ -146,13 +146,33 @@ function recordExecutable(
   }
 }
 
+type WindowsRaspd = { path: string; digest: string }
+
 async function stageExecutables(
   staging: string,
-  identity: ReleaseIdentity
+  identity: ReleaseIdentity,
+  native?: WindowsRaspd
 ): Promise<AspReleaseManifest['executables']> {
   const executables = {} as AspReleaseManifest['executables']
+  if (native) {
+    const path = assertAbsolute(native.path, 'Windows raspd')
+    const payload = join(staging, payloadPath('aspd'))
+    copyFileSync(path, payload, constants.COPYFILE_EXCL)
+    const digest = sha256(payload)
+    if (digest !== native.digest.toLowerCase()) fail('Windows raspd SHA-256 mismatch')
+    assertWindowsRaspd(payload, identity.sourceCommit)
+    executables.aspd = {
+      implementation: 'raspd',
+      launcher: payloadPath('aspd'),
+      payload: payloadPath('aspd'),
+      launcherSha256: digest,
+      payloadSha256: digest,
+      runtimeClosure: 'cargo-native',
+    }
+  }
   for (const name of Object.keys(EXECUTABLES) as BunExecutableName[]) {
     const payload = join(staging, payloadPath(name))
+    if (native && name === 'aspd') continue
     const entry = join(REPO_ROOT, EXECUTABLES[name])
     await compileReleaseExecutable(name, entry, payload, JSON.stringify(identity))
     recordExecutable(executables, staging, name, identity)
@@ -197,8 +217,11 @@ function workerRouting(
 export async function buildRelease(
   outputRootInput: string,
   rustCodexCanary: boolean,
-  rustClaudeCanary?: RustClaudeCanary
+  rustClaudeCanary?: RustClaudeCanary,
+  native?: WindowsRaspd
 ): Promise<ReleaseInspection> {
+  if (windows !== Boolean(native))
+    fail('Windows raspd input is required exclusively for Windows releases')
   if (windows && (rustCodexCanary || rustClaudeCanary))
     fail('Rust workers are unavailable on Windows')
   const outputRoot = assertAbsolute(outputRootInput, 'output root')
@@ -212,7 +235,7 @@ export async function buildRelease(
 
   try {
     const assets = stageAssets(staging)
-    const executables = await stageExecutables(staging, identity)
+    const executables = await stageExecutables(staging, identity, native)
     const manifest: AspReleaseManifest = {
       schemaVersion: RELEASE_SCHEMA,
       releaseId: id,
@@ -223,7 +246,7 @@ export async function buildRelease(
       capabilities: [
         OFFLINE_EVIDENCE_CAPABILITY,
         FIXED_EXECUTABLE_RELEASE_ROOT_CAPABILITY,
-        ...(windows ? [] : [RASPD_SOLE_CAPABILITY]),
+        RASPD_SOLE_CAPABILITY,
       ],
       executables,
       ...workerRouting(rustCodexCanary, rustClaudeCanary),

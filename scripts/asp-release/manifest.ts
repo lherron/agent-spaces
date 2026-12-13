@@ -81,6 +81,7 @@ export const RELEASE_ASSETS = {
 export type ReleaseAssetName = keyof typeof RELEASE_ASSETS
 
 type ReleaseExecutable = {
+  implementation?: 'raspd'
   launcher: string
   launcherSha256: string
   payload: string
@@ -118,6 +119,8 @@ export type ExecutableResolution = Partial<
     {
       launcher: string
       payload: string
+      implementation?: 'raspd'
+      payloadSha256?: string
       observedReleaseId: string
       observedSourceCommit: string
       embeddedIdentity: boolean

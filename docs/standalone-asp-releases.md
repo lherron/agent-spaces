@@ -63,7 +63,13 @@ unbound pending a hermetic release compilation surface, so binding-aware aspd
 refuses it before `executionRelease`. Compile RPCs run through the release
 facade/aspd and command turns through the selected release worker.
 
-## Native Windows 11 Claude worker
+## Native Windows 11 workers
+
+On max3, from a clean checkout with cargo-xwin, run
+`just build-raspd-windows <full-commit-on-origin/main> <absolute-output-file>`.
+Transfer the executable to the Windows staging directory. Set `$raspd` to
+its absolute path and `$digest` to the SHA-256 printed by the recipe.
+Check out the same commit on Windows.
 
 Use a clean checkout, Git for Windows, Bun 1.3.8 and PowerShell 7. Make
 `claude.exe` and `jq.exe` available on PATH. Run from the checkout with a
@@ -73,7 +79,7 @@ writable parent directory. Keep output outside the checkout.
 bun install --frozen-lockfile --ignore-scripts
 if ($LASTEXITCODE) { throw "Dependency install failed" }
 $out = Join-Path (Split-Path $PWD.Path) 'releases'
-$report = bun scripts/asp-release.ts build --output-root $out | ConvertFrom-Json
+$report = bun scripts/asp-release.ts build --output-root $out --raspd-windows $raspd --raspd-sha256 $digest | ConvertFrom-Json
 if ($LASTEXITCODE -or !$report.ok) { throw "Release build failed" }
 $root = $report.releasePath
 bun scripts/asp-release.ts inspect --release $root
@@ -85,10 +91,11 @@ New-Item -ItemType Directory -Force $run | Out-Null
 
 Set `ASP_AGENTS_ROOT` and `ASP_HOME` to the node's absolute directories before
 starting aspd. Keep AF_UNIX paths short, allowing room for broker hook sockets.
-The direct daemon binds only `claude-code-hrcpty`. HRC should launch the returned
-`libexec\harness-broker.exe` with its supplied argument prefix. The executables
-embed their release identity. No shell launcher or release environment is needed.
-The Windows build omits both Rust programs and automatic pruning. NTFS marks
+Windows runs raspd alone as `libexec\aspd.exe`. Build and inspection verify
+its embedded source commit and digest. See `executables.aspd.implementation`
+and `payloadSha256` in release.json. The Bun broker serves Claude HRCPTY
+and Codex app-server workers. HRC launches `libexec\harness-broker.exe`
+with the supplied argument prefix. Windows omits automatic pruning. NTFS marks
 files read-only, so protect the output directory with the user's normal ACLs.
 
 ## Canonical install and package publication

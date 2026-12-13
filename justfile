@@ -282,6 +282,26 @@ rebuild:
 # Build the preparation facade and broker with their Bun runtime dependency
 # closure. This does not install/activate anything or touch downstream repos.
 
+# Cross-build the native Windows aspd payload from a pinned main commit.
+build-raspd-windows commit output:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    commit={{quote(commit)}}
+    output={{quote(output)}}
+    [[ "$output" = /* && ! -d "$output" ]] || { echo "Expected absolute output file" >&2; exit 1; }
+    dirty=$(git status --porcelain --untracked-files=all)
+    [[ -z "$dirty" ]] || { echo "Source checkout must be clean" >&2; exit 1; }
+    [[ "$commit" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$commit" origin/main || { echo "Expected full commit on origin/main" >&2; exit 1; }
+    tmp=$(mktemp -d "${SCRATCH:-${TMPDIR:-/tmp}}/raspd-win.XXXXXXXX")
+    trap 'rm -rf "$tmp"' EXIT
+    git archive "$commit" crates harness/aspc/package.json contracts | tar -x -C "$tmp"
+    target=x86_64-pc-windows-msvc
+    cd "$tmp/crates"
+    RASPD_SOURCE_COMMIT="$commit" cargo xwin build --locked --release --target "$target" -p raspd --target-dir "$tmp/target"
+    mkdir -p "$(dirname "$output")"
+    cp "$tmp/target/$target/release/raspd.exe" "$output"
+    shasum -a 256 "$output"
+
 # Build an immutable standalone ASP release artifact.
 build-asp-release output_root="":
     #!/usr/bin/env bash

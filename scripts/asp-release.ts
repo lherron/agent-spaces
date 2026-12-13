@@ -34,7 +34,7 @@ function requiredFlag(flags: Map<string, string>, name: string): string {
 
 function usage(): never {
   fail(
-    'usage: build --output-root <absolute-dir> [--codex-canary rust | --claude-hrcpty-canary rust | --claude-tmux-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
+    'usage: build --output-root <absolute-dir> [--raspd-windows <absolute-file> --raspd-sha256 <hex>] [--codex-canary rust | --claude-hrcpty-canary rust | --claude-tmux-canary rust] | install --artifact <absolute-release> --release-root <absolute-dir> | inspect --release <absolute-release>'
   )
 }
 
@@ -47,10 +47,15 @@ async function build(flags: Map<string, string>): Promise<ReleaseInspection> {
   if (tmux !== undefined && tmux !== 'rust') fail('expected --claude-tmux-canary rust')
   if ([canary, hrcpty, tmux].filter((value) => value !== undefined).length > 1)
     fail('select only one worker canary')
+  const native =
+    process.platform === 'win32' || flags.has('raspd-windows') || flags.has('raspd-sha256')
   return buildRelease(
     requiredFlag(flags, 'output-root'),
     canary === 'rust',
-    tmux === 'rust' ? RUST_CLAUDE_TMUX_DRIVER : hrcpty === 'rust' ? RUST_CLAUDE_DRIVER : undefined
+    tmux === 'rust' ? RUST_CLAUDE_TMUX_DRIVER : hrcpty === 'rust' ? RUST_CLAUDE_DRIVER : undefined,
+    native
+      ? { path: requiredFlag(flags, 'raspd-windows'), digest: requiredFlag(flags, 'raspd-sha256') }
+      : undefined
   )
 }
 
