@@ -60,6 +60,8 @@ const USAGE: &str = "raspd serve --socket <absolute-path> [--upstream <absolute-
 const RETIRE_LIMIT: Duration = Duration::from_secs(175);
 
 struct Options {
+    #[cfg(windows)]
+    stop_on_stdin_eof: bool,
     socket: PathBuf,
     /// Bun aspd behind raspd; absent is sole mode.
     upstream: Option<PathBuf>,
@@ -96,6 +98,8 @@ fn parse(args: &[String]) -> Options {
     if command != "serve" {
         refuse_usage(args);
     }
+    #[cfg(windows)]
+    let mut stop_on_stdin_eof = false;
     let mut socket = None;
     let mut upstream = None;
     let mut log = None;
@@ -107,6 +111,11 @@ fn parse(args: &[String]) -> Options {
     let mut wrkq_endpoint = None;
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
+        #[cfg(windows)]
+        if flag == "--stop-on-stdin-eof" && !stop_on_stdin_eof {
+            stop_on_stdin_eof = true;
+            continue;
+        }
         if flag == "--wrkq-endpoint" {
             let endpoint = it
                 .next()
@@ -146,6 +155,8 @@ fn parse(args: &[String]) -> Options {
     let socket: PathBuf = socket.unwrap_or_else(|| refuse_usage(args));
     let dir = socket.parent().map(Path::to_path_buf).unwrap_or_default();
     Options {
+        #[cfg(windows)]
+        stop_on_stdin_eof,
         upstream,
         kernel_socket: kernel_socket.unwrap_or_else(|| dir.join("raspd-kernel.sock")),
         kernel_root,
@@ -164,7 +175,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--help" | "-h") => {
+            #[cfg(unix)]
             println!("{USAGE}");
+            #[cfg(windows)]
+            println!("{USAGE} [--stop-on-stdin-eof]");
             return;
         }
         Some("--version") => {
@@ -410,7 +424,25 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
     }
 
     #[cfg(windows)]
-    tokio::signal::ctrl_c().await.map_err(|e| e.to_string())?;
+    if options.stop_on_stdin_eof {
+        // A blocking stdin read must not keep the Tokio pool alive on Ctrl-C.
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        std::thread::Builder::new()
+            .name("keeper-stdin".into())
+            .spawn(move || {
+                let result = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+                let _ = tx.send(result);
+            })
+            .map_err(|e| e.to_string())?;
+        tokio::select! {
+            signal=tokio::signal::ctrl_c()=>signal.map_err(|e|e.to_string())?,
+            result=rx=>{
+                result.map_err(|e|e.to_string())?.map_err(|e|e.to_string())?;
+            }
+        }
+    } else {
+        tokio::signal::ctrl_c().await.map_err(|e| e.to_string())?;
+    }
     // Retire like Bun: stop admitting, remove our socket node (only if it is
     // still ours), let in-flight requests finish, then exit.
     log.event(
