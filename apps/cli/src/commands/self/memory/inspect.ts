@@ -2,6 +2,7 @@
  * `asp self memory inspect` — show metadata for all memory targets.
  */
 
+import { basename } from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
 
@@ -66,7 +67,7 @@ function renderHuman(result: Record<string, unknown>, agentName: string): void {
       zone: string
     }
     const label = MEMORY_TARGET_LABELS[target as MemoryTargetName]
-    const fileName = info.path.split('/').pop()
+    const fileName = basename(info.path)
     out.push(`  ${chalk.bold(target)} (${fileName}) — ${label.scope}, ${label.zone}`)
     out.push(
       `    chars: ${info.chars}/${info.capChars}  bytes: ${info.bytes}  entries: ${info.entries}  last: ${info.lastWrite ?? '(never)'}`

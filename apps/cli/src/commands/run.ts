@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 import chalk from 'chalk'
 import type { Command } from 'commander'
@@ -142,7 +142,7 @@ function planDirectAgentHarness(
 ): DirectAgentHarnessPlan | undefined {
   if (execution.selection.harness !== 'agent-harness') return undefined
 
-  const projectId = target.projectId ?? projectPath.split('/').filter(Boolean).at(-1)
+  const projectId = target.projectId ?? (basename(projectPath) || undefined)
   if (projectId === undefined) throw new Error('agent-harness requires a resolved project identity')
   const paths = resolveAgentPlacementPaths({
     agentId: target.targetName,
@@ -214,7 +214,7 @@ function resolveRunExecution(
   let targetDefinition: ReturnType<typeof loadProjectTarget>
 
   if (projectPath !== undefined) {
-    const projectId = target.projectId ?? projectPath.split('/').filter(Boolean).at(-1)
+    const projectId = target.projectId ?? (basename(projectPath) || undefined)
     if (projectId !== undefined) {
       const paths = resolveAgentPlacementPaths({
         agentId: target.targetName,

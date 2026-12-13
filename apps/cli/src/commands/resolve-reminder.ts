@@ -80,7 +80,7 @@ function inferTargetFromClaudePluginRoot(pluginRoot: string | undefined): string
   }
 
   const pluginsDir = dirname(pluginRoot)
-  if (pluginsDir.split('/').pop() !== 'plugins') {
+  if (basename(pluginsDir) !== 'plugins') {
     return undefined
   }
 
@@ -144,6 +144,10 @@ export function registerResolveReminderCommand(program: Command): void {
           console.error(chalk.gray(`[resolve-reminder] agentRoot=${agentRoot ?? '(none)'}`))
         }
 
+        if (options.debug && agentRoot && !existsSync(agentRoot)) {
+          console.error(chalk.gray(`[resolve-reminder] agent root not found at ${agentRoot}`))
+        }
+
         // discoverContextTemplate requires agentRoot; when absent we fall back
         // to agentsRoot as a synthetic agent root so template discovery still
         // checks agentsRoot and aspHome convention paths.
@@ -160,6 +164,9 @@ export function registerResolveReminderCommand(program: Command): void {
           process.exit(0)
         }
 
+        if (options.debug && discovered.templateSource.path) {
+          console.error(chalk.gray(`[resolve-reminder] template=${discovered.templateSource.path}`))
+        }
         const contextTemplate = discovered.templateSource.template
 
         if (contextTemplate.reminderSections.length === 0) {

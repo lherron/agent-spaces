@@ -9,7 +9,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 
 import { parse as parseToml } from '@iarna/toml'
 
@@ -200,10 +200,11 @@ export function targetNameFromBundleRootPath(
 ): string | null {
   if (!bundleRoot) return null
   const targetDir = dirname(bundleRoot)
-  const bundleLeaf = bundleRoot.split('/').pop()
-  if (options.requireBundleLeaf === true && !bundleLeaf) return null
+  // basename skips trailing separators. Reminder discovery requires a leaf.
+  if (options.requireBundleLeaf && (bundleRoot.endsWith(sep) || bundleRoot.endsWith('/')))
+    return null
   if (dirname(targetDir) === targetDir) return null
-  const targetName = targetDir.split('/').pop()
+  const targetName = basename(targetDir)
   return targetName && targetName.length > 0 ? targetName : null
 }
 
