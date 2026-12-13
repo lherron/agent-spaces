@@ -1,6 +1,6 @@
 //! One section's content (section-resolution.ts): file, inline, inline parts,
 //! exec and slot sections, and how a failed one is worded.
-use super::exec::run_exec;
+use super::exec::{ExecInputs, ExecResult, run_exec};
 use super::probe::resolve_probe;
 use super::refs::{read_message, read_optional, template_ref};
 use super::template::{Body, Section};
@@ -42,8 +42,9 @@ pub(super) fn bounded(reason: String) -> String {
     utf16_slice(&reason, 0, MAX).unwrap_or_default()
 }
 
-fn resolve_exec(command: &str, timeout: Option<f64>, ctx: &Ctx) -> Res {
-    match run_exec(command, timeout.unwrap_or(5000.0), ctx) {
+/// An exec's answer as a resolution.
+pub(super) fn exec_res(command: &str, result: ExecResult) -> Res {
+    match result {
         Ok(out) => as_res(Some(out)),
         Err(reason) => Res::Failed(reason.map(|reason| Failure {
             source: J::obj([("kind", J::str("exec")), ("command", J::str(command))]),
@@ -88,7 +89,7 @@ fn resolve_file(name: &str, path: &str, required: bool, ctx: &Ctx) -> Result<Res
 /// command.
 fn resolve_slot_entry(entry: &str, exec: bool, ctx: &Ctx) -> Result<Res, Fwd> {
     if exec {
-        return Ok(resolve_exec(entry, None, ctx));
+        return Ok(exec_res(entry, run_exec(entry, None, ExecInputs::new(ctx))));
     }
     Ok(match template_ref(entry, ctx) {
         Ok(file) => match read_optional(&file) {
@@ -193,7 +194,10 @@ pub(super) fn resolve_section(section: &Section, ctx: &Ctx) -> Result<Res, Fwd> 
             }
             Ok(as_res(Some(included.join("\n"))))
         }
-        Body::Exec { command, timeout } => Ok(resolve_exec(command, *timeout, ctx)),
+        Body::Exec { command, timeout } => Ok(exec_res(
+            command,
+            run_exec(command, *timeout, ExecInputs::new(ctx)),
+        )),
         Body::Slot(source) => resolve_slot(source, ctx),
         Body::Probe {
             services,

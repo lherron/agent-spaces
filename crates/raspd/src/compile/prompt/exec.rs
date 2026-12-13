@@ -1,7 +1,7 @@
 //! The exec a section runs: `execFile('bash', ['-c', command], { cwd, env,
 //! timeout, maxBuffer: 1 MiB })` and `formatExecFailure`, measured against
 //! Bun 1.3 (T-13048).
-use super::Ctx;
+use super::{Ctx, EnvMap};
 use crate::compile::util::js_trim;
 use crate::json::J;
 use std::io::Read;
@@ -30,26 +30,43 @@ fn signal_name(signal: i32) -> Option<&'static str> {
     })
 }
 
+/// The context every exec of one resolution runs in. `Ctx` cannot cross
+/// threads (its replay ledger is a `RefCell`); these borrowed parts can.
+#[derive(Clone, Copy)]
+pub(super) struct ExecInputs<'a> {
+    cwd: &'a str,
+    env: Option<&'a EnvMap>,
+}
+
+impl<'a> ExecInputs<'a> {
+    pub(super) fn new(ctx: &'a Ctx) -> Self {
+        // Bun: `execCwd ?? projectRoot ?? agentRoot` (no execCwd on a compile).
+        let cwd = ctx
+            .pinned
+            .as_ref()
+            .and_then(|p| p.context.get("execInputs"))
+            .and_then(|i| i.get("cwd"))
+            .and_then(J::as_str)
+            .unwrap_or_else(|| ctx.project_root.as_deref().unwrap_or(&ctx.agent_root));
+        Self {
+            cwd,
+            env: ctx.exec_env.as_ref(),
+        }
+    }
+}
+
+/// `run_exec`'s answer: trimmed stdout, or the worded failure.
+pub(super) type ExecResult = Result<String, Option<String>>;
+
 /// The trimmed stdout on exit 0, else `formatExecFailure` of the error Bun's
 /// execFile raises (unbounded), or `None` where raspd has no wording for it.
-pub(super) fn run_exec(
-    command: &str,
-    timeout_ms: f64,
-    ctx: &Ctx,
-) -> Result<String, Option<String>> {
+pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) -> ExecResult {
     use std::os::unix::process::ExitStatusExt;
     const MAX_BUFFER: usize = 1024 * 1024;
+    let timeout_ms = timeout.unwrap_or(5000.0);
     let mut cmd = Command::new("bash");
-    // Bun: `execCwd ?? projectRoot ?? agentRoot` (no execCwd on a compile).
-    let cwd = ctx
-        .pinned
-        .as_ref()
-        .and_then(|p| p.context.get("execInputs"))
-        .and_then(|i| i.get("cwd"))
-        .and_then(J::as_str)
-        .unwrap_or_else(|| ctx.project_root.as_deref().unwrap_or(&ctx.agent_root));
-    cmd.arg("-c").arg(command).current_dir(cwd);
-    if let Some(env) = &ctx.exec_env {
+    cmd.arg("-c").arg(command).current_dir(inputs.cwd);
+    if let Some(env) = inputs.env {
         cmd.env_clear().envs(env);
     }
     // Node leaves the child's stdin pipe open and unwritten.
@@ -145,11 +162,14 @@ mod tests {
         c.agent_root = "/".into();
         c.project_root = None;
         assert_eq!(
-            run_exec("printf '  hi \\n'", 5000.0, &c).ok().as_deref(),
+            run_exec("printf '  hi \\n'", None, ExecInputs::new(&c))
+                .ok()
+                .as_deref(),
             Some("hi")
         );
         // Bun 1.3's execFile errors, as formatExecFailure words them (T-13048).
-        let reason = |cmd: &str, ms: f64| run_exec(cmd, ms, &c).err().flatten();
+        let reason =
+            |cmd: &str, ms: f64| run_exec(cmd, Some(ms), ExecInputs::new(&c)).err().flatten();
         assert_eq!(
             reason("exit 3", 5000.0).as_deref(),
             Some(
@@ -187,9 +207,9 @@ mod tests {
         let mut c = test_ctx();
         c.agent_root = agent.to_string_lossy().into_owned();
         c.project_root = Some(project.to_string_lossy().into_owned());
-        let in_project = run_exec("pwd -P", 5000.0, &c).ok();
+        let in_project = run_exec("pwd -P", None, ExecInputs::new(&c)).ok();
         c.project_root = None;
-        let no_project = run_exec("pwd -P", 5000.0, &c).ok();
+        let no_project = run_exec("pwd -P", None, ExecInputs::new(&c)).ok();
         std::fs::remove_dir_all(&base).unwrap();
         assert_eq!(in_project, Some(project_real));
         assert_eq!(no_project, Some(agent_real));

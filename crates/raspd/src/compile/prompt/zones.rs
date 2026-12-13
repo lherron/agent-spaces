@@ -2,14 +2,17 @@
 //! in order through predicate, content, wrap and truncation, the task-scoped
 //! split, `max_chars`, and the section reports an inspection projects.
 use super::Ctx;
+use super::exec::{ExecInputs, ExecResult, run_exec};
 use super::refs::template_ref;
-use super::sections::{Failure, Res, resolve_section};
+use super::sections::{Failure, Res, exec_res, resolve_section};
 use super::template::{Body, Section, Template};
 use super::vars::interpolate;
 use super::when::matches;
 use crate::compile::util::{utf16_at, utf16_len, utf16_slice};
 use crate::compile::{Fwd, fwd, fwd_at};
 use crate::json::J;
+use std::collections::HashMap;
+use std::thread::{Scope, ScopedJoinHandle};
 
 pub(in crate::compile) const SECTION_SEPARATOR: &str = "\n\n---\n\n";
 
@@ -141,11 +144,42 @@ impl Section {
     }
 }
 
+/// The exec sections already running, by zone and order.
+type Running<'scope> = HashMap<(&'static str, usize), ScopedJoinHandle<'scope, ExecResult>>;
+
+/// Start every exec section whose predicate holds, so a compile waits for the
+/// slowest command rather than their sum. `resolve_zone` still judges each
+/// section in order, so a predicate that refuses here is left for it to raise.
+fn start_execs<'scope, 'env>(
+    scope: &'scope Scope<'scope, 'env>,
+    template: &'env Template,
+    ctx: &'env Ctx,
+) -> Running<'scope> {
+    let inputs = ExecInputs::new(ctx);
+    let zones = [
+        ("prompt", &template.prompt),
+        ("reminder", &template.reminder),
+    ];
+    let mut running = Running::new();
+    for (zone, sections) in zones {
+        for (order, section) in sections.iter().enumerate() {
+            if let Body::Exec { command, timeout } = &section.body
+                && matches!(matches(section.when.as_ref(), ctx), Ok(true))
+            {
+                let handle = scope.spawn(move || run_exec(command, *timeout, inputs));
+                running.insert((zone, order), handle);
+            }
+        }
+    }
+    running
+}
+
 fn resolve_zone(
     sections: &[Section],
     ctx: &Ctx,
     zone: &'static str,
     inspect: bool,
+    running: &mut Running,
 ) -> Result<Zone, Fwd> {
     let mut included = vec![];
     let mut rendered = vec![];
@@ -171,7 +205,16 @@ fn resolve_zone(
         let outcome = if !matches(section.when.as_ref(), ctx)? {
             Err("predicate")
         } else {
-            match resolve_section(section, ctx)? {
+            let resolution = match (&section.body, running.remove(&(zone, order))) {
+                (Body::Exec { command, .. }, Some(handle)) => exec_res(
+                    command,
+                    handle
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                ),
+                _ => resolve_section(section, ctx)?,
+            };
+            match resolution {
                 Res::Content(content) => Ok(content),
                 Res::Empty => Err("empty"),
                 Res::Failed(Some(failure)) if inspect => {
@@ -286,8 +329,13 @@ fn resolve_detailed(
             }
         }
     }
-    let prompt = resolve_zone(&template.prompt, ctx, "prompt", inspect)?;
-    let reminder = resolve_zone(&template.reminder, ctx, "reminder", inspect)?;
+    let (prompt, reminder) = std::thread::scope(|scope| {
+        let mut running = start_execs(scope, template, ctx);
+        Ok((
+            resolve_zone(&template.prompt, ctx, "prompt", inspect, &mut running)?,
+            resolve_zone(&template.reminder, ctx, "reminder", inspect, &mut running)?,
+        ))
+    })?;
     // Every replayed response must have been consumed.
     if let Some(p) = &ctx.pinned
         && p.used.borrow().len() != p.probe_responses()?.len()
