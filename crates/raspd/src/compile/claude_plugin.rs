@@ -96,6 +96,16 @@ pub(super) fn materialize_space(plan: &SpacePlan, dir: &str) -> Result<(), Fwd> 
                 &claude_hooks_config(hooks),
             )?;
         }
+        #[cfg(windows)]
+        {
+            let path = join(&[dir, "hooks", "hooks.json"]);
+            if std::path::Path::new(&path).is_file() {
+                let mut config =
+                    super::fs_tree::read_json(&path, crate::reason!("materialize_io"))?;
+                super::windows_hooks::claude(&mut config)?;
+                write_json(&path, &config)?;
+            }
+        }
         #[cfg(unix)]
         ensure_hooks_executable(dir);
         Ok(())

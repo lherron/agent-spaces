@@ -84,6 +84,19 @@ pub fn materialize_space(plan: &SpacePlan, dir: &str) -> Result<(), Fwd> {
         let hooks = codex_space_hooks(plan.hooks.as_deref().unwrap_or_default());
         if !hooks.is_empty() {
             copy_dir(&join(&[src, "hooks"]), &join(&[dir, "hooks"]), false)?;
+            #[cfg(windows)]
+            let hooks = {
+                let mut hooks = hooks;
+                for hook in &mut hooks {
+                    let script = hook.get("script").and_then(J::as_str).unwrap_or_default();
+                    let path = format!("%CODEX_HOME%/space-hooks/{}/{script}", plan.input.id);
+                    hook.set(
+                        "command",
+                        J::str(crate::compile::windows_hooks::command(&path)?),
+                    );
+                }
+                hooks
+            };
             write_json(&join(&[dir, "space-hooks.json"]), &J::Arr(hooks))?;
         }
         Ok(())

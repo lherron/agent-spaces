@@ -6,6 +6,9 @@ use crate::compile::{Fwd, fwd, iarna};
 use crate::json::J;
 use crate::reads::jspath::resolve;
 
+#[cfg(windows)]
+const HRC_HOOK_COMMAND: &str = r#"if defined HRC_LAUNCH_HOOK_CLI bun "%HRC_LAUNCH_HOOK_CLI%""#;
+#[cfg(unix)]
 const HRC_HOOK_COMMAND: &str =
     "if [ -n \"${HRC_LAUNCH_HOOK_CLI:-}\" ]; then bun \"$HRC_LAUNCH_HOOK_CLI\"; fi";
 const EVENT_LABELS: [(&str, &str); 8] = [
@@ -90,6 +93,12 @@ pub(super) fn space_hooks_config(spaces: &[(String, J)]) -> Result<J, Fwd> {
             if !safe_hook_path(space_id) || !safe_hook_path(script) {
                 return Err(fwd(crate::reason!("codex_space_hook_unsafe")));
             }
+            #[cfg(windows)]
+            let command = hook
+                .get("command")
+                .and_then(J::as_str)
+                .ok_or_else(|| fwd(crate::reason!("codex_space_hook_unsafe")))?;
+            #[cfg(unix)]
             let command = format!(
                 "p=\"${{CODEX_HOME:-}}/space-hooks/{space_id}/{script}\"; [ -x \"$p\" ] || exit 0; exec \"$p\""
             );

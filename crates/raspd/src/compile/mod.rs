@@ -53,6 +53,8 @@ mod spaces;
 mod stage;
 mod temp_lifecycle;
 pub(crate) mod util;
+#[cfg(windows)]
+mod windows_hooks;
 mod workspace_trust;
 
 use crate::json::J;

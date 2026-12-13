@@ -156,6 +156,8 @@ pub(super) fn classify_compile(
     phases: &mut Phases,
 ) -> Result<Plan, CompileError> {
     let src = Sources::read(params)?;
+    #[cfg(windows)]
+    super::windows_hooks::bash()?;
     let agent_root = src.agent_root.clone();
 
     // launchRefusal and the taskContext check refuse before writing.
