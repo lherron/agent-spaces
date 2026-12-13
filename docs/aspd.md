@@ -324,7 +324,7 @@ just aspd-status-windows alphawin
 ```
 
 Deployment needs HRC keeper 2141ea0d or later, PowerShell 7.3+, Git access to the repository and the
-[Windows build prerequisites](standalone-asp-releases.md#native-windows-11-claude-worker).
+[Windows build prerequisites](standalone-asp-releases.md#native-windows-11-workers).
 It builds a fresh detached checkout under `%USERPROFILE%\praesidium-work\agent-spaces`
 and seals the result directly into `%USERPROFILE%\praesidium\var\aspd\releases`.
 The first deployment initializes the namespace and registers the per-user
