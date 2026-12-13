@@ -1,4 +1,4 @@
-import { delimiter, isAbsolute } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import {
   BrokerErrorCode,
   ENV_KEY_PATTERN,
@@ -144,6 +144,16 @@ export function buildProcessEnv(channels: ProcessEnvChannels): NodeJS.ProcessEnv
 
   // PATH mutation: applied after the disjoint-union compose. PATH itself is
   // ambient/reserved and never enters via lockedEnv/dispatchEnv.
+  if (process.platform === 'win32') {
+    const profile = process.env['USERPROFILE']
+    if (profile) {
+      const bins = [join(profile, 'praesidium', 'bin'), join(profile, '.local', 'bin')]
+      const key = (dir: string) => dir.replace(/[\\/]+$/, '').toLowerCase()
+      const promoted = new Set(bins.map(key))
+      const inherited = env['PATH'] ? env['PATH'].split(delimiter) : []
+      env['PATH'] = [...bins, ...inherited.filter((dir) => !promoted.has(key(dir)))].join(delimiter)
+    }
+  }
   applyPathPrepend(env, channels.pathPrepend)
 
   return env
