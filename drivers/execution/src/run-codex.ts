@@ -10,6 +10,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 
 import {
@@ -287,6 +288,23 @@ const MANAGED_DIRS = ['skills', 'prompts', 'space-hooks'] as const
  */
 const MANAGED_DIRECTORY_VERSIONS = '.asp-managed-directory-versions'
 
+// An immutable template can predate login. Check the live target even on a cache hit.
+async function linkWindowsAuth(runtimeHome: string): Promise<void> {
+  const target = join(homedir(), '.codex', 'auth.json')
+  if (!(await pathExists(target))) return
+  const destPath = join(runtimeHome, 'auth.json')
+  if ((await readlink(destPath).catch(() => undefined)) === target) return
+  const pending = `${destPath}.${randomUUID()}.pending`
+  try {
+    await symlink(target, pending, 'file')
+    await rename(pending, destPath)
+  } catch (error) {
+    throw new Error(`Cannot link Codex auth.json. Check Windows Developer Mode. ${String(error)}`)
+  } finally {
+    await rm(pending, { force: true })
+  }
+}
+
 async function syncManagedFile(
   templateHome: string,
   runtimeHome: string,
@@ -322,6 +340,8 @@ async function syncManagedDir(
   const destPath = join(runtimeHome, relativePath)
 
   if (!(await pathExists(srcPath))) {
+    if (process.platform === 'win32' && (await pathExists(destPath)))
+      throw new Error('Cannot remove a live Codex junction with Bun aspd. Use raspd.')
     await rm(destPath, { recursive: true, force: true })
     return
   }
@@ -348,11 +368,22 @@ async function syncManagedDir(
       }
     }
 
+    if (process.platform === 'win32') {
+      // Win32 rename cannot replace an existing junction. Never unlink a live directory.
+      const current = await readlink(destPath).catch((e: NodeJS.ErrnoException) => {
+        if (e.code !== 'ENOENT') throw e
+      })
+      if (typeof current === 'string' && current === versionPath) return
+      if (current) throw new Error('Cannot switch a live Codex junction with Bun aspd. Use raspd.')
+      await symlink(versionPath, pendingLink, 'junction')
+      await rename(pendingLink, destPath)
+      return
+    }
     await symlink(relative(runtimeHome, versionPath), pendingLink)
     await replaceManagedDirectoryLink(destPath, pendingLink, versionsDir, relativePath)
   } finally {
     await rm(stagingPath, { recursive: true, force: true })
-    await rm(pendingLink, { force: true })
+    await rm(pendingLink, { force: true, recursive: process.platform === 'win32' })
   }
 }
 
@@ -429,12 +460,14 @@ export async function prepareCodexRuntimeHome(
   await withLock(
     join(runtimeHome, '.asp-runtime.lock'),
     async () => {
+      if (process.platform === 'win32') await linkWindowsAuth(runtimeHome)
       if (await codexRuntimeHomeMatches(runtimeHome, fingerprint)) {
         pathMarker('materialize.codex-home', 'reused')
         return
       }
 
       for (const relativePath of MANAGED_FILES) {
+        if (process.platform === 'win32' && relativePath === 'auth.json') continue
         await syncManagedFile(templateHome, runtimeHome, relativePath)
       }
       for (const relativePath of MANAGED_DIRS) {

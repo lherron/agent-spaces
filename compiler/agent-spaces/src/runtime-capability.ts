@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { constants, access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -466,6 +467,28 @@ async function codexCandidates(): Promise<string[]> {
     } catch {
       return [override]
     }
+  }
+  if (process.platform === 'win32') {
+    const dirs = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
+    const npm =
+      'node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'
+    const common =
+      process.env['ASP_CODEX_SKIP_COMMON_PATHS'] === '1'
+        ? []
+        : [
+            join(homedir(), '.local/bin/codex.exe'),
+            join(homedir(), '.bun/bin/codex.exe'),
+            join(process.env['APPDATA'] || join(homedir(), 'AppData/Roaming'), 'npm', npm),
+          ]
+    return [
+      ...new Set(
+        [
+          process.env['ASP_CODEX_PATH'] ?? '',
+          ...common,
+          ...dirs.flatMap((dir) => [join(dir, 'codex.exe'), join(dir, npm)]),
+        ].filter(Boolean)
+      ),
+    ].filter(existsSync)
   }
   const candidates = [
     ...(process.env['ASP_CODEX_SKIP_COMMON_PATHS'] === '1'

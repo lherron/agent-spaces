@@ -719,8 +719,11 @@ export class CodexAdapter implements HarnessAdapter {
       if (existsSync(userAuthPath)) {
         await symlink(userAuthPath, destAuthPath)
       }
-    } catch {
-      // Ignore symlink failures (e.g., Windows without privileges)
+    } catch (error) {
+      if (process.platform === 'win32')
+        throw new Error(
+          `Codex auth.json requires a file symlink. Check Windows Developer Mode. ${String(error)}`
+        )
     }
 
     const manifestPath = join(codexHome, 'manifest.json')

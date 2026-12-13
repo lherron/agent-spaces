@@ -68,6 +68,24 @@ function nvmCodexCandidates(home: string): string[] {
 }
 
 export function codexCommandCandidates(home = homedir()): string[] {
+  if (process.platform === 'win32') {
+    const dirs = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
+    const npm =
+      'node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'
+    const common =
+      process.env['ASP_CODEX_SKIP_COMMON_PATHS'] === '1'
+        ? []
+        : [
+            join(home, '.local/bin/codex.exe'),
+            join(home, '.bun/bin/codex.exe'),
+            join(process.env['APPDATA'] || join(home, 'AppData/Roaming'), 'npm', npm),
+          ]
+    return dedupeStrings([
+      process.env['ASP_CODEX_PATH'] ?? '',
+      ...common,
+      ...dirs.flatMap((dir) => [join(dir, 'codex.exe'), join(dir, npm)]),
+    ])
+  }
   const commonCandidates =
     process.env[CODEX_SKIP_COMMON_PATHS_ENV] === '1'
       ? []

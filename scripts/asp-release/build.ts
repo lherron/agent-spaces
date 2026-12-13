@@ -171,7 +171,13 @@ function workerRouting(
   rustCodexCanary: boolean,
   rustClaudeCanary: RustClaudeCanary | undefined
 ): Pick<AspReleaseManifest, 'workerBindings' | 'workerAlternatives' | 'workerPresentation'> {
-  if (windows) return { workerBindings: { 'claude-code-hrcpty': 'harness-broker' } }
+  if (windows)
+    return {
+      workerBindings: {
+        'claude-code-hrcpty': 'harness-broker',
+        'codex-app-server': 'harness-broker',
+      },
+    }
   return {
     workerBindings: {
       ...WORKER_BINDINGS,
