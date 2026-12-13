@@ -1,7 +1,6 @@
 //! Native Antigravity CLI compile inputs shared by launch and observation.
 use crate::json::J;
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 
 pub(super) mod hooks;
 pub(super) mod plugins;
@@ -21,7 +20,7 @@ pub(crate) fn find_binary(env: &BTreeMap<String, String>) -> Option<String> {
         .find(|candidate| {
             candidate
                 .metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                .is_ok_and(|m| super::fs_tree::executable(&m))
         })
         .and_then(|path| path.into_os_string().into_string().ok())
 }

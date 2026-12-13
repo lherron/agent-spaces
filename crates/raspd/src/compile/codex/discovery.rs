@@ -13,9 +13,18 @@ use std::sync::Mutex;
 static DETECTED: Mutex<Vec<(String, String)>> = Mutex::new(vec![]);
 
 fn binary_fingerprint(candidate: &str) -> Option<String> {
+    #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
-    let target = fs::canonicalize(candidate).ok()?;
+    let target = crate::reads::jspath::realpath(candidate).ok()?;
     let meta = fs::metadata(&target).ok()?;
+    #[cfg(windows)]
+    return Some(format!(
+        "{}:{:?}:{}",
+        target.display(),
+        meta.modified().ok()?,
+        meta.len()
+    ));
+    #[cfg(unix)]
     Some(format!(
         "{}:{}:{}:{}",
         target.to_string_lossy(),
@@ -48,7 +57,7 @@ fn candidates() -> Vec<String> {
         .get("PATH")
         .map(String::as_str)
         .unwrap_or_default()
-        .split(':')
+        .split(crate::reads::jspath::DELIMITER)
         .filter(|d| !d.is_empty())
     {
         out.push(join(&[dir, "codex"]));

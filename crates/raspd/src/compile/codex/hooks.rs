@@ -5,7 +5,6 @@ use crate::compile::util::{hash, js_trim};
 use crate::compile::{Fwd, fwd, iarna};
 use crate::json::J;
 use crate::reads::jspath::resolve;
-use std::fs;
 
 const HRC_HOOK_COMMAND: &str =
     "if [ -n \"${HRC_LAUNCH_HOOK_CLI:-}\" ]; then bun \"$HRC_LAUNCH_HOOK_CLI\"; fi";
@@ -132,7 +131,7 @@ pub(super) fn merge_hooks(configs: &[&J]) -> J {
 /// `canonicalHookTrustPath`: resolved, then realpath when it exists.
 fn trust_path(hooks_path: &str) -> String {
     let resolved = resolve(&[hooks_path]);
-    fs::canonicalize(&resolved)
+    crate::reads::jspath::realpath(&resolved)
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or(resolved)
 }

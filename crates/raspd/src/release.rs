@@ -36,8 +36,7 @@ pub fn locate(explicit: Option<&Path>) -> Result<PathBuf, String> {
 }
 
 pub fn read(root: &Path) -> Result<Release, String> {
-    let root = root
-        .canonicalize()
+    let root = crate::reads::jspath::realpath(root)
         .map_err(|e| format!("release root {}: {e}", root.display()))?;
     let path = root.join("release.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;

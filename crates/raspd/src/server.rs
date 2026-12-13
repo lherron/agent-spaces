@@ -20,6 +20,7 @@ use crate::native::{self, FrontDoor};
 use crate::protocol::{self, Frame, MAX_FRAME_BYTES};
 use crate::reads::{self, Answer};
 use crate::release::Release;
+use crate::socket::{LocalListener, LocalStream};
 use aspd_domain::Observations;
 use relay::{Pending, Upstream};
 use std::path::{Path, PathBuf};
@@ -28,7 +29,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use telemetry::{Fallback, ReplyRoute, ReplyTelemetry};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Notify, mpsc};
 
 pub struct Shared {
@@ -111,11 +111,12 @@ impl Shared {
 }
 
 /// Reclaim a stale socket node; refuse one a live listener answers on.
+#[cfg(unix)]
 pub fn reclaim_stale_socket(path: &Path) -> Result<(), String> {
     if std::fs::symlink_metadata(path).is_err() {
         return Ok(());
     }
-    if std::os::unix::net::UnixStream::connect(path).is_ok() {
+    if cardo_runtime::local::LocalStream::connect(path).is_ok() {
         return Err(format!(
             "aspd socket already served by a live listener: {}",
             path.display()
@@ -125,12 +126,72 @@ pub fn reclaim_stale_socket(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn serve(shared: Arc<Shared>, listener: UnixListener, stop: Arc<Notify>) {
+// Windows stat can fail with AccessDenied for both live and stale sockets.
+// Inspect the directory entry without opening the AF_UNIX reparse point.
+#[cfg(windows)]
+pub async fn reclaim_stale_socket(path: &Path) -> Result<(), String> {
+    use std::{io, os::windows::ffi::OsStrExt};
+    use windows_sys::Win32::{
+        Foundation::INVALID_HANDLE_VALUE,
+        Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FindClose, FindFirstFileW, WIN32_FIND_DATAW,
+        },
+        System::SystemServices::IO_REPARSE_TAG_AF_UNIX,
+    };
+    let name: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    if name[..name.len() - 1]
+        .iter()
+        .any(|c| matches!(*c, 0 | 42 | 63))
+    {
+        return Err("Invalid socket path".into());
+    }
+    let mut data = WIN32_FIND_DATAW::default();
+    // SAFETY: NUL-terminated path and writable output. Close only a successful search.
+    unsafe {
+        let h = FindFirstFileW(name.as_ptr(), &mut data);
+        if h == INVALID_HANDLE_VALUE {
+            let e = io::Error::last_os_error();
+            return if e.kind() == io::ErrorKind::NotFound {
+                Ok(())
+            } else {
+                Err(e.to_string())
+            };
+        }
+        FindClose(h);
+    }
+    if data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0
+        || data.dwReserved0 != IO_REPARSE_TAG_AF_UNIX
+    {
+        return Err(format!("expected socket at {}", path.display()));
+    }
+    match tokio::time::timeout(Duration::from_secs(2), LocalStream::connect(path)).await {
+        Err(_) => Err("socket probe timed out".into()),
+        Ok(Ok(_)) => Err(format!(
+            "aspd socket already served by a live listener: {}",
+            path.display()
+        )),
+        Ok(Err(e))
+            if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionRefused | io::ErrorKind::NotFound
+            ) =>
+        {
+            match std::fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Ok(Err(e)) => Err(e.to_string()),
+    }
+}
+
+pub async fn serve(shared: Arc<Shared>, listener: LocalListener, stop: Arc<Notify>) {
     loop {
         tokio::select! {
             _ = stop.notified() => return,
             accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => {
+                Ok(stream) => {
                     if !shared.admitting.load(Ordering::Acquire) {
                         continue;
                     }
@@ -160,7 +221,7 @@ struct Connection {
 }
 
 impl Connection {
-    async fn run(shared: Arc<Shared>, stream: UnixStream, id: u64) {
+    async fn run(shared: Arc<Shared>, stream: LocalStream, id: u64) {
         let (mut reader, mut writer) = stream.into_split();
         let (replies, mut queue) = mpsc::unbounded_channel::<Vec<u8>>();
         let writer_shared = shared.clone();
@@ -207,7 +268,7 @@ impl Connection {
         let _ = writer_task.await;
     }
 
-    async fn read_loop(self: &Arc<Self>, reader: &mut tokio::net::unix::OwnedReadHalf) {
+    async fn read_loop(self: &Arc<Self>, reader: &mut crate::socket::OwnedReadHalf) {
         let mut buf = vec![0u8; 64 * 1024];
         let mut frame: Vec<u8> = vec![];
         let mut frame_bytes = 0usize;

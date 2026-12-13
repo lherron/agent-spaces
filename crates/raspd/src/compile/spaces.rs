@@ -12,6 +12,7 @@ use super::{Fwd, fwd, fwd_at};
 use crate::json::J;
 use crate::reads::jspath::{join, read_text};
 use crate::reads::toml::{self, TomlError};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -565,6 +566,9 @@ fn collect_fs(base: &str, rel: &str, out: &mut Vec<(String, String, String)>) ->
                 std::fs::read(&path).map_err(|_| fwd(crate::reason!("integrity_read")))?;
             let mut blob = format!("blob {}\0", content.len()).into_bytes();
             blob.extend_from_slice(&content);
+            #[cfg(windows)]
+            let mode = 0o666;
+            #[cfg(unix)]
             let mode = std::fs::metadata(&path)
                 .map_err(|_| fwd(crate::reason!("integrity_stat")))?
                 .permissions()

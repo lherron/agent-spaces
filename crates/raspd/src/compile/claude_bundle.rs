@@ -12,6 +12,7 @@ use super::{Fwd, fwd};
 use crate::json::J;
 use crate::reads::jspath::join;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 /// The release's Claude statusline asset (`claude-statusline`).
@@ -100,16 +101,21 @@ fn compose_target(
     }
     let script = join(&[output, "statusline.sh"]);
     fs::write(&script, &source).map_err(io_fwd)?;
+    #[cfg(unix)]
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).map_err(io_fwd)?;
+    let published_script = join(&[published, "statusline.sh"]);
+    #[cfg(unix)]
+    let command = format!("bash {published_script}");
+    #[cfg(windows)]
+    let command = {
+        let bash = super::util::git_bash();
+        [bash, published_script]
+            .map(|p| format!("'{}'", p.replace('\\', "/").replace('\'', "'\\''")))
+            .join(" ")
+    };
     composed.set(
         "statusLine",
-        J::obj([
-            ("type", J::str("command")),
-            (
-                "command",
-                J::str(format!("bash {}", join(&[published, "statusline.sh"]))),
-            ),
-        ]),
+        J::obj([("type", J::str("command")), ("command", J::str(command))]),
     );
     write(&settings_path, &composed.to_json_pretty())?;
     Ok(Bundle {

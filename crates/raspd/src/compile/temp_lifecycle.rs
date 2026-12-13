@@ -7,6 +7,7 @@ use super::fs_tree::{mkdirp, mtime_ms, write};
 use super::util::{now_ms, random_uuid, sanitize_segment, sha256_hex};
 use crate::reads::jspath::join;
 use std::fs;
+#[cfg(unix)]
 use std::io;
 
 /// `uniqueStagingDir(paths, prefix)`: `<prefix>-<pid>-<uuid>`, which the
@@ -71,6 +72,29 @@ fn staging_pid(name: &str) -> Option<i32> {
         .filter(|p| *p > 0)
 }
 
+#[cfg(windows)]
+fn live(pid: i32) -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, GetLastError, WAIT_OBJECT_0},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+    };
+    // SAFETY: query only, retain a staging directory if access is denied.
+    unsafe {
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid as u32);
+        if handle.is_null() {
+            return GetLastError() != ERROR_INVALID_PARAMETER;
+        }
+        let running = WaitForSingleObject(handle, 0) != WAIT_OBJECT_0;
+        CloseHandle(handle);
+        running
+    }
+}
+#[cfg(unix)]
+fn live(pid: i32) -> bool {
+    unsafe {
+        libc::kill(pid, 0) == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+}
 fn sweep_children(root: &str, now: f64, max_age: f64, skip_live: bool) {
     let Ok(read) = fs::read_dir(root) else { return };
     for entry in read.flatten() {
@@ -87,8 +111,7 @@ fn sweep_children(root: &str, now: f64, max_age: f64, skip_live: bool) {
         }
         if skip_live
             && let Some(pid) = staging_pid(&name)
-            && (unsafe { libc::kill(pid, 0) } == 0
-                || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM))
+            && live(pid)
         {
             continue;
         }

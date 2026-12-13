@@ -14,6 +14,7 @@ use super::{Fwd, fwd};
 use crate::json::J;
 use crate::reads::jspath::{join, relative};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 
 /// `DEFAULT_HARNESS`: materializeFromRefs is not given the selected harness
@@ -62,6 +63,21 @@ fn hash_visit(dir: &str, prefix: &str, out: &mut Vec<String>) -> Result<(), Fwd>
         if rel == ".asp-cache.json" {
             continue;
         }
+        #[cfg(windows)]
+        let mode = if ft.is_dir() {
+            0o40666
+        } else if ft.is_symlink() {
+            0o120666
+        } else if fs::metadata(&full)
+            .map_err(io_fwd)?
+            .permissions()
+            .readonly()
+        {
+            0o100444
+        } else {
+            0o100666
+        };
+        #[cfg(unix)]
         let mode = fs::symlink_metadata(&full).map_err(io_fwd)?.mode();
         if ft.is_dir() {
             out.push(format!("dir {rel} {mode}"));
@@ -227,8 +243,11 @@ pub fn publish_target(
                     Err(e) => {
                         let _ = fs::remove_dir_all(&staging_root);
                         // Content-addressed: losing the rename to a valid peer is success.
-                        if matches!(e.raw_os_error(), Some(libc::EEXIST | libc::ENOTEMPTY))
-                            && validate_target(&output, fingerprint)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::AlreadyExists
+                                | std::io::ErrorKind::DirectoryNotEmpty
+                        ) && validate_target(&output, fingerprint)
                         {
                             Ok(())
                         } else {

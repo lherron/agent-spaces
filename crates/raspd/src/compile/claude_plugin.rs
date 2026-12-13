@@ -9,6 +9,7 @@ use super::space_plan::SpacePlan;
 use crate::json::J;
 use crate::reads::jspath::join;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 const PLUGIN_COMPONENT_DIRS: [&str; 6] =
@@ -95,6 +96,7 @@ pub(super) fn materialize_space(plan: &SpacePlan, dir: &str) -> Result<(), Fwd> 
                 &claude_hooks_config(hooks),
             )?;
         }
+        #[cfg(unix)]
         ensure_hooks_executable(dir);
         Ok(())
     })();
@@ -200,6 +202,7 @@ fn claude_hooks_config(hooks: &[J]) -> J {
 }
 
 /// `ensureHooksExecutable(dir)`: only the legacy array form of hooks.json.
+#[cfg(unix)]
 fn ensure_hooks_executable(dir: &str) {
     let path = join(&[dir, "hooks", "hooks.json"]);
     let Ok(text) = fs::read(&path) else { return };

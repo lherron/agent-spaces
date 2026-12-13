@@ -7,7 +7,7 @@ use crate::compile::{Fwd, fwd};
 use crate::reads::jspath::{is_absolute, join, normalize, relative};
 
 fn realpath(p: &str) -> Result<String, Fwd> {
-    std::fs::canonicalize(p)
+    crate::reads::jspath::realpath(p)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|_| fwd(crate::reason!("realpath_failed")))
 }

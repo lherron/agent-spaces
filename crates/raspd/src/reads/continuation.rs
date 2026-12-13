@@ -192,8 +192,8 @@ fn is_same_or_inside(child: &str, parent: &str) -> bool {
 
 fn not_found(error: &std::io::Error) -> bool {
     matches!(
-        error.raw_os_error(),
-        Some(libc::ENOENT) | Some(libc::ENOTDIR)
+        error.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
     )
 }
 

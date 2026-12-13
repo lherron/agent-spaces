@@ -387,13 +387,12 @@ pub(super) fn atomic_write(path: &str, content: &str) -> Result<(), Fwd> {
     ]);
     let result = (|| -> std::io::Result<()> {
         use std::io::Write;
+        #[cfg(unix)]
         use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o644)
-            .open(&tmp)?;
+        let mut opts = std::fs::OpenOptions::new();
+        #[cfg(unix)]
+        opts.mode(0o644);
+        let mut f = opts.write(true).create(true).truncate(true).open(&tmp)?;
         f.write_all(content.as_bytes())?;
         f.sync_all()?;
         std::fs::rename(&tmp, path)

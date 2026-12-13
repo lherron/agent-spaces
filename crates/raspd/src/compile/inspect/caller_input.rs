@@ -136,6 +136,8 @@ pub(super) fn catalog_sources(
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| std::path::Path::new(&jspath::join(&[root, n, "agent-profile.toml"])).exists())
         .collect();
+    #[cfg(windows)]
+    names.sort_by_cached_key(|s| s.to_lowercase());
     #[cfg(target_os = "macos")]
     names.sort_by(|a, b| locale_compare(a, b));
     #[cfg(target_os = "linux")]

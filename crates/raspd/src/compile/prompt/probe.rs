@@ -23,7 +23,7 @@ fn parse_endpoint(endpoint: &str) -> Option<Endpoint> {
     if let Some(p) = endpoint.strip_prefix("unix://") {
         return Some(Endpoint::Unix(p.to_owned()));
     }
-    if endpoint.starts_with('/') {
+    if crate::reads::jspath::is_absolute(endpoint) {
         return Some(Endpoint::Unix(endpoint.to_owned()));
     }
     let url = url::Url::parse(endpoint).ok()?;
@@ -50,7 +50,7 @@ fn probe(endpoint: &Endpoint, timeout_ms: f64) -> bool {
     };
     std::thread::spawn(move || {
         let up = match &target {
-            Endpoint::Unix(path) => std::os::unix::net::UnixStream::connect(path).is_ok(),
+            Endpoint::Unix(path) => cardo_runtime::local::LocalStream::connect(path).is_ok(),
             Endpoint::Tcp(host, port) => {
                 // An IPv6 host keeps its brackets ("[::1]") on purpose: Bun
                 // passes url.hostname to net.connect, whose lookup of "[::1]"

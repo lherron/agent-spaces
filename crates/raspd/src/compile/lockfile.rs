@@ -139,7 +139,7 @@ fn acquire(path: &str, options: &LockOptions) -> Result<Held, LockError> {
     let file = Path::new(path);
     ensure_lock_file(file).map_err(|e| LockError::Io(format!("{path}: {e}")))?;
     let canonical =
-        std::fs::canonicalize(file).map_err(|e| LockError::Io(format!("{path}: {e}")))?;
+        crate::reads::jspath::realpath(file).map_err(|e| LockError::Io(format!("{path}: {e}")))?;
     let mut dir = canonical.into_os_string();
     dir.push(".lock");
     let dir = PathBuf::from(dir);

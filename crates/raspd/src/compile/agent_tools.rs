@@ -3,7 +3,7 @@
 //! validation of its tools/bin.
 use super::broker_spec::EnvPairs;
 use super::plan::Plan;
-use super::util::{self, sanitize_segment};
+use super::util::sanitize_segment;
 use super::{Fwd, fwd, fwd_at};
 use crate::json::J;
 use crate::reads::jspath::{basename, join, resolve};
@@ -90,9 +90,20 @@ pub(super) fn agent_tool_env(plan: &Plan) -> Result<(EnvPairs, Vec<String>), Fwd
             .and_then(J::as_str)
             .map(str::to_owned);
         let current = dispatch_path
-            .or_else(|| util::exec_environment().get("PATH").cloned())
+            .or_else(|| {
+                #[cfg(unix)]
+                {
+                    super::util::exec_environment().get("PATH").cloned()
+                }
+                #[cfg(windows)]
+                {
+                    crate::reads::Env::process().get("PATH").map(str::to_owned)
+                }
+            })
             .unwrap_or_default();
-        if current.split(':').next() != Some(bin.as_str()) || current.is_empty() {
+        if current.split(crate::reads::jspath::DELIMITER).next() != Some(bin.as_str())
+            || current.is_empty()
+        {
             path_prepend.push(bin);
         }
     }
@@ -146,11 +157,12 @@ const RESERVED_TOOL_NAMES: [&str; 41] = [
 /// `validateAgentTools(components)`: its warnings, or a forward where Bun throws.
 pub(super) fn validate_agent_tools(agent_root: &str) -> Result<Vec<String>, Fwd> {
     use std::io::Read;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let tools = join(&[agent_root, "tools"]);
     let bin = join(&[&tools, "bin"]);
-    let tools_real =
-        std::fs::canonicalize(&tools).map_err(|_| fwd(crate::reason!("agent_tools_invalid")))?;
+    let tools_real = crate::reads::jspath::realpath(&tools)
+        .map_err(|_| fwd(crate::reason!("agent_tools_invalid")))?;
     let tools_real = tools_real.to_string_lossy().into_owned();
     let mut warnings = vec![];
     for entry in std::fs::read_dir(&bin).map_err(|_| fwd(crate::reason!("agent_tools_invalid")))? {
@@ -160,17 +172,32 @@ pub(super) fn validate_agent_tools(agent_root: &str) -> Result<Vec<String>, Fwd>
             && name.chars().all(|c| {
                 c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-')
             });
-        if !pattern_ok || RESERVED_TOOL_NAMES.contains(&name.as_str()) {
+        #[cfg(windows)]
+        let command = |s: &str| {
+            s.rsplit_once('.')
+                .filter(|(_, e)| {
+                    matches!(
+                        e.to_ascii_lowercase().as_str(),
+                        "exe" | "cmd" | "bat" | "com"
+                    )
+                })
+                .map(|(n, _)| n.to_owned())
+        };
+        #[cfg(windows)]
+        let tool = command(&name).ok_or_else(|| fwd(crate::reason!("agent_tools_invalid")))?;
+        #[cfg(unix)]
+        let tool = &name;
+        if !pattern_ok || RESERVED_TOOL_NAMES.contains(&tool.as_str()) {
             return Err(fwd(crate::reason!("agent_tools_invalid")));
         }
         let path = join(&[&bin, &name]);
         let meta = std::fs::symlink_metadata(&path)
             .map_err(|_| fwd(crate::reason!("agent_tools_invalid")))?;
         let resolved = if meta.file_type().is_symlink() {
-            let real = std::fs::canonicalize(&path)
+            let real = crate::reads::jspath::realpath(&path)
                 .map_err(|_| fwd(crate::reason!("agent_tools_invalid")))?;
             let real = real.to_string_lossy().into_owned();
-            if real != tools_real && !real.starts_with(&format!("{tools_real}/")) {
+            if real != tools_real && !std::path::Path::new(&real).starts_with(&tools_real) {
                 return Err(fwd(crate::reason!("agent_tools_invalid")));
             }
             real
@@ -181,7 +208,11 @@ pub(super) fn validate_agent_tools(agent_root: &str) -> Result<Vec<String>, Fwd>
         };
         let target =
             std::fs::metadata(&resolved).map_err(|_| fwd(crate::reason!("agent_tools_invalid")))?;
-        if !target.is_file() || target.permissions().mode() & 0o111 == 0 {
+        #[cfg(windows)]
+        let valid = target.is_file() && command(&resolved).is_some();
+        #[cfg(unix)]
+        let valid = target.is_file() && target.permissions().mode() & 0o111 != 0;
+        if !valid {
             return Err(fwd(crate::reason!("agent_tools_invalid")));
         }
         let mut head = vec![];

@@ -435,6 +435,13 @@ fn detect_harness(selection: &Selection) -> Result<String, Fwd> {
 /// `findClaudeBinary()`: ASP_CLAUDE_PATH, the common locations, then PATH.
 fn find_claude() -> Result<String, Fwd> {
     let env = Env::process();
+    #[cfg(windows)]
+    let executable = |p: &str| {
+        std::path::Path::new(p).is_absolute()
+            && p.to_ascii_lowercase().ends_with(".exe")
+            && std::path::Path::new(p).is_file()
+    };
+    #[cfg(unix)]
     let executable = |p: &str| {
         std::ffi::CString::new(p)
             .is_ok_and(|c| unsafe { libc::access(c.as_ptr(), libc::X_OK) } == 0)
@@ -448,6 +455,13 @@ fn find_claude() -> Result<String, Fwd> {
     }
     let home = env
         .get("HOME")
+        .or_else(|| {
+            if cfg!(windows) {
+                env.get("USERPROFILE")
+            } else {
+                None
+            }
+        })
         .filter(|h| !h.is_empty())
         .unwrap_or("~")
         .to_owned();
@@ -465,10 +479,14 @@ fn find_claude() -> Result<String, Fwd> {
     for dir in env
         .get("PATH")
         .unwrap_or_default()
-        .split(':')
+        .split(crate::reads::jspath::DELIMITER)
         .filter(|d| !d.is_empty())
     {
         candidates.push(join(&[dir, "claude"]));
+    }
+    #[cfg(windows)]
+    for path in &mut candidates {
+        path.push_str(".exe");
     }
     let mut seen = vec![];
     for c in candidates {

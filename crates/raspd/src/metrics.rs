@@ -97,6 +97,11 @@ fn round1(value: f64) -> f64 {
     (value * 10.0 + 0.5).floor() / 10.0
 }
 
+#[cfg(windows)]
+fn hostname() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+#[cfg(unix)]
 fn hostname() -> String {
     let mut buf = [0u8; 256];
     let rc = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) };

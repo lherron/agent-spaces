@@ -2,6 +2,8 @@
 //! staged artifacts merged into one `codex.home` template — skills, prompts,
 //! AGENTS.md, mcp.json, space hook scripts, hooks.json, config.toml with its
 //! hook trust, the user's auth.json link and manifest.json.
+#[cfg(windows)]
+use super::super::fs_tree::symlink;
 use super::agents::{Block, agents_markdown};
 use super::config::{codex_config, mcp_servers, render_config, target_overrides};
 use super::hooks::{add_trust_state, hrc_hooks_config, merge_hooks, space_hooks_config};
@@ -15,6 +17,7 @@ use crate::compile::{Fwd, fwd};
 use crate::json::J;
 use crate::reads::jspath::{dirname, exists, join};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 pub struct Bundle {

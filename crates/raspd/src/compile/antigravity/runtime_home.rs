@@ -41,7 +41,7 @@ pub(in crate::compile) fn prepare(
 ) -> Result<(), Fwd> {
     // agy identifies its current workspace by its physical path (e.g.
     // /private/tmp on macOS). Trust that path before the child starts.
-    let trusted_workspace = fs::canonicalize(&plan.cwd).map_err(io_fwd)?;
+    let trusted_workspace = crate::reads::jspath::realpath(&plan.cwd).map_err(io_fwd)?;
     let lock = materialization_lock_path(&plan.asp_home, &format!("antigravity-{seat_key}"));
     with_lock(&lock, &MATERIALIZATION, || -> Result<(), Fwd> {
         let config = join(&[home, "config"]);

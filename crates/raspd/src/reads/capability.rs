@@ -9,7 +9,9 @@ use crate::compile::util::{exec_environment, js_trim};
 use crate::json::J;
 use std::collections::BTreeMap;
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -223,6 +225,7 @@ fn spawn_error(error: &std::io::Error, command: &str) -> Option<String> {
 
 /// Whether execve would load `path` itself: a `#!` script or a Mach-O (thin
 /// or fat) image. Anything unreadable is left to the spawn to report.
+#[cfg(unix)]
 fn executable_format(path: &str) -> bool {
     // Permission is checked before the format: a non-executable file is EACCES.
     let Ok(c) = std::ffi::CString::new(path) else {
@@ -268,22 +271,25 @@ fn bounded_probe(
 ) -> Result<Probe, Forward> {
     // Rust spawns through posix_spawnp, which runs a file of no known format
     // with /bin/sh; Bun's posix_spawn fails it ENOEXEC.
+    #[cfg(unix)]
     if command.contains('/') && !executable_format(command) {
         return Ok(Probe::Failed {
             code: "probe_failed",
             message: format!("ENOEXEC: unknown error, posix_spawn '{command}'"),
         });
     }
-    let child = Command::new(command)
-        .args(args)
+    let mut cmd = Command::new(command);
+    cmd.args(args)
         .env_clear()
         .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    cmd
         // `detached: true`: its own process group, killed as one.
-        .process_group(0)
-        .spawn();
+        .process_group(0);
+    let child = cmd.spawn();
     let mut child = match child {
         Ok(child) => child,
         Err(e) => {
@@ -334,8 +340,12 @@ fn bounded_probe(
             .map(|s| Box::new(s) as Box<dyn Read + Send>),
     );
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    #[cfg(unix)]
     let pid = child.id() as libc::pid_t;
     let terminate = |child: &mut std::process::Child| {
+        #[cfg(windows)]
+        let _ = child.kill();
+        #[cfg(unix)]
         // SAFETY: signals this probe's own process group, then the probe.
         unsafe {
             if libc::kill(-pid, libc::SIGKILL) != 0 {
@@ -378,6 +388,11 @@ fn bounded_probe(
     let stdout = String::from_utf8_lossy(&stdout.join().unwrap_or_default()).into_owned();
     let stderr = String::from_utf8_lossy(&stderr.join().unwrap_or_default()).into_owned();
     // Bun's `exited` for a probe killed by a signal is 128 + the signal.
+    #[cfg(windows)]
+    let code = status
+        .code()
+        .ok_or(crate::reason!("capability_probe_wait_failed"))?;
+    #[cfg(unix)]
     let code = match (status.code(), status.signal()) {
         (Some(code), _) => code,
         (None, Some(signal)) => 128 + signal,
@@ -414,12 +429,17 @@ fn find_command(env_name: &str, command: &str, env: &Env) -> Option<String> {
     env.get("PATH")
         .map(String::as_str)
         .unwrap_or_default()
-        .split(':')
+        .split(crate::reads::jspath::DELIMITER)
         .filter(|d| !d.is_empty())
         .map(|d| join(&[d, command]))
         .find(|c| std::fs::metadata(c).is_ok_and(|m| m.len() > 0))
 }
 
+#[cfg(windows)]
+fn executable(path: &str) -> bool {
+    std::path::Path::new(path).is_file()
+}
+#[cfg(unix)]
 fn executable(path: &str) -> bool {
     let Ok(c) = std::ffi::CString::new(path) else {
         return false;
@@ -445,7 +465,7 @@ fn codex_candidates(env: &Env) -> Vec<String> {
         .get("PATH")
         .map(String::as_str)
         .unwrap_or_default()
-        .split(':')
+        .split(crate::reads::jspath::DELIMITER)
         .filter(|d| !d.is_empty())
     {
         candidates.push(join(&[d, "codex"]));
@@ -540,16 +560,17 @@ fn credentials(harness: &str, env: &Env) -> J {
     let Some(path) = path else {
         return fact("present", "credentials_present");
     };
-    let Ok(c) = std::ffi::CString::new(path) else {
-        return fact("unknown", "credential_source_unreadable");
-    };
-    // SAFETY: a valid NUL-terminated path.
-    if unsafe { libc::access(c.as_ptr(), libc::R_OK) } == 0 {
-        return fact("present", "credentials_present");
-    }
-    match std::io::Error::last_os_error().raw_os_error() {
-        Some(libc::ENOENT | libc::ENOTDIR) => fact("absent", "credentials_missing"),
-        _ => fact("unknown", "credential_source_unreadable"),
+    match super::jspath::access_readable(&path) {
+        Ok(()) => fact("present", "credentials_present"),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            fact("absent", "credentials_missing")
+        }
+        Err(_) => fact("unknown", "credential_source_unreadable"),
     }
 }
 

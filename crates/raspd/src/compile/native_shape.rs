@@ -52,7 +52,8 @@ fn str_map_at(v: Option<&J>, path: &str) -> Problem {
 
 fn absolute(v: Option<&J>, path: &str) -> Problem {
     want_str(v, path).or_else(|| {
-        matches!(v, Some(J::Str(s)) if !s.starts_with('/')).then(|| format!("{path}:not_absolute"))
+        matches!(v, Some(J::Str(s)) if !crate::reads::jspath::is_absolute(s))
+            .then(|| format!("{path}:not_absolute"))
     })
 }
 
@@ -121,6 +122,18 @@ fn env_key_shaped(k: &str) -> bool {
 
 /// env-keys.ts `isAmbientEnvKey`.
 fn env_key_ambient(k: &str) -> bool {
+    #[cfg(windows)]
+    let upper = k.to_ascii_uppercase();
+    #[cfg(windows)]
+    let k = upper.as_str();
+    #[cfg(windows)]
+    if matches!(
+        k,
+        "SYSTEMROOT" | "USERPROFILE" | "APPDATA" | "LOCALAPPDATA" | "PATHEXT" | "COMSPEC"
+    ) {
+        return true;
+    }
+
     [
         "HOME", "PATH", "SHELL", "TMPDIR", "TEMP", "TMP", "USER", "USERNAME", "TERM", "LANG", "TZ",
     ]

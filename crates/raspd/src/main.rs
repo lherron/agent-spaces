@@ -44,6 +44,7 @@ mod protocol;
 mod reads;
 mod release;
 mod server;
+mod socket;
 
 use aspd_domain::{Observations, ServiceInfo};
 use compile::inspect::authority;
@@ -265,9 +266,13 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
         started_at: now_iso(),
     }));
 
+    #[cfg(windows)]
+    server::reclaim_stale_socket(&options.socket).await?;
+    #[cfg(unix)]
     server::reclaim_stale_socket(&options.socket)?;
-    let listener = tokio::net::UnixListener::bind(&options.socket)
+    let listener = crate::socket::LocalListener::bind(&options.socket)
         .map_err(|e| format!("bind {}: {e}", options.socket.display()))?;
+    #[cfg(unix)]
     let bound_inode = std::fs::metadata(&options.socket)
         .map(|m| std::os::unix::fs::MetadataExt::ino(&m))
         .ok();
@@ -285,8 +290,10 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
         ],
     );
 
+    #[cfg(unix)]
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|e| e.to_string())?;
+    #[cfg(unix)]
     let mut int = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
         .map_err(|e| e.to_string())?;
 
@@ -396,11 +403,14 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
         ],
     );
 
+    #[cfg(unix)]
     tokio::select! {
         _ = term.recv() => {}
         _ = int.recv() => {}
     }
 
+    #[cfg(windows)]
+    tokio::signal::ctrl_c().await.map_err(|e| e.to_string())?;
     // Retire like Bun: stop admitting, remove our socket node (only if it is
     // still ours), let in-flight requests finish, then exit.
     log.event(
@@ -411,12 +421,16 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
     );
     stop.notify_waiters();
     let _ = accept.await;
+    #[cfg(unix)]
     let still_ours = std::fs::metadata(&options.socket)
         .map(|m| Some(std::os::unix::fs::MetadataExt::ino(&m)) == bound_inode)
         .unwrap_or(false);
+    #[cfg(unix)]
     if still_ours {
         let _ = std::fs::remove_file(&options.socket);
     }
+    #[cfg(windows)]
+    let _ = server::reclaim_stale_socket(&options.socket).await;
     let kernel_retire =
         tokio::task::spawn_blocking(move || kernel.map(kernel::Kernel::stop_and_join).transpose());
     shared.retire(RETIRE_LIMIT).await;

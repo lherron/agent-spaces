@@ -9,13 +9,13 @@ use super::telemetry::{Fallback, ReplyRoute, ReplyTelemetry};
 use crate::json::{J, js_number, quoted};
 use crate::logs::now_iso;
 use crate::protocol::{self, Completion, RequestSource};
+use crate::socket::LocalStream;
 use aspd_domain::CompileRecord;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 
 const UPSTREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -169,27 +169,24 @@ impl Connection {
         {
             return Ok(u.link.clone());
         }
-        let stream = match tokio::time::timeout(
-            UPSTREAM_CONNECT_TIMEOUT,
-            UnixStream::connect(&path),
-        )
-        .await
-        {
-            Ok(Ok(stream)) => stream,
-            Ok(Err(error)) => {
-                return Err(format!("connect {}: {error}", self.shared.upstream_display));
-            }
-            Err(_) => {
-                return Err(format!(
-                    "connect {}: timed out",
-                    self.shared.upstream_display
-                ));
-            }
-        };
+        let stream =
+            match tokio::time::timeout(UPSTREAM_CONNECT_TIMEOUT, LocalStream::connect(&path)).await
+            {
+                Ok(Ok(stream)) => stream,
+                Ok(Err(error)) => {
+                    return Err(format!("connect {}: {error}", self.shared.upstream_display));
+                }
+                Err(_) => {
+                    return Err(format!(
+                        "connect {}: timed out",
+                        self.shared.upstream_display
+                    ));
+                }
+            };
         let generation = self.generations.fetch_add(1, Ordering::Relaxed) + 1;
         let alive = Arc::new(AtomicBool::new(true));
         let (frames, mut queue) = mpsc::unbounded_channel::<Vec<u8>>();
-        let (read_half, mut write_half) = stream.into_split();
+        let (read_half, mut write_half): (_, crate::socket::OwnedWriteHalf) = stream.into_split();
         let writer_alive = alive.clone();
         tokio::spawn(async move {
             while let Some(frame) = queue.recv().await {
@@ -225,7 +222,7 @@ impl Connection {
 
     async fn relay_replies(
         self: &Arc<Self>,
-        read_half: tokio::net::unix::OwnedReadHalf,
+        read_half: crate::socket::OwnedReadHalf,
         generation: u64,
     ) {
         let mut reader = BufReader::with_capacity(256 * 1024, read_half);

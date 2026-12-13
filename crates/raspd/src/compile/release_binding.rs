@@ -23,7 +23,7 @@ pub(super) fn release_statusline(release: &Release) -> Result<claude_bundle::Sta
     };
     let root = release.root.to_string_lossy().into_owned();
     let full = resolve(&[&root, path]);
-    if !full.starts_with(&format!("{root}/")) {
+    if !Path::new(&full).starts_with(&root) || full == root {
         return Err(fwd(crate::reason!("release_statusline_escapes")));
     }
     Ok(claude_bundle::Statusline {
@@ -110,10 +110,7 @@ pub(super) fn execution_release(
             && s(alternative.and_then(|a| a.get("executable"))) == Some(executable_name))
         .then(|| worker_executable(&manifest, &root, executable_name))
         .flatten()
-        .filter(|path| {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
-        })
+        .filter(|path| std::fs::metadata(path).is_ok_and(|meta| super::fs_tree::executable(&meta)))
         .ok_or_else(|| fwd(crate::reason!("release_worker_driver_unavailable")))?;
         (executable, vec![driver.to_owned()])
     } else {
@@ -153,7 +150,7 @@ pub(super) fn execution_release(
 
 fn worker_executable(manifest: &J, root: &str, name: &str) -> Option<String> {
     let launcher = s(manifest.get("executables")?.get(name)?.get("launcher"))?;
-    let path = std::fs::canonicalize(join(&[root, launcher])).ok()?;
+    let path = crate::reads::jspath::realpath(join(&[root, launcher])).ok()?;
     (path.starts_with(root) && path != Path::new(root) && path.is_file())
         .then(|| path.to_string_lossy().into_owned())
 }

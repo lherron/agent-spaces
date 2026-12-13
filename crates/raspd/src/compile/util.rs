@@ -206,6 +206,18 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
     buf
 }
 
+#[cfg(windows)]
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut buf = [0; N];
+    getrandom::fill(&mut buf).expect("Windows system RNG");
+    buf
+}
+#[cfg(windows)]
+fn procargs_env() -> Option<std::collections::BTreeMap<String, String>> {
+    // Keep the original casing for Bun's hash of Object.entries(process.env).
+    None
+}
+
 /// `crypto.randomUUID()`: a lowercase RFC 4122 version-4 UUID.
 pub fn random_uuid() -> String {
     let mut b = random_bytes::<16>();
@@ -376,4 +388,17 @@ mod tests {
             r#"{"a":{"k":null,"updated_at":2},"b":1,"createdAt":"x"}"#
         );
     }
+}
+
+#[cfg(windows)]
+pub fn git_bash() -> String {
+    std::env::var("CLAUDE_CODE_GIT_BASH_PATH")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            crate::reads::jspath::join(&[
+                &std::env::var("ProgramFiles").unwrap_or_else(|_| "C:/Program Files".into()),
+                "Git/bin/bash.exe",
+            ])
+        })
 }

@@ -1,4 +1,4 @@
-//! Node's `path.posix` and the `node:fs` calls the two read ops make, with the
+//! Node's platform path API and the `node:fs` calls the two read ops make, with the
 //! error messages Bun gives them, so a refusal that carries `formatError(e)`
 //! reads the same from raspd.
 //!
@@ -6,11 +6,22 @@
 //! code units and JavaScript's UTF-16 ones agree on every boundary used here.
 use std::io;
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::*;
+#[cfg(unix)]
+pub const DELIMITER: char = ':';
+#[cfg(windows)]
+pub const DELIMITER: char = ';';
+
+#[cfg(unix)]
 pub fn is_absolute(p: &str) -> bool {
     p.starts_with('/')
 }
 
 /// `normalizeString(path, allowAboveRoot)`.
+#[cfg(unix)]
 fn normalize_string(path: &str, allow_above_root: bool) -> String {
     let bytes = path.as_bytes();
     let mut res = String::new();
@@ -78,6 +89,7 @@ fn normalize_string(path: &str, allow_above_root: bool) -> String {
     res
 }
 
+#[cfg(unix)]
 pub fn normalize(path: &str) -> String {
     if path.is_empty() {
         return ".".into();
@@ -97,6 +109,7 @@ pub fn normalize(path: &str) -> String {
     if absolute { format!("/{out}") } else { out }
 }
 
+#[cfg(unix)]
 pub fn join(parts: &[&str]) -> String {
     let joined: Vec<&str> = parts.iter().copied().filter(|p| !p.is_empty()).collect();
     if joined.is_empty() {
@@ -105,12 +118,14 @@ pub fn join(parts: &[&str]) -> String {
     normalize(&joined.join("/"))
 }
 
+#[cfg(unix)]
 fn process_cwd() -> String {
     std::env::current_dir()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "/".into())
 }
 
+#[cfg(unix)]
 pub fn resolve(parts: &[&str]) -> String {
     let mut resolved = String::new();
     let mut absolute = false;
@@ -139,6 +154,7 @@ pub fn resolve(parts: &[&str]) -> String {
 }
 
 /// `path.relative(from, to)`.
+#[cfg(unix)]
 pub fn relative(from: &str, to: &str) -> String {
     if from == to {
         return String::new();
@@ -197,6 +213,7 @@ pub fn relative(from: &str, to: &str) -> String {
     )
 }
 
+#[cfg(unix)]
 pub fn dirname(path: &str) -> String {
     if path.is_empty() {
         return ".".into();
@@ -237,6 +254,7 @@ pub fn extname(path: &str) -> String {
     }
 }
 
+#[cfg(unix)]
 pub fn basename(path: &str) -> String {
     let b = path.as_bytes();
     let mut start = 0usize;
@@ -277,11 +295,20 @@ impl FsError {
 
 /// None when the errno is outside the messages verified against Bun.
 pub fn fs_error(error: &io::Error, syscall: &str, path: Option<&str>) -> Option<FsError> {
+    #[cfg(unix)]
     let (code, description) = match error.raw_os_error()? {
         libc::ENOENT => ("ENOENT", "no such file or directory"),
         libc::ENOTDIR => ("ENOTDIR", "not a directory"),
         libc::EACCES => ("EACCES", "permission denied"),
         libc::EISDIR => ("EISDIR", "illegal operation on a directory"),
+        _ => return None,
+    };
+    #[cfg(windows)]
+    let (code, description) = match error.kind() {
+        io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
+        io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory"),
+        io::ErrorKind::PermissionDenied => ("EACCES", "permission denied"),
+        io::ErrorKind::IsADirectory => ("EISDIR", "illegal operation on a directory"),
         _ => return None,
     };
     let message = match path {
@@ -309,13 +336,18 @@ pub fn read_text(path: &str) -> Result<String, io::Error> {
 }
 
 pub fn read_error(error: &io::Error, path: &str) -> Option<FsError> {
-    if error.raw_os_error() == Some(libc::EISDIR) {
+    if error.kind() == io::ErrorKind::IsADirectory {
         fs_error(error, "read", None)
     } else {
         fs_error(error, "open", Some(path))
     }
 }
 
+#[cfg(windows)]
+pub fn access_readable(path: &str) -> io::Result<()> {
+    std::fs::File::open(path).map(drop)
+}
+#[cfg(unix)]
 pub fn access_readable(path: &str) -> Result<(), io::Error> {
     let c = std::ffi::CString::new(path).map_err(|_| io::Error::from_raw_os_error(libc::ENOENT))?;
     // SAFETY: `c` is a valid NUL-terminated string for the call's duration.
@@ -326,7 +358,7 @@ pub fn access_readable(path: &str) -> Result<(), io::Error> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -354,3 +386,9 @@ mod tests {
         assert_eq!(normalize("/a/b/../../.."), "/");
     }
 }
+
+// Node realpath returns ordinary drive/UNC paths, not Win32 verbatim paths.
+#[cfg(windows)]
+pub use dunce::canonicalize as realpath;
+#[cfg(unix)]
+pub use std::fs::canonicalize as realpath;

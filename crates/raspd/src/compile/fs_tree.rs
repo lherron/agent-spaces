@@ -7,6 +7,7 @@ use crate::json::J;
 use crate::reads::jspath::join;
 use std::fs;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::PathBuf;
 
@@ -48,6 +49,18 @@ pub(super) fn copy_file(src: &str, dest: &str) -> Result<(), Fwd> {
 pub(super) fn hardlink_or_copy(src: &str, dest: &str) -> Result<(), Fwd> {
     match fs::hard_link(src, dest) {
         Ok(()) => Ok(()),
+        #[cfg(windows)]
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::CrossesDevices
+                    | io::ErrorKind::PermissionDenied
+                    | io::ErrorKind::Unsupported
+            ) =>
+        {
+            copy_file(src, dest)
+        }
+        #[cfg(unix)]
         Err(e)
             if matches!(
                 e.raw_os_error(),
@@ -101,7 +114,7 @@ pub(super) fn copy_dir_following(src: &str, dest: &str) -> Result<(), Fwd> {
 }
 
 fn copy_following(src: &str, dest: &str, ancestors: &mut Vec<PathBuf>) -> Result<(), Fwd> {
-    let real = fs::canonicalize(src).map_err(io_fwd)?;
+    let real = crate::reads::jspath::realpath(src).map_err(io_fwd)?;
     if ancestors.contains(&real) {
         return Err(fwd(crate::reason!("symlink_cycle")));
     }
@@ -138,6 +151,44 @@ pub(super) fn is_file_follow(path: &str) -> bool {
 }
 
 /// `stat.mtimeMs`.
+#[cfg(unix)]
 pub(super) fn mtime_ms(meta: &fs::Metadata) -> f64 {
     meta.mtime() as f64 * 1000.0 + (meta.mtime_nsec() as f64 / 1_000_000.0)
+}
+
+pub(super) fn executable(m: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        m.is_file() && m.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(windows)]
+    {
+        m.is_file()
+    }
+}
+#[cfg(windows)]
+pub(super) fn mtime_ms(meta: &fs::Metadata) -> f64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0., |d| d.as_secs_f64() * 1000.)
+}
+#[cfg(windows)]
+pub(crate) fn symlink(
+    from: impl AsRef<std::path::Path>,
+    to: impl AsRef<std::path::Path>,
+) -> io::Result<()> {
+    let from = from.as_ref();
+    let to = to.as_ref();
+    if to
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join(from)
+        .is_dir()
+    {
+        std::os::windows::fs::symlink_dir(from, to)
+    } else {
+        std::os::windows::fs::symlink_file(from, to)
+    }
 }

@@ -17,10 +17,20 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
         Some(dir) => join(&[dir, ".claude.json"]),
         None => join(&[&crate::reads::homedir(), ".claude.json"]),
     };
-    let mut keys = vec![cwd.to_owned()];
-    if let Ok(real) = std::fs::canonicalize(cwd) {
-        let real = real.to_string_lossy().into_owned();
-        if real != cwd {
+    #[cfg(windows)]
+    let project_key = |s: &str| {
+        let mut key = s.replace('\\', "/");
+        if key.as_bytes().get(1) == Some(&b':') {
+            key[..1].make_ascii_uppercase();
+        }
+        key
+    };
+    #[cfg(unix)]
+    let project_key = str::to_owned;
+    let mut keys = vec![project_key(cwd)];
+    if let Ok(real) = crate::reads::jspath::realpath(cwd) {
+        let real = project_key(&real.to_string_lossy());
+        if real != keys[0] {
             keys.push(real);
         }
     }
@@ -67,7 +77,9 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
                 projects.set(key, entry);
             }
             state.set("projects", projects);
+            #[cfg(unix)]
             use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            #[cfg(unix)]
             let mode = std::fs::metadata(&config)
                 .map(|m| m.permissions().mode() & 0o777)
                 .unwrap_or(0o600);
@@ -81,12 +93,10 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
             ]);
             let written = (|| -> std::io::Result<()> {
                 use std::io::Write;
-                let mut f = std::fs::OpenOptions::new()
-                    .write(true)
-                    .create(true)
-                    .truncate(true)
-                    .mode(mode)
-                    .open(&tmp)?;
+                let mut opts = std::fs::OpenOptions::new();
+                #[cfg(unix)]
+                opts.mode(mode);
+                let mut f = opts.write(true).create(true).truncate(true).open(&tmp)?;
                 f.write_all(format!("{}\n", state.to_json_pretty()).as_bytes())?;
                 std::fs::rename(&tmp, &config)
             })();

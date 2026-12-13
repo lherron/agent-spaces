@@ -86,7 +86,7 @@ fn canonical_directory(value: &str) -> Step<Result<String, String>> {
     if let Err(e) = access_readable(value) {
         return Ok(Err(known(fs_error(&e, "access", Some(value)))?.message));
     }
-    match std::fs::canonicalize(value) {
+    match crate::reads::jspath::realpath(value) {
         Ok(p) => Ok(Ok(p.to_string_lossy().into_owned())),
         Err(_) => forward(crate::reason!("realpath_failed")),
     }

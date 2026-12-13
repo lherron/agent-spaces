@@ -4,6 +4,8 @@
 //! `.asp-runtime.json` fingerprint already matches. Managed files are
 //! copied, managed directories become symlinks to immutable versions, and
 //! hooks, hook trust, project trust and the praesidium context are applied.
+#[cfg(windows)]
+use super::super::fs_tree::symlink;
 use super::agents::{apply_praesidium, praesidium_block};
 use super::hooks::{hrc_hooks_config, merge_hooks, trust_config_toml};
 use crate::compile::fs_tree::{
@@ -15,6 +17,7 @@ use crate::compile::{Fwd, lock_fwd};
 use crate::json::{J, quoted};
 use crate::reads::jspath::{exists, join, relative, resolve};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 /// The hook events a presented (codex-tui) birth captures (compile-broker-plan.ts).

@@ -70,16 +70,27 @@ impl Env {
         })
     }
     pub fn get(&self, key: &str) -> Option<&str> {
+        #[cfg(windows)]
+        if let Some((_, value)) = self.vars.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)) {
+            return value.as_deref();
+        }
         self.vars.get(key).and_then(|v| v.as_deref())
     }
     pub fn with(&self, key: &str, value: Option<&str>) -> Env {
         let mut copy = self.clone();
+        #[cfg(windows)]
+        copy.vars.retain(|k, _| !k.eq_ignore_ascii_case(key));
         copy.vars.insert(key.to_owned(), value.map(str::to_owned));
         copy
     }
 }
 
 /// `os.homedir()`: `$HOME`, else the passwd entry.
+#[cfg(windows)]
+pub fn homedir() -> String {
+    std::env::var("USERPROFILE").unwrap_or_default()
+}
+#[cfg(unix)]
 pub fn homedir() -> String {
     if let Some(home) = Env::process().get("HOME") {
         return home.to_owned();

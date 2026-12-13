@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Node's name for a signal, for the ones raspd words.
+#[cfg(unix)]
 fn signal_name(signal: i32) -> Option<&'static str> {
     Some(match signal {
         libc::SIGHUP => "SIGHUP",
@@ -61,9 +62,13 @@ pub(super) type ExecResult = Result<String, Option<String>>;
 /// The trimmed stdout on exit 0, else `formatExecFailure` of the error Bun's
 /// execFile raises (unbounded), or `None` where raspd has no wording for it.
 pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) -> ExecResult {
+    #[cfg(unix)]
     use std::os::unix::process::ExitStatusExt;
     const MAX_BUFFER: usize = 1024 * 1024;
     let timeout_ms = timeout.unwrap_or(5000.0);
+    #[cfg(windows)]
+    let mut cmd = Command::new(super::super::util::git_bash());
+    #[cfg(unix)]
     let mut cmd = Command::new("bash");
     cmd.arg("-c").arg(command).current_dir(inputs.cwd);
     if let Some(env) = inputs.env {
@@ -98,7 +103,12 @@ pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) 
             Ok(Some(status)) => break Some(status),
             Ok(None) if Instant::now() >= deadline && timeout_ms > 0.0 => {
                 // SIGTERM, as Node's timeout kill does.
-                unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+                #[cfg(windows)]
+                let _ = child.kill();
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(child.id() as i32, libc::SIGTERM)
+                };
                 timed_out = true;
                 break child.wait().ok();
             }
@@ -145,6 +155,9 @@ pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) 
             return Err(failure(code.to_string(), "none", false));
         }
     } else {
+        #[cfg(windows)]
+        let name = "none";
+        #[cfg(unix)]
         let name = status.signal().and_then(signal_name).ok_or(None)?;
         return Err(failure("unknown".into(), name, false));
     }

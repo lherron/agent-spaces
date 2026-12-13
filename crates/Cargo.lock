@@ -187,6 +187,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cardo-local-tokio"
+version = "0.1.0"
+source = "git+https://github.com/lherron/cardo?rev=49ae64c251f2ddd412d79a55f45c97d28431cbe6#49ae64c251f2ddd412d79a55f45c97d28431cbe6"
+dependencies = [
+ "cardo-local",
+ "tokio",
+]
+
+[[package]]
 name = "cardo-runtime"
 version = "0.1.0"
 source = "git+https://github.com/lherron/cardo?rev=49ae64c251f2ddd412d79a55f45c97d28431cbe6#49ae64c251f2ddd412d79a55f45c97d28431cbe6"
@@ -336,6 +345,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
+
+[[package]]
 name = "email_address"
 version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -357,7 +372,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1294,7 +1309,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1395,9 +1410,12 @@ dependencies = [
  "aspd-domain",
  "cardo-app",
  "cardo-core",
+ "cardo-local-tokio",
  "cardo-runtime",
  "chrono",
  "crossbeam-channel",
+ "dunce",
+ "getrandom 0.4.3",
  "harness-broker-experimental",
  "icu_collator",
  "libc",
@@ -1410,6 +1428,7 @@ dependencies = [
  "tokio",
  "toml_edit",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2242,7 +2261,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
