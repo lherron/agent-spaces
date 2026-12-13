@@ -248,3 +248,49 @@ pub(super) fn set_initial_input(
     }
     Ok(())
 }
+
+/// Size of the compiled argv as serialized by hrc-pty's Windows command_line.
+/// Every argument is quoted. Backslashes double before a quote (including
+/// the closing quote), and a literal quote takes one extra escape.
+#[cfg(windows)]
+pub(super) fn windows_launch_refusal(command: &str, args: &[String]) -> Option<J> {
+    const LIMIT: usize = 32_767;
+    let mut length = 1; // terminating UTF-16 NUL
+    for (i, arg) in std::iter::once(command)
+        .chain(args.iter().map(String::as_str))
+        .enumerate()
+    {
+        length += usize::from(i != 0) + 2;
+        let mut slashes = 0;
+        for ch in arg.chars() {
+            length += ch.len_utf16();
+            if ch == '"' {
+                length += slashes + 1;
+            }
+            slashes = if ch == '\\' { slashes + 1 } else { 0 };
+        }
+        length += slashes;
+    }
+    if length <= LIMIT {
+        return None;
+    }
+    let diagnostic = J::obj([
+        ("level", J::str("error")),
+        ("code", J::str("incompatible")),
+        (
+            "message",
+            J::str(format!(
+                "Windows command line requires {length} UTF-16 code units including the terminator, exceeding the limit of {LIMIT}. Shorten the initial message or launch arguments."
+            )),
+        ),
+        ("plane", J::str("asp-compiler")),
+    ]);
+    Some(J::obj([
+        (
+            "schemaVersion",
+            J::str("aspc-compile-harness-invocation-response/v2"),
+        ),
+        ("ok", J::Bool(false)),
+        ("diagnostics", J::Arr(vec![diagnostic])),
+    ]))
+}

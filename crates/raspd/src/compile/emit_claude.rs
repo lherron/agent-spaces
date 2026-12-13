@@ -180,6 +180,10 @@ pub(super) fn emit_claude(
     if let Some(p) = &prompt {
         launch.set("initialPrompt", J::str(p));
     }
+    #[cfg(windows)]
+    if let Some(refusal) = super::broker_spec::windows_launch_refusal(claude_path, &args) {
+        return Ok(refusal);
+    }
     let mut process = process_spec(claude_path, &args, &plan.cwd, &locked, &path_prepend, "pty");
     if let Some(limits) = process_limits(policy) {
         process.set("limits", limits);

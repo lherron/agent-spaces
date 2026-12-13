@@ -135,6 +135,10 @@ pub(super) fn emit_codex(
             ("driver", J::str("codex-app-server")),
         ]),
     );
+    #[cfg(windows)]
+    if let Some(refusal) = super::broker_spec::windows_launch_refusal(command, &args) {
+        return Ok(refusal);
+    }
     let mut process = process_spec(
         command,
         &args,
