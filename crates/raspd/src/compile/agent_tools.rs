@@ -76,6 +76,16 @@ pub(super) fn agent_tool_env(plan: &Plan) -> Result<(EnvPairs, Vec<String>), Fwd
         env.push(("ASP_PROJECT_STATE_DIR".into(), project_state));
     }
     let mut path_prepend = vec![];
+    #[cfg(windows)]
+    {
+        let exclude = super::spaces::path_exclude(&plan.closure);
+        if !exclude.is_empty() {
+            path_prepend.push(super::path_filter::filter_dir(
+                &super::broker_spec::path_filter_scope(plan),
+                &exclude,
+            ));
+        }
+    }
     if plan.agent_local.as_ref().is_some_and(|l| l.has_tools) {
         let tools = join(&[agent_root, "tools"]);
         let bin = join(&[&tools, "bin"]);

@@ -127,7 +127,7 @@ pub(super) fn locked_env(plan: &Plan, adapter_env: EnvPairs, tool_env: EnvPairs)
     for (k, v) in tool_env {
         set(k, v);
     }
-    if !spaces::path_exclude(&plan.closure).is_empty() {
+    if cfg!(unix) && !spaces::path_exclude(&plan.closure).is_empty() {
         let zdotdir = join(&[&path_filter_scope(plan), "zdotdir"]);
         if matches!(plan.launch, Launch::Claude { .. }) {
             set(

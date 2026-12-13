@@ -7,14 +7,13 @@ use super::emit_codex::initial_content;
 use super::plan::{Launch, Plan};
 use super::{Fwd, codex, fwd_at, spaces};
 use crate::json::J;
-use crate::reads::jspath::join;
 
 /// The path filter's zdotdir, the agent var dirs, and for codex the broker
 /// permission policy, the config.toml render and the response format.
 pub(super) fn preflight(plan: &Plan) -> Result<(), Fwd> {
     let path_exclude = spaces::path_exclude(&plan.closure);
     if !path_exclude.is_empty() && !plan.runtime_home_read_only {
-        let zdotdir = join(&[&path_filter_scope(plan), "zdotdir"]);
+        let zdotdir = super::path_filter::filter_dir(&path_filter_scope(plan), &path_exclude);
         if !dir_creatable(&zdotdir) {
             return Err(fwd_at(crate::reason!("path_filter_mkdir"), zdotdir));
         }

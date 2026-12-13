@@ -94,12 +94,47 @@ pub fn files(exclude: &[String]) -> Vec<(String, String)> {
     files
 }
 
+/// A set gets its own directory so a new plan never removes a running
+/// seat's exclusions or inherits stale commands from an older plan.
+pub fn filter_dir(scope_root: &str, exclude: &[String]) -> String {
+    if cfg!(windows) {
+        let key = super::util::sha256_hex(exclude.join("\n").as_bytes());
+        join(&[scope_root, "path-filter", &key])
+    } else {
+        join(&[scope_root, "zdotdir"])
+    }
+}
+
+fn write_standins(dir: &str, exclude: &[String]) -> Result<(), Fwd> {
+    for name in exclude {
+        if !valid_name(name) || name.ends_with('.') {
+            return Err(fwd_at(
+                crate::reason!("path_filter_mkdir"),
+                format!("Invalid Windows command name {name}"),
+            ));
+        }
+        let message = format!("{name} is unavailable to this seat. Use prae.");
+        let batch = format!("@echo {message} 1>&2\r\n@exit /b 127\r\n");
+        let shell = format!("#!/bin/sh\necho '{message}' >&2\nexit 127\n");
+        for (file, text) in [(format!("{name}.cmd"), batch), (name.clone(), shell)] {
+            let path = join(&[dir, &file]);
+            if fs::read_to_string(&path).ok().as_ref() != Some(&text) {
+                atomic_write(&path, &text)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Preview plans the same path without touching the zdotdir or its farms.
 pub fn prepare(scope_root: &str, exclude: &[String], materialize: bool) -> Result<(), Fwd> {
     if exclude.is_empty() || !materialize {
         return Ok(());
     }
-    let zdotdir = join(&[scope_root, "zdotdir"]);
+    let zdotdir = filter_dir(scope_root, exclude);
+    if cfg!(windows) {
+        return write_standins(&zdotdir, exclude);
+    }
     fs::create_dir_all(&zdotdir).map_err(|_| fwd(crate::reason!("path_filter_mkdir")))?;
     reset_farm(&Path::new(&zdotdir).join("farm"))
         .map_err(|e| fwd_at(crate::reason!("path_filter_reset"), e.to_string()))?;
