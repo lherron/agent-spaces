@@ -62,10 +62,16 @@ export async function ensureClaudeWorkspaceTrust(
   const configPath = options.configPath ?? resolveClaudeUserConfigPath()
   const warnings: string[] = []
 
-  const keys = [cwd]
+  // Claude on Windows looks up C:/... in projects. Both native backslashes
+  // and a lowercase drive with forward slashes leave the trust prompt open.
+  const projectKey = (path: string) =>
+    process.platform === 'win32'
+      ? path.replaceAll('\\', '/').replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+      : path
+  const keys = [projectKey(cwd)]
   try {
-    const canonical = await realpath(cwd)
-    if (canonical !== cwd) keys.push(canonical)
+    const canonical = projectKey(await realpath(cwd))
+    if (canonical !== keys[0]) keys.push(canonical)
   } catch {
     // cwd may not exist yet in dry runs; seed the literal path only
   }
