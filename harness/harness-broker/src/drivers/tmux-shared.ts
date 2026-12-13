@@ -58,16 +58,20 @@ export const selectCodexCliPaneInput: TmuxPaneInputSelector = (snapshot) => {
  * text is not editor input; typed text is undimmed and moves the cursor.
  */
 export const selectClaudeCodePaneInput: TmuxPaneInputSelector = (snapshot) => {
-  const markerIndex = snapshot.styledLine.indexOf('❯')
+  // Native Windows Claude draws > followed by a nonbreaking space. Keep
+  // the cursor and dim-text checks identical for both prompt glyphs.
+  const ascii = process.platform === 'win32' && /^\s*>/u.test(snapshot.line)
+  const line = ascii ? snapshot.line.replace('>', '❯') : snapshot.line
+  const markerIndex = snapshot.styledLine.indexOf(ascii ? '>' : '❯')
   const dimIndex = snapshot.styledLine.indexOf('\x1b[2m', Math.max(0, markerIndex))
-  const afterPrompt = snapshot.line.replace(/^\s*❯[ \u00a0]?/u, '')
+  const afterPrompt = line.replace(/^\s*❯[ \u00a0]?/u, '')
   const dimTextOnly =
     snapshot.cursorX === 2 && markerIndex >= 0 && dimIndex > markerIndex && afterPrompt.length > 0
-  const empty = snapshot.cursorX === 2 && (/^\s*❯[ \u00a0]*$/u.test(snapshot.line) || dimTextOnly)
+  const empty = snapshot.cursorX === 2 && (/^\s*❯[ \u00a0]*$/u.test(line) || dimTextOnly)
   return {
     empty,
     fingerprint: empty ? 'claude-code:empty' : inputFingerprint(snapshot.line, snapshot.cursorX),
-    prompt: /^\s*❯[ \u00a0]/u.test(snapshot.line),
+    prompt: /^\s*❯[ \u00a0]/u.test(line),
   }
 }
 
