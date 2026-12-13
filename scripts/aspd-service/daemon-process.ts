@@ -11,10 +11,13 @@ import type { AspcHelloResponse } from 'spaces-aspc-protocol'
 import { AspcServiceUnavailableError, AspcUnixClient } from 'spaces-aspc-protocol/unix-client'
 import { type RunningRecord, fail, readJson } from './namespace.ts'
 
+import { windowsProcesses } from './windows-process.ts'
+
 export const RETIRE_TIMEOUT_MS = 180_000
 const READY_TIMEOUT_MS = 30_000
 
 export function pidAlive(pid: number): boolean {
+  if (process.platform === 'win32') return windowsProcesses(pid).length > 0
   try {
     process.kill(pid, 0)
     return true
@@ -29,7 +32,13 @@ export function runningProcess(
   program: 'aspd' | 'raspd'
 ): RunningRecord | undefined {
   const record = readJson<RunningRecord>(recordPath)
-  if (record === undefined || !pidAlive(record.pid)) return undefined
+  if (record === undefined) return undefined
+  if (process.platform === 'win32') {
+    const image = windowsProcesses(record.pid)[0]?.ExecutablePath
+    const expected = record.executablePath ?? join(record.releasePath, 'libexec', `${program}.exe`)
+    return image?.toLowerCase() === expected.toLowerCase() ? record : undefined
+  }
+  if (!pidAlive(record.pid)) return undefined
   const command = spawnSync('ps', ['-o', 'command=', '-p', String(record.pid)], {
     encoding: 'utf8',
   }).stdout

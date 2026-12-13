@@ -1,0 +1,177 @@
+# PowerShell 7 on the worker. The caller has verified ancestry on max3.
+param(
+    [ValidateSet('deploy','status')][string]$Verb,
+    [string]$Commit,
+    [string]$TestTask
+)
+$ErrorActionPreference = 'Stop'
+$root = "$env:USERPROFILE\praesidium\var"
+$name = 'aspd'
+$work = "$env:USERPROFILE\praesidium-work\agent-spaces"
+if ($TestTask) {
+    $root = "$work\$TestTask"
+    $work = $root
+    $name = "aspd-$TestTask"
+}
+$ns = "$root\aspd"
+$current = "$ns\current"
+$socket = "$ns\run\aspd.sock"
+$hrc = "$root\hrc-owner\hrc-runtime-current"
+$keeper = "$hrc\bin\hrc-keeper.exe"
+$register = "$hrc\keeper\register.ps1"
+
+function Invoke-Control($Operation) {
+    $reply = & $keeper $Operation --name $name --root $root | Out-String
+    if ($LASTEXITCODE) { throw "Keeper $Operation failed for $name" }
+    $reply | ConvertFrom-Json
+}
+
+function Get-Serving {
+    # Read version and SIO_AF_UNIX_GETPEERPID from the *same* connection.
+    $client = [Net.Sockets.Socket]::new('Unix','Stream','Unspecified')
+    try {
+        $client.ReceiveTimeout = $client.SendTimeout = 2000
+        $client.Connect([Net.Sockets.UnixDomainSocketEndPoint]::new($socket))
+        $bytes = [byte[]]::new(4)
+        # Winsock populates the buffer but reports zero bytes on Windows 11.
+        $null = $client.IOControl(0x58000100, $null, $bytes)
+        $peer = [BitConverter]::ToUInt32($bytes,0)
+        if (!$peer) { throw 'No AF_UNIX peer PID' }
+        $process = Get-Process -Id $peer
+        $created = $process.StartTime.ToFileTimeUtc().ToString()
+        $parent = $process.Parent.Id
+        $stream = [Net.Sockets.NetworkStream]::new($client)
+        $writer = [IO.StreamWriter]::new($stream)
+        $writer.WriteLine('{"jsonrpc":"2.0","id":1,"method":"version","params":{}}')
+        $writer.Flush()
+        $reply = [IO.StreamReader]::new($stream).ReadLine() | ConvertFrom-Json
+        if (!$reply.result.release.releaseId -or $process.HasExited) { throw 'No live release' }
+        @{ pid=$peer; created=$created; parent=$parent; version=$reply.result }
+    } finally { $client.Dispose() }
+}
+
+function Get-Status {
+    $control = try { Invoke-Control status 2>$null } catch { $null }
+    $serving = try { Get-Serving } catch { Write-Verbose "$_"; $null }
+    $release = $serving.version.release
+    $selected = try { Get-Content -Raw -LiteralPath "$current\release.json" | ConvertFrom-Json } catch { $null }
+    $owned = $null -ne $serving -and $serving.pid -eq $control.servicePid -and
+        $serving.created -ceq $control.serviceCreated -and $serving.parent -eq $control.keeperPid
+    $matches = $null -ne $selected -and $release.releaseId -ceq $selected.releaseId -and
+        $release.sourceCommit -ceq $selected.sourceCommit -and $release.sourceCommit -cmatch '^[0-9a-f]{40}$'
+    [ordered]@{
+        ok = $owned -and $matches -and $control.stopped -eq $false
+        role = if ($serving) { $serving.version.frontDoor.role ?? 'direct' }
+        sourceCommit = $release.sourceCommit
+        releaseId = $release.releaseId
+        runningEqualsSelected = $matches
+        keeperPid = $control.keeperPid
+        servicePid = $control.servicePid
+        servingPid = $serving.pid
+        keeperOwned = $owned
+        stopped = $control.stopped
+    }
+}
+
+function Build-Release {
+    $source = "$work\build-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    $null = New-Item -ItemType Directory $source
+    Push-Location $source
+    try {
+        $PSNativeCommandUseErrorActionPreference = $true
+        git init -q
+        git fetch -q --no-tags --depth=1 git@github.com:lherron/agent-spaces.git $Commit
+        git -c core.autocrlf=false checkout -q --detach FETCH_HEAD
+        if ((git rev-parse HEAD) -cne $Commit -or (git status --porcelain)) { throw 'Wrong or dirty source' }
+        bun install --frozen-lockfile --ignore-scripts | Out-Host
+        if (!(Test-Path "$ns\service\config.json")) {
+            bun scripts/aspd-service.ts init $ns | Out-Null
+        }
+        # The Windows builder seals, atomically renames and inspects the release.
+        $report = bun scripts/asp-release.ts build --output-root "$ns\releases" | ConvertFrom-Json
+        if (!$report.ok -or $report.sourceCommit -cne $Commit) { throw 'Release build mismatch' }
+        $report
+    } finally {
+        Pop-Location
+        Remove-Item -LiteralPath $source -Recurse -Force
+    }
+}
+
+function Select-Release($Path) {
+    $next = "$ns\next-$([guid]::NewGuid())"
+    $old = Get-Item -LiteralPath $current -ErrorAction SilentlyContinue
+    if ($old -and $old.LinkType -ne 'Junction') { throw "Expected junction at $current" }
+    $target = $old.LinkTarget
+    $null = New-Item -ItemType Junction -Path $next -Target $Path
+    try {
+        if ($old) { [IO.Directory]::Delete($current) }
+        [IO.Directory]::Move($next,$current)
+    } catch {
+        if ($old -and !(Test-Path $current)) {
+            $null = New-Item -ItemType Junction -Path $current -Target $target
+        }
+        throw
+    }
+}
+
+function Remove-OldReleases($Previous) {
+    # Keep the rollback, newest three, selection and any image or command
+    # referring to an older release. Never traverse a directory junction.
+    $selected = (Get-Item -LiteralPath $current).LinkTarget
+    if (!$selected) { throw 'Missing selection' }
+    $releases = Get-ChildItem -Directory "$ns\releases" |
+        Where-Object { !$_.LinkType -and $_.Name -match '^asp-[0-9a-f]{12}-\d{8}T\d{6}Z-[0-9a-f]{6}$' } |
+        Sort-Object CreationTimeUtc -Descending | Select-Object -Skip 3
+    if (!$releases) { return }
+    $processes = Get-CimInstance Win32_Process -Property ExecutablePath,CommandLine
+    if (!$processes) { throw 'Empty process scan' }
+    foreach ($dir in $releases) {
+        if ($dir.FullName -eq $selected -or $dir.Name -eq $Previous) { continue }
+        if ($processes | Where-Object {
+            $_.ExecutablePath -like "*$($dir.Name)*" -or $_.CommandLine -like "*$($dir.Name)*"
+        }) { continue }
+        Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+    }
+}
+
+function Deploy {
+    $before = Get-Status
+    if ($before.ok -and $before.sourceCommit -ceq $Commit) { return $before }
+    if ($before.stopped) { throw "Keeper $name is explicitly stopped. Start it before deploying." }
+    if ($before.servingPid -and !$before.keeperOwned) { throw 'Socket served outside keeper' }
+    if (!$before.keeperPid -and (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)) {
+        throw "Registered keeper $name is unavailable. Wait for its scheduled recovery."
+    }
+    $release = Build-Release
+    Select-Release $release.releasePath
+    if ($before.keeperPid) {
+        $null = Invoke-Control restart
+    } else {
+        # Stable Windows service entry point for the release's implementation.
+        $command = '"{0}\libexec\aspd.exe" serve --release-root "{0}" --socket "{1}" --log "{2}\logs\aspd.log" --asp-home "{2}\state\asp-home" --agents-root "{3}\agents" --stop-on-stdin-eof' -f $current,$socket,$ns,$root
+        $options = '--root "{0}" --grace-seconds 30 --stdout "{1}\logs\aspd.out.log" --stderr "{1}\logs\aspd.err.log"' -f $root,$ns
+        $null = & $register -Name $name -Keeper $keeper -KeeperOptions $options -ServiceCommand $command -WorkingDirectory $ns
+    }
+    $deadline = [DateTime]::UtcNow.AddSeconds(65)
+    do {
+        $after = Get-Status
+        if ($after.ok -and $after.sourceCommit -ceq $Commit -and $after.releaseId -ceq $release.releaseId) {
+            try { Remove-OldReleases $before.releaseId } catch { [Console]::Error.WriteLine("Retention skipped: $_") }
+            return $after
+        }
+        Start-Sleep -Milliseconds 300
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Activation failed. Check $ns\logs. Last status: $(ConvertTo-Json -Compress $after)"
+}
+
+if (!(Test-Path $keeper -PathType Leaf) -or !(Test-Path $register -PathType Leaf)) {
+    if ($Verb -eq 'status') { Get-Status | ConvertTo-Json -Compress }
+    throw "Install HRC keeper under $hrc first"
+}
+if ($Verb -eq 'status') {
+    Get-Status | ConvertTo-Json -Compress
+} else {
+    $null = New-Item -ItemType Directory -Force $ns
+    $lock = [IO.File]::Open("$ns\deploy.lock",'OpenOrCreate','ReadWrite','None')
+    try { Deploy | ConvertTo-Json -Compress } finally { $lock.Dispose() }
+}

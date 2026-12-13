@@ -10,6 +10,8 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { windowsProcesses } from './windows-process.ts'
+
 export const RETAINED_RECENT_RELEASES = 3
 
 const RELEASE_ID = /^asp-[0-9a-f]{12}-(\d{8}T\d{6}Z)-[0-9a-f]{6}$/
@@ -25,10 +27,13 @@ export type ReleasePruneResult = {
 export function releasesInUse(releasesDir: string, commands = runningCommands()): Set<string> {
   const inUse = new Set<string>()
   // A process may name the releases dir by its configured path or its realpath.
+  const normalize = (value: string) =>
+    process.platform === 'win32' ? value.replaceAll('\\', '/').toLowerCase() : value
   const prefixes = [...new Set([releasesDir, realpathSync(releasesDir)])].map(
-    (dir) => `${dir.replace(/\/+$/, '')}/`
+    (dir) => `${normalize(dir).replace(/\/+$/, '')}/`
   )
-  for (const command of commands) {
+  for (const raw of commands) {
+    const command = normalize(raw)
     for (const prefix of prefixes) {
       let at = command.indexOf(prefix)
       while (at !== -1) {
@@ -42,6 +47,11 @@ export function releasesInUse(releasesDir: string, commands = runningCommands())
 }
 
 function runningCommands(): string[] {
+  if (process.platform === 'win32') {
+    const processes = windowsProcesses()
+    if (!processes.length) throw new Error('Empty Windows process scan')
+    return processes.flatMap((p) => [p.ExecutablePath ?? '', p.CommandLine ?? ''])
+  }
   const ps = spawnSync('ps', ['-Ao', 'command'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (ps.status !== 0) throw new Error(`ps failed: ${ps.stderr || ps.status}`)
   return ps.stdout.split('\n')

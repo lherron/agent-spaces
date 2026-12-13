@@ -312,3 +312,36 @@ crash recovery, restart and rollback. It records `launchctl print` beside each
 step and always unloads its randomly named scratch jobs and removes their plists.
 The release smoke and real HRC births are recorded under
 `var/wrkq-artifacts/T-13057/README.md` (including the rerun scripts).
+
+## Windows worker
+
+From max3, after HRC has installed its files and the user has signed in to
+the desktop, a Mable primary can deploy a full commit on origin/main.
+
+```sh
+just aspd-deploy-windows alphawin "$(git rev-parse origin/main)"
+just aspd-status-windows alphawin
+```
+
+Deployment needs PowerShell 7.3+, Git access to the repository and the
+[Windows build prerequisites](standalone-asp-releases.md#native-windows-11-claude-worker).
+It builds a fresh detached checkout under `%USERPROFILE%\praesidium-work\agent-spaces`
+and seals the result directly into `%USERPROFILE%\praesidium\var\aspd\releases`.
+The first deployment initializes the namespace and registers the per-user
+`aspd` task through `var\hrc-owner\hrc-runtime-current\keeper\register.ps1`.
+The keeper launches `current\libexec\aspd.exe` directly. Keep that entry
+point and its arguments stable across implementations. The daemon drains
+on stdin EOF, with 30 seconds of keeper grace.
+
+Activation replaces the `current` junction, requests restart and waits for
+a matching live release. A stopped keeper requires an explicit start.
+Check the namespace's `logs` directory on failure. To roll back, run the
+deploy command with the previous commit. A healthy repeat is a no-op.
+After success, pruning keeps the newest three releases, the selection,
+the previous serving release and releases referenced by live processes.
+
+Status reads the release and role from `version` on `run\aspd.sock`.
+Require `ok`, `keeperOwned`, `runningEqualsSelected`, `stopped == false`
+and the expected `sourceCommit`. Ownership checks the socket peer's PID,
+parent and creation time against keeper status. Status never registers,
+starts or repairs the service.

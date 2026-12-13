@@ -598,3 +598,10 @@ serve-dashboard:
 # Grade a built release's private aspd observation kernel at the Cargo-pinned cardo rev.
 conform-aspd release workdir artifact_dir:
     python3 conformance/aspd/run.py --release "{{ release }}" --workdir "{{ workdir }}" --artifact-dir "{{ artifact_dir }}"
+
+# Windows worker operations from max3. Only deployment changes the node.
+aspd-deploy-windows host sha:
+    @bash scripts/aspd-service/windows.sh deploy {{quote(host)}} {{quote(sha)}}
+
+aspd-status-windows host:
+    @bash scripts/aspd-service/windows.sh status {{quote(host)}}
