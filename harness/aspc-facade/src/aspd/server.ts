@@ -157,6 +157,13 @@ export async function startAspdServer(options: AspdServerOptions): Promise<AspdS
         })
       )
       netServer.close()
+      // Windows AF_UNIX reparse points have no comparable inode. Reuse the
+      // startup probe so a replacement listener is left alone.
+      if (process.platform === 'win32') {
+        await reclaimStaleSocket(socketPath).catch((error) =>
+          log(formatAspdLogLine('warn', 'aspd', 'retire.socket', { error: String(error) }))
+        )
+      }
       try {
         if (boundInode !== undefined && statSync(socketPath).ino === boundInode)
           await unlink(socketPath)

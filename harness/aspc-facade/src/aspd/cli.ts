@@ -14,8 +14,11 @@ export interface RunAspdCliOptions {
   releaseIdentity?: AspReleaseIdentity | undefined
 }
 
-const ASPD_USAGE =
-  'aspd serve --socket <absolute-path> [--log <absolute-path>] [--release-root <absolute-path>]'
+const ASPD_USAGE = `aspd serve --socket <absolute-path> [--log <absolute-path>] [--release-root <absolute-path>]${
+  process.platform === 'win32'
+    ? ' [--stop-on-stdin-eof] [--asp-home <absolute-path>] [--agents-root <absolute-path>]'
+    : ''
+}`
 
 function flagValue(args: string[], flag: string): string | undefined {
   const index = args.indexOf(flag)
@@ -43,6 +46,18 @@ export async function runAspdCli(args: string[], options: RunAspdCliOptions): Pr
     (releaseRoot !== undefined && !isAbsolute(releaseRoot))
   ) {
     refuseUsage()
+  }
+  // The keeper launches the executable directly from Explorer's environment.
+  if (process.platform === 'win32') {
+    for (const [flag, key] of [
+      ['--asp-home', 'ASP_HOME'],
+      ['--agents-root', 'ASP_AGENTS_ROOT'],
+    ] as const) {
+      if (!rest.includes(flag)) continue
+      const value = flagValue(rest, flag)
+      if (!value || !isAbsolute(value)) return refuseUsage()
+      process.env[key] = value
+    }
   }
   const fileLog = logPath === undefined ? undefined : createAspdFileLog({ path: logPath })
   const log = fileLog
@@ -102,6 +117,9 @@ export async function runAspdCli(args: string[], options: RunAspdCliOptions): Pr
     }
     process.on('SIGTERM', retire)
     process.on('SIGINT', retire)
+    if (process.platform === 'win32' && rest.includes('--stop-on-stdin-eof')) {
+      process.stdin.once('end', retire).resume()
+    }
   } catch (error) {
     // A startup failure (release binding, socket already served) is fatal too.
     fatal(error)
