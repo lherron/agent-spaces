@@ -26,15 +26,62 @@ pub const CATALOG_INSPECTION: &str = "aspd.catalogAgentInspection";
 pub const INSPECT_SELECTION: &str = "aspd.inspectAgentSelection";
 pub const INSPECTION_TIMEOUT_SECS: u64 = 60;
 
+fn selection_input() -> Value {
+    let string = |description: &str| json!({"kind": "string", "description": description});
+    let identifiers = json!({
+        "kind": "object", "description": "Identifiers from one catalog context.",
+        "required": ["agentId", "projectId", "mode", "scope", "lane", "harness", "presentation"],
+        "fields": {
+            "agentId": string("Agent identifier matching the outer selection."),
+            "projectId": string("Project for the selected context."),
+            "mode": string("Execution mode of the selected agent."),
+            "scope": string("Agent scope in this project."),
+            "lane": string("Execution lane within the scope."),
+            "harness": string("Harness identifier advertised by the producer."),
+            "presentation": {"kind": "boolean", "description": "Whether the context requests presentation."},
+            "agentName": string("Name of the agent instance when supplied."),
+            "taskId": string("Task identifier for a task-specific context.")
+        }
+    });
+    let overrides = json!({
+        "kind": "object", "description": "Overrides listed with the selected context.",
+        "fields": {
+            "modelId": string("Selected model identifier."),
+            "reasoningEffort": string("Reasoning effort of low, medium, high or xhigh."),
+            "executionProfileId": string("Selected execution profile identifier.")
+        }
+    });
+    json!({
+        "kind": "object", "required": ["agentId", "request"],
+        "fields": {
+            "agentId": string("Catalog agent to inspect."),
+            "request": {
+                "kind": "object", "description": "Versioned selection from the inspection catalog.",
+                "required": ["schemaVersion", "identifiers", "declaredOverrides"],
+                "fields": {
+                    "schemaVersion": string("Request format agent-inspection-request/v2."),
+                    "identifiers": identifiers,
+                    "declaredOverrides": overrides
+                }
+            }
+        }
+    })
+}
+
 pub fn inspection_operation(name: &str) -> Value {
-    let (description, example) = if name == CATALOG_INSPECTION {
+    let (description, input, example) = if name == CATALOG_INSPECTION {
         (
             "List agent inspection selections for an optional project.",
+            json!({"kind": "object", "fields": {
+                "projectId": {"kind": "string", "description": "Project to resolve for contextual selections."},
+                "includeThreadCapability": {"kind": "boolean", "description": "Include thread support in each agent row."}
+            }}),
             json!({}),
         )
     } else {
         (
             "Inspect a producer-listed agent selection.",
+            selection_input(),
             json!({
                 "agentId": "cody",
                 "request": {
@@ -49,8 +96,8 @@ pub fn inspection_operation(name: &str) -> Value {
             }),
         )
     };
-    // Both transports run the ASPC boundary validator to produce matching
-    // refusals, including forbidden fields nested in the selection.
+    // Cardo checks structure before dispatch. Keep value constraints in
+    // the shared ASPC validator so semantic errors retain their codes.
     json!({
         "name": name,
         "description": description,
@@ -60,7 +107,7 @@ pub fn inspection_operation(name: &str) -> Value {
         "holds": true,
         "timeout": INSPECTION_TIMEOUT_SECS,
         "examples": [{"args": example}],
-        "input": {"kind": "json"},
+        "input": input,
         "output": {"kind": "json"},
     })
 }

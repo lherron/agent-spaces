@@ -236,7 +236,10 @@ implementation serves `aspd.catalogAgentInspection` and
 `aspd.inspectAgentSelection` on the cardo mount. Both mount operations are
 unfenced Long reads with a 60-second timeout. Use `cardo aspd describe` with the
 operation name to read its declaration. raspd logs `principalRef` and `via`
-when the caller supplies them.
+when the caller supplies them. Cardo rejects malformed inspection objects
+with `input_schema` before dispatch, so they produce no handler request log.
+The shared validator still checks identifier and selection values. The ASPC
+socket retains its own `INVALID_ASPC_*` refusals.
 
 For project-scoped requests, raspd reads `wrkq.project.listView` from wrkqd.
 Set `wrkqEndpoint` in the namespace service config or pass `--wrkq-endpoint` to a

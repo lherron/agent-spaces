@@ -8,13 +8,20 @@ Then run:
 just conform-aspd <release-directory> <absolute-scratch-directory> <absolute-artifact-directory>
 ```
 
-`run.py` resolves cardo's exact revision from `crates/Cargo.toml` and imports the
+`run.py` resolves cardo's exact revision from `crates/Cargo.lock` and imports the
 suite from Cargo's checkout of that revision. It refuses a missing pin or release
 rather than falling back to the installed daemon. The local profile starts raspd
 on private sockets over `aspd_fake.py`, with its own kernel registry root and
 usage metrics. `--class NAME` on `run.py` selects a class for diagnosis; the recipe
 runs every applicable class of both the wire and embed suites.
 `--suite wire|embed` selects one suite for diagnosis. Each must pass independently.
+
+The held rows block a native `aspd.catalogAgentInspection` on a private
+`agent-profile.toml` FIFO. Closing the writer releases the read. Cancellation
+rows use a timed close because `call.cancel` waits for the reader to finish.
+The routed neutral row uses a separate `cardo-proof` built from the pinned
+checkout with Cargo. Its build tree and Python runtime stay under the scratch
+directory. The suite checks the serving revision and protocol before grading.
 
 `profile.py` owns the aspd profile and projection cell moved from cardo's
 `conformance/wire_suite.py`; `aspd_fake.py` moved from cardo's conformance directory.

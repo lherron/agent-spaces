@@ -3,14 +3,68 @@
 Moved from cardo/conformance/wire_suite.py (2aa345c), preserving the
 suite-row exception ruled in T-11835. Assertions use the pinned suite API.
 """
+import errno
 import json
 import os
 import socket
+import threading
 import time
 import uuid
 import aspd_fake
-from wire_suite import (ServedProductProfile, CardoProfile, ATTRIBUTION, V,
+from wire_suite import (ServedProductProfile, CardoProfile, HeldFixture, ATTRIBUTION, V,
                         Stream, check, wait_for)
+
+class HeldCatalog(HeldFixture):
+    """Hold the native catalog reader at a scratch agent's profile until EOF."""
+
+    def __init__(self, root):
+        agent = os.path.join(root, "held")
+        os.mkdir(agent)
+        self.path = os.path.join(agent, "agent-profile.toml")
+
+    def operations(self):
+        return {self.operation(), "aspd.inspectAgentSelection"}
+
+    def operation(self):
+        return "aspd.catalogAgentInspection"
+
+    def prepare(self, run, wire, stem):
+        os.mkfifo(self.path)
+        self.stem = stem
+        return {}
+
+    def reached(self, run, held, timeout=10):
+        def connect():
+            # A nonblocking writer can open only once raspd is reading.
+            try:
+                return os.fdopen(os.open(self.path, os.O_WRONLY | os.O_NONBLOCK), "wb")
+            except OSError as error:
+                if error.errno != errno.ENXIO:
+                    raise
+        self.writer = wait_for(connect, timeout, "raspd opens the catalog profile")
+        os.unlink(self.path)
+        self.writer.write(b"version = 4\n")
+        # call.cancel joins the Rust handler before replying. Cancellation
+        # rows have no release hook, so allow the read to finish independently.
+        if self.stem in ("cancel", "explicit"):
+            self.timer = threading.Timer(2, self.writer.close)
+            self.timer.start()
+        return {"profile": self.path}
+
+    def release(self, run, held, not_before=None):
+        if not_before is not None:
+            time.sleep(max(0, not_before - time.monotonic()))
+        self.writer.close()
+
+    def cleaned(self, run, held):
+        calls = run.wire.ok("call.list")["result"]["calls"]
+        active = [c["call"] for c in calls if c["op"] == held.op]
+        return {"ready": self.writer.closed and not active,
+                "observations": {"closed": self.writer.closed, "active": active}}
+
+    def restore(self, run):
+        self.timer.join()
+
 
 class AspdProfile(ServedProductProfile):
     """raspd: aspd's Rust front door (agent-spaces crates/raspd, T-11835),
@@ -63,7 +117,19 @@ class AspdProfile(ServedProductProfile):
         # raspd's usage metrics stay in the scratch, for this host and the
         # restart class's own (they inherit this environment).
         os.environ["ASP_USAGE_METRICS_VAR_ROOT"] = os.path.join(scratch, "var")
+        self.agents = os.path.join(scratch, "agents")
+        os.mkdir(self.agents)
         return aspd_fake.FakeAspd(os.path.join(scratch, "bun.sock")).start()
+
+    def serve_host(self, argv, log, env=None):
+        return super().serve_host(argv, log, dict(os.environ if env is None else env,
+                                                 ASP_AGENTS_ROOT=self.agents))
+
+    def neutral_binding(self):
+        return self.proof
+
+    def held_fixture(self, run):
+        return HeldCatalog(self.agents)
 
     def host_socket(self, work):
         return os.path.join(work, "raspd-kernel.sock")

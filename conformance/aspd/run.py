@@ -12,6 +12,19 @@ import traceback
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def provision_proof(checkout, work, rev, minor):
+    """Build the routed neutral host from the same checkout as the suite."""
+    target = work / 'proof-target'
+    subprocess.run(['cargo', 'build', '--locked', '--manifest-path', checkout / 'Cargo.toml',
+                    '--target-dir', target, '-p', 'cardo-proof'], check=True)
+    prefix = work / 'proof'
+    binary = prefix / 'bin/cardo-proof'
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(target / 'debug/cardo-proof', binary)
+    subprocess.run([binary, 'install-python', prefix / 'lib/cardo-proof', sys.executable], check=True)
+    return {'binary': str(binary), 'cardo': rev, 'protocol': {'major': 3, 'minor': minor}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--release', required=True, type=Path)
@@ -62,6 +75,8 @@ def main():
     failed = False
     if args.suite in ('wire', 'both'):
         try:
+            if not args.only or 'held_answers' in args.only:
+                profile.proof = provision_proof(checkouts[0], Path(args.workdir), rev, suite.PROTOCOL_MINOR)
             args.socket = profile.start()
             args.sockets = [args.socket]
             failed |= suite.grade(args, profile, args.workdir) != 0
