@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type {
   CodexAppServerDriverSpec,
@@ -172,7 +173,12 @@ export function createCodexDriverStart(
         }
       ).replace(/\.sock$/, '')
       const controlSocketPath = `${socketBase}.control.sock`
-      const websocketPath = `${socketBase}.app.sock`
+      // Codex creates and validates its own private Windows socket directory.
+      // The broker's control and hook sockets use ordinary inherited permissions.
+      const websocketPath =
+        process.platform === 'win32'
+          ? join(dirname(socketBase), 'uds', `${basename(socketBase)}.app.sock`)
+          : `${socketBase}.app.sock`
       s.websocketSocketPath = websocketPath
       s.attachTokenPath = `${socketBase}.attach`
       s.rendererControlListener = await listenForHookEnvelopes<RendererControlEnvelope>(

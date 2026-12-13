@@ -74,6 +74,12 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function codexTuiSocketDir(): string {
+  // Windows provides a per-user temp directory. Keep the suffix short for AF_UNIX.
+  if (process.platform === 'win32') {
+    const dir = join(tmpdir(), 'hb')
+    mkdirSync(dir, { recursive: true })
+    return dir
+  }
   const uid = typeof process.getuid === 'function' ? process.getuid() : 'current-user'
   // Resolve /tmp before handing it to Codex: on macOS `/tmp` is a symlink and
   // app-server intentionally refuses a symlink as the parent of its UDS.
