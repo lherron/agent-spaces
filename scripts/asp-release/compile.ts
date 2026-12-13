@@ -8,6 +8,7 @@ import {
   NATIVE_EXECUTABLES,
   type NativeExecutableName,
   REPO_ROOT,
+  releaseInfo,
 } from './manifest.ts'
 import { photonWasmLoaderPlugin } from './photon.ts'
 
@@ -22,6 +23,13 @@ export async function compileReleaseExecutable(
     entrypoints: [entry],
     compile: { outfile: payload },
     target: 'bun',
+    // CreateProcess launches the payload itself. Answer the launcher's identity
+    // probe before any of the CLI entrypoints parse arguments.
+    ...(process.platform === 'win32'
+      ? {
+          banner: `if (process.argv[2] === '--release-info') { console.log(${JSON.stringify(releaseInfo(name, JSON.parse(embeddedIdentity)))}); process.exit(0) }`,
+        }
+      : {}),
     define: { ASP_RELEASE_EMBEDDED_IDENTITY: embeddedIdentity },
     plugins: photonPlugin === undefined ? [] : [photonPlugin.plugin],
   })

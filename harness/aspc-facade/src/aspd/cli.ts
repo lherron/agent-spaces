@@ -3,6 +3,7 @@
  * the payload runs from, serves it on the socket, and retires on SIGTERM or
  * SIGINT. aspd is a supervised daemon: every line it writes is L2.
  */
+import { isAbsolute } from 'node:path'
 import { configureUsageMetricsHost, usageMetrics } from 'spaces-config/usage-metrics'
 import type { AspReleaseIdentity } from 'spaces-harness-broker-protocol'
 import { type AspdLogLevel, createAspdFileLog, formatAspdLogLine } from './log.js'
@@ -37,9 +38,9 @@ export async function runAspdCli(args: string[], options: RunAspdCliOptions): Pr
   const releaseRoot = flagValue(rest, '--release-root') ?? process.env['ASP_RELEASE_ROOT']
   if (
     socketPath === undefined ||
-    !socketPath.startsWith('/') ||
-    (rest.includes('--log') && (logPath === undefined || !logPath.startsWith('/'))) ||
-    (releaseRoot !== undefined && !releaseRoot.startsWith('/'))
+    !isAbsolute(socketPath) ||
+    (rest.includes('--log') && (logPath === undefined || !isAbsolute(logPath))) ||
+    (releaseRoot !== undefined && !isAbsolute(releaseRoot))
   ) {
     refuseUsage()
   }

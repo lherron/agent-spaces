@@ -503,7 +503,7 @@ function rewriteLedger(
     })
     .map((stored) => stored.bytes)
   writeFileSync(tmp, rows.length === 0 ? '' : `${rows.join('\n')}\n`)
-  const fd = openSync(tmp, 'r')
+  const fd = openSync(tmp, process.platform === 'win32' ? 'r+' : 'r')
   try {
     fsyncSync(fd)
   } finally {

@@ -132,7 +132,8 @@ export function buildProcessEnv(channels: ProcessEnvChannels): NodeJS.ProcessEnv
   // Channel 1: ambient allowlist, sourced from the broker's own environment.
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && isAmbientEnvKey(key)) {
-      env[key] = value
+      // Keep one spelling so pathPrepend updates the inherited Path in place.
+      env[process.platform === 'win32' && key.toUpperCase() === 'PATH' ? 'PATH' : key] = value
     }
   }
 

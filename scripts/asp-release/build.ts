@@ -42,6 +42,9 @@ import {
 } from './manifest.ts'
 import { assertAbsolute, releasePaths, removeTree, sealAndRename } from './release-tree.ts'
 
+const windows = process.platform === 'win32'
+const payloadPath = (name: ExecutableName) => `libexec/${name}${windows ? '.exe' : ''}`
+
 const WORKER_BINDINGS = {
   'codex-app-server': 'harness-broker',
   'claude-code-tmux': 'harness-broker',
@@ -129,14 +132,14 @@ function recordExecutable(
   name: ExecutableName,
   identity: ReleaseIdentity
 ): void {
-  const payload = join(staging, 'libexec', name)
+  const payload = join(staging, payloadPath(name))
   chmodSync(payload, 0o755)
-  const launcher = join(staging, name)
-  writeFileSync(launcher, launcherScript(name, identity), { mode: 0o755 })
+  const launcher = windows ? payload : join(staging, name)
+  if (!windows) writeFileSync(launcher, launcherScript(name, identity), { mode: 0o755 })
   executables[name] = {
-    launcher: name,
+    launcher: windows ? payloadPath(name) : name,
     launcherSha256: sha256(launcher),
-    payload: `libexec/${name}`,
+    payload: payloadPath(name),
     payloadSha256: sha256(payload),
     runtimeClosure: runtimeClosureOf(name),
     ...(IDENTITY_BOUND_EXECUTABLES.has(name) ? { embeddedIdentity: true as const } : {}),
@@ -149,13 +152,14 @@ async function stageExecutables(
 ): Promise<AspReleaseManifest['executables']> {
   const executables = {} as AspReleaseManifest['executables']
   for (const name of Object.keys(EXECUTABLES) as BunExecutableName[]) {
-    const payload = join(staging, 'libexec', name)
+    const payload = join(staging, payloadPath(name))
     const entry = join(REPO_ROOT, EXECUTABLES[name])
     await compileReleaseExecutable(name, entry, payload, JSON.stringify(identity))
     recordExecutable(executables, staging, name, identity)
   }
+  if (windows) return executables
   for (const name of Object.keys(NATIVE_EXECUTABLES) as NativeExecutableName[]) {
-    const payload = join(staging, 'libexec', name)
+    const payload = join(staging, payloadPath(name))
     buildNativeExecutable(name, payload, identity.sourceCommit, releaseInfo(name, identity))
     recordExecutable(executables, staging, name, identity)
   }
@@ -167,6 +171,7 @@ function workerRouting(
   rustCodexCanary: boolean,
   rustClaudeCanary: RustClaudeCanary | undefined
 ): Pick<AspReleaseManifest, 'workerBindings' | 'workerAlternatives' | 'workerPresentation'> {
+  if (windows) return { workerBindings: { 'claude-code-hrcpty': 'harness-broker' } }
   return {
     workerBindings: {
       ...WORKER_BINDINGS,
@@ -188,6 +193,8 @@ export async function buildRelease(
   rustCodexCanary: boolean,
   rustClaudeCanary?: RustClaudeCanary
 ): Promise<ReleaseInspection> {
+  if (windows && (rustCodexCanary || rustClaudeCanary))
+    fail('Rust workers are unavailable on Windows')
   const outputRoot = assertAbsolute(outputRootInput, 'output root')
   mkdirSync(outputRoot, { recursive: true })
   const sourceCommit = assertCleanSource()
@@ -210,7 +217,7 @@ export async function buildRelease(
       capabilities: [
         OFFLINE_EVIDENCE_CAPABILITY,
         FIXED_EXECUTABLE_RELEASE_ROOT_CAPABILITY,
-        RASPD_SOLE_CAPABILITY,
+        ...(windows ? [] : [RASPD_SOLE_CAPABILITY]),
       ],
       executables,
       ...workerRouting(rustCodexCanary, rustClaudeCanary),
@@ -221,6 +228,8 @@ export async function buildRelease(
     })
     sealAndRename(staging, destination)
     const inspection = inspectRelease(destination)
+    // The Unix process reference scan cannot qualify deletions on Windows.
+    if (windows) return inspection
     // Use the fail-closed live-process reference scan. Only sealed
     // release IDs are candidates, so concurrent hidden staging dirs survive.
     // Protect this build even if five newer builds finished in the meantime.

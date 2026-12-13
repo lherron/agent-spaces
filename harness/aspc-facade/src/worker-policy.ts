@@ -5,6 +5,7 @@ import type {
   AspcCompileHarnessInvocationRequest,
   AspcCompileHarnessInvocationResponse,
 } from 'spaces-aspc-protocol'
+import { isAmbientEnvKey } from 'spaces-harness-broker-protocol'
 
 export const WORKER_POLICY_FILE = 'worker-policy.json'
 const SCOPED_POLICY = 'aspd-worker-policy/v1'
@@ -163,19 +164,6 @@ function exactRecord(value: unknown, field: string, expected: unknown): boolean 
 }
 
 function qualifiedEnvironment(locked: Record<string, string>, dispatch: Record<string, string>) {
-  const ambient = new Set([
-    'HOME',
-    'PATH',
-    'SHELL',
-    'TMPDIR',
-    'TEMP',
-    'TMP',
-    'USER',
-    'USERNAME',
-    'TERM',
-    'LANG',
-    'TZ',
-  ])
   const reserved =
     /^(LC_|NODE_|npm_|NPM_|XDG_)|^(OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|SSH_AUTH_SOCK|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY|http_proxy|https_proxy|all_proxy|no_proxy)$|_(TOKEN|PASSWORD)$/
   // HRC removes locked keys from the dispatch channel when freezing the start.
@@ -183,7 +171,7 @@ function qualifiedEnvironment(locked: Record<string, string>, dispatch: Record<s
   return [...Object.entries(locked), ...runtimeEnv].every(
     ([key, value]) =>
       /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) &&
-      !ambient.has(key) &&
+      !isAmbientEnvKey(key) &&
       !reserved.test(key) &&
       typeof value === 'string' &&
       !value.includes('\0')

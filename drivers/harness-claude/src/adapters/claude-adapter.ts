@@ -625,7 +625,16 @@ async function installStatusline(
     // Patch settings.json with statusLine configuration
     composedSettings.statusLine = {
       type: 'command',
-      command: `bash ${statuslineCommandPath}`,
+      command:
+        process.platform === 'win32'
+          ? [
+              process.env['CLAUDE_CODE_GIT_BASH_PATH'] ||
+                join(process.env['ProgramFiles'] || 'C:/Program Files', 'Git/bin/bash.exe'),
+              statuslineCommandPath,
+            ]
+              .map((path) => `'${path.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`)
+              .join(' ')
+          : `bash ${statuslineCommandPath}`,
     }
     await writeFile(settingsOutputPath, JSON.stringify(composedSettings, null, 2))
     return undefined

@@ -65,7 +65,7 @@ export async function atomicWrite(
 
     // Flush to disk if requested (open and sync)
     if (opts.fsync) {
-      const fd = await fs.promises.open(tmpPath, 'r')
+      const fd = await fs.promises.open(tmpPath, process.platform === 'win32' ? 'r+' : 'r')
       try {
         await fd.sync()
       } finally {

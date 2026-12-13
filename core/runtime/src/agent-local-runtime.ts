@@ -32,6 +32,7 @@ const SHEBANG_SNIFF_BYTES = 4096
 const SHEBANG_HASH = 0x23 // '#'
 const SHEBANG_BANG = 0x21 // '!'
 
+const WINDOWS_COMMAND_EXTENSION = /\.(exe|com|bat|cmd)$/i
 const TOOL_NAME_PATTERN = /^[a-z][a-z0-9._-]*$/
 const RESERVED_TOOL_NAMES = new Set([
   'sh',
@@ -152,7 +153,9 @@ export async function validateAgentTools(components: AgentLocalComponents): Prom
     if (!TOOL_NAME_PATTERN.test(name)) {
       throw new Error(`Invalid agent tool name "${name}": expected /^[a-z][a-z0-9._-]*$/`)
     }
-    if (RESERVED_TOOL_NAMES.has(name)) {
+    const commandName =
+      process.platform === 'win32' ? name.replace(WINDOWS_COMMAND_EXTENSION, '') : name
+    if (RESERVED_TOOL_NAMES.has(commandName)) {
       throw new Error(`Agent tool "${name}" is reserved and cannot be used`)
     }
 
@@ -178,7 +181,11 @@ export async function validateAgentTools(components: AgentLocalComponents): Prom
     if (!resolvedStats.isFile()) {
       throw new Error(`Agent tool "${name}" must be a regular file or safe symlink`)
     }
-    if ((resolvedStats.mode & EXECUTABLE_MODE_BITS) === 0) {
+    if (
+      process.platform === 'win32'
+        ? !WINDOWS_COMMAND_EXTENSION.test(name) || !WINDOWS_COMMAND_EXTENSION.test(resolvedPath)
+        : (resolvedStats.mode & EXECUTABLE_MODE_BITS) === 0
+    ) {
       throw new Error(`Agent tool "${name}" must be executable`)
     }
 

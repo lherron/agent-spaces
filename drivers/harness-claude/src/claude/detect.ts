@@ -10,7 +10,7 @@
  */
 
 import { constants, access, realpath, stat } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { ClaudeNotFoundError } from 'spaces-config'
 import { pathMarker } from 'spaces-config/path-markers'
 
@@ -35,7 +35,7 @@ export interface ClaudeInfo {
  * Get home directory with fallback.
  */
 function getHomeDir(): string {
-  return process.env['HOME'] || '~'
+  return process.env['HOME'] || (process.platform === 'win32' && process.env['USERPROFILE']) || '~'
 }
 
 /**
@@ -63,6 +63,11 @@ const COMMON_CLAUDE_PATHS = [
  */
 async function isExecutable(path: string): Promise<boolean> {
   try {
+    if (
+      process.platform === 'win32' &&
+      (!isAbsolute(path) || !/\.exe$/i.test(path) || !(await stat(path)).isFile())
+    )
+      return false
     await access(path, constants.X_OK)
     return true
   } catch {
@@ -100,6 +105,12 @@ export function claudeCommandCandidates(): string[] {
   const commonCandidates =
     process.env[CLAUDE_SKIP_COMMON_PATHS_ENV] === '1' ? [] : COMMON_CLAUDE_PATHS
 
+  if (process.platform === 'win32') {
+    return dedupeStrings([
+      ...commonCandidates.map((path) => `${path}.exe`),
+      ...pathCandidatesForCommand('claude.exe'),
+    ])
+  }
   return dedupeStrings([...commonCandidates, ...pathCandidatesForCommand('claude')])
 }
 

@@ -37,7 +37,9 @@ function assertImmutableTree(releasePath: string): void {
   const visit = (path: string): void => {
     const stat = lstatSync(path)
     if (stat.isSymbolicLink()) fail(`release must not contain symlinks: ${path}`)
-    if ((stat.mode & 0o222) !== 0) fail(`release path is writable: ${path}`)
+    // NTFS's read-only attribute applies to files. Directories retain write bits.
+    if (!(process.platform === 'win32' && stat.isDirectory()) && (stat.mode & 0o222) !== 0)
+      fail(`release path is writable: ${path}`)
     if (stat.isDirectory()) for (const entry of readdirSync(path)) visit(join(path, entry))
   }
   visit(releasePath)

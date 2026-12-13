@@ -22,6 +22,9 @@ export const AMBIENT_ENV_KEYS = new Set([
   'TERM',
   'LANG',
   'TZ',
+  ...(process.platform === 'win32'
+    ? ['SYSTEMROOT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'COMSPEC']
+    : []),
 ])
 export const CREDENTIAL_ENV_KEYS = new Set([
   'OPENAI_API_KEY',
@@ -45,7 +48,8 @@ export const RESERVED_ENV_KEYS = new Set([
 ])
 
 export function isAmbientEnvKey(key: string): boolean {
-  return AMBIENT_ENV_KEYS.has(key) || key.startsWith('LC_')
+  const name = process.platform === 'win32' ? key.toUpperCase() : key
+  return AMBIENT_ENV_KEYS.has(name) || name.startsWith('LC_')
 }
 
 export function isCredentialEnvKey(key: string): boolean {

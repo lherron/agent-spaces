@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, lstatSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { platform } from 'node:os'
@@ -37,7 +37,15 @@ export function assertSocketPathWithinBudget(socketPath: string): void {
 
 /** Probe an existing socket node and unlink it only if no live listener answers. */
 export async function reclaimStaleSocket(socketPath: string): Promise<void> {
-  if (!existsSync(socketPath)) {
+  if (process.platform === 'win32') {
+    try {
+      if (!lstatSync(socketPath).isSocket()) throw new Error('Expected a socket')
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT') return
+      if (code !== 'EACCES') throw error
+    }
+  } else if (!existsSync(socketPath)) {
     return
   }
   if (await probeSocketAlive(socketPath)) {
@@ -48,13 +56,17 @@ export async function reclaimStaleSocket(socketPath: string): Promise<void> {
 }
 
 function probeSocketAlive(socketPath: string): Promise<boolean> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const probe = connect({ path: socketPath })
     const done = (alive: boolean): void => {
       probe.destroy()
       resolve(alive)
     }
     probe.once('connect', () => done(true))
-    probe.once('error', () => done(false))
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      if (process.platform === 'win32' && error.code !== 'ENOENT' && error.code !== 'ECONNREFUSED')
+        reject(error)
+      else done(false)
+    })
   })
 }

@@ -7,7 +7,7 @@
  * on every existing connection before in-flight requests drain, so a connection
  * opened before activation can never admit work into the retiring release.
  */
-import { statSync } from 'node:fs'
+import { lstatSync, statSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { type Server, type Socket, connect, createServer } from 'node:net'
 import type { AspcMethodServer, AspcService } from 'spaces-aspc'
@@ -142,7 +142,7 @@ export async function startAspdServer(options: AspdServerOptions): Promise<AspdS
       resolve()
     })
   })
-  const boundInode = statSync(socketPath).ino
+  const boundInode = process.platform === 'win32' ? undefined : statSync(socketPath).ino
   log(formatAspdLogLine('info', 'rpc', 'rpc.listen', { listener: 'aspd', address: socketPath }))
 
   return {
@@ -158,7 +158,8 @@ export async function startAspdServer(options: AspdServerOptions): Promise<AspdS
       )
       netServer.close()
       try {
-        if (statSync(socketPath).ino === boundInode) await unlink(socketPath)
+        if (boundInode !== undefined && statSync(socketPath).ino === boundInode)
+          await unlink(socketPath)
       } catch {
         // Already gone.
       }
@@ -195,17 +196,26 @@ function closeConnection(socket: Socket, server: ProtocolServer): Promise<void> 
 
 async function reclaimStaleSocket(socketPath: string): Promise<void> {
   try {
-    statSync(socketPath)
-  } catch {
-    return
+    const node = process.platform === 'win32' ? lstatSync(socketPath) : statSync(socketPath)
+    if (process.platform === 'win32' && !node.isSocket()) throw new Error('Expected a socket')
+  } catch (error) {
+    if (process.platform !== 'win32') return
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') return
+    // AF_UNIX reparse points report EACCES even after their listener dies.
+    if (code !== 'EACCES') throw error
   }
-  const alive = await new Promise<boolean>((resolve) => {
+  const alive = await new Promise<boolean>((resolve, reject) => {
     const probe = connect({ path: socketPath })
     probe.once('connect', () => {
       probe.destroy()
       resolve(true)
     })
-    probe.once('error', () => resolve(false))
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      if (process.platform === 'win32' && error.code !== 'ENOENT' && error.code !== 'ECONNREFUSED')
+        reject(error)
+      else resolve(false)
+    })
   })
   if (alive) throw new Error(`aspd socket already served by a live listener: ${socketPath}`)
   await unlink(socketPath).catch(() => {})
