@@ -379,14 +379,15 @@ mod tests {
     }
 
     #[test]
-    fn omits_ephemeral_fields() {
+    fn omits_ephemeral_fields() -> Result<(), &'static str> {
         let v = crate::json::parse(br#"{"b":1,"createdAt":"x","a":{"updated_at":2,"k":null}}"#)
-            .unwrap();
+            .ok_or("invalid canonicalization test JSON")?;
         assert_eq!(canonicalize(&v, true), r#"{"a":{"k":null},"b":1}"#);
         assert_eq!(
             canonicalize(&v, false),
             r#"{"a":{"k":null,"updated_at":2},"b":1,"createdAt":"x"}"#
         );
+        Ok(())
     }
 }
 
