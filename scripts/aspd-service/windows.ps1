@@ -10,10 +10,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = "$env:USERPROFILE\praesidium\var"
 $name = 'aspd'
-$work = "$env:USERPROFILE\praesidium-work\agent-spaces"
 if ($TestTask) {
-    $root = "$work\$TestTask"
-    $work = $root
+    $root = "$env:USERPROFILE\praesidium-work\agent-spaces\$TestTask"
     $name = "aspd-$TestTask"
 }
 $ns = "$root\aspd"
@@ -152,7 +150,7 @@ function Receive-Raspd($Path) {
 }
 
 function Build-Release {
-    $source = "$work\build-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    $source = "$ns\build-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     $null = New-Item -ItemType Directory $source
     $native = "$ns\raspd-$([guid]::NewGuid()).exe"
     Push-Location $source
