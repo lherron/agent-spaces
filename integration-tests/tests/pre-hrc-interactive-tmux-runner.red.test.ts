@@ -53,7 +53,7 @@ describe('pre-HRC interactive tmux preparation on v2 plans', () => {
 
   test.each([
     ['claude', 'anthropic', 'claude-sonnet-4-5', 'claude-code-tmux'],
-    ['muse', 'meta', 'muse-spark-1.3-contributor', 'muse-cli-tmux'],
+    ['muse', 'meta', 'muse-spark-1.3', 'muse-cli-tmux'],
   ] as const)(
     'keeps %s presentation preparation broker-owned through the %s start request',
     async (harness, modelProvider, model, driver) => {

@@ -20,7 +20,7 @@ const codexExecution = {
   provider: 'openai' as const,
 }
 
-const SPACE_MODEL = 'muse-spark-1.3-contributor'
+const SPACE_MODEL = 'muse-spark-1.3'
 
 let tempDirs: string[] = []
 

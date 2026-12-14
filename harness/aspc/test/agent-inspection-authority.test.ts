@@ -101,7 +101,7 @@ describe('ASPC identifier-only inspection authority', () => {
     await mkdir(sparkyRoot)
     await writeFile(
       join(sparkyRoot, 'agent-profile.toml'),
-      'version = 4\n[provisioning]\nharness = "muse"\nmodel_provider = "meta"\nmodel = "muse-spark-1.3-contributor"\n'
+      'version = 4\n[provisioning]\nharness = "muse"\nmodel_provider = "meta"\nmodel = "muse-spark-1.3"\n'
     )
     const resolvedIds: string[] = []
     const service = createAspcService({

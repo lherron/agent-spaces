@@ -167,8 +167,8 @@ describe('v2 runtime compile plan', () => {
     ],
     ['codex', 'openai-codex', 'gpt-5.6-terra', false, 'codex-app-server', 'codex', 'openai'],
     ['codex', 'openai-codex', 'gpt-5.6-terra', true, 'codex-app-server', 'codex', 'openai'],
-    ['muse', 'meta', 'muse-spark-1.3-contributor', false, 'muse-serve', 'muse-cli', 'meta'],
-    ['muse', 'meta', 'muse-spark-1.3-contributor', true, 'muse-cli-tmux', 'muse-cli', 'meta'],
+    ['muse', 'meta', 'muse-spark-1.3', false, 'muse-serve', 'muse-cli', 'meta'],
+    ['muse', 'meta', 'muse-spark-1.3', true, 'muse-cli-tmux', 'muse-cli', 'meta'],
   ] as const)(
     'resolves %s presentation=%s to its catalog execution',
     async (harness, modelProvider, model, presentation, driver, frontend, provider) => {
@@ -450,7 +450,7 @@ describe('v2 runtime compile plan', () => {
         namespace: 'placement-materialization',
         harness: 'muse',
         modelProvider: 'meta',
-        model: 'muse-spark-1.3-contributor',
+        model: 'muse-spark-1.3',
         presentation: false,
         runMode: 'heartbeat',
         prompt: 'materialize placement facts',

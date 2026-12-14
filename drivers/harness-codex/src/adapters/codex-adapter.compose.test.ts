@@ -88,7 +88,7 @@ describe('CodexAdapter', () => {
       await writeFile(
         join(artifact2Dir, 'codex.config.json'),
         JSON.stringify({
-          model: 'muse-spark-1.3-contributor',
+          model: 'muse-spark-1.3',
           model_providers: {
             meta: {
               name: 'Meta Model API',
@@ -107,7 +107,7 @@ describe('CodexAdapter', () => {
       await adapter.composeTarget(input, outputDir, { clean: true })
       const raw = await readFile(join(outputDir, 'codex.home', 'config.toml'), 'utf-8')
       const config = TOML.parse(raw) as Record<string, any>
-      expect(config['model']).toBe('muse-spark-1.3-contributor')
+      expect(config['model']).toBe('muse-spark-1.3')
       expect(config['model_providers']['meta']['auth']).toEqual({
         command: '/usr/bin/security',
         args: ['find-generic-password', '-w'],

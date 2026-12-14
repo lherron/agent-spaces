@@ -118,8 +118,8 @@ describe('pre-HRC broker matrix v2 catalog', () => {
     ['real-codex', 'codex', 'openai-codex', 'gpt-5.6-terra', false],
     ['codex-tui', 'codex', 'openai-codex', 'gpt-5.6-terra', true],
     ['real-claude-tmux', 'claude', 'anthropic', 'sonnet', true],
-    ['real-muse-serve', 'muse', 'meta', 'muse-spark-1.3-contributor', false],
-    ['muse-tmux', 'muse', 'meta', 'muse-spark-1.3-contributor', true],
+    ['real-muse-serve', 'muse', 'meta', 'muse-spark-1.3', false],
+    ['muse-tmux', 'muse', 'meta', 'muse-spark-1.3', true],
   ] as const)(
     'builds %s from the producer-owned requested harness tuple',
     (row, harness, modelProvider, model, presentation) => {

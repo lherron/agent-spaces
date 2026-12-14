@@ -354,8 +354,8 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
     supportedModelProviders: [
       {
         id: 'meta',
-        defaultModel: 'muse-spark-1.3-contributor',
-        supportedModels: ['muse-spark-1.3-contributor'],
+        defaultModel: 'muse-spark-1.3',
+        supportedModels: ['muse-spark-1.3'],
       },
     ],
     presentationDefault: true,

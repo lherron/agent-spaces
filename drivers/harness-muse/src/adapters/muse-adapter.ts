@@ -84,19 +84,17 @@ export class MuseAdapter implements HarnessAdapter {
   readonly id = 'muse' as const
   readonly name = 'Muse'
   /**
-   * Model ids from the serve model catalog (meta provider, muse 1.3.0);
-   * the -contributor variant is the catalog default. Bare ids match serve's
+   * Model ids from the serve model catalog (meta provider). Meta withdraws the
+   * -contributor variants from its API on 2026-12-16. Bare ids match serve's
    * own modelId vocabulary and pass through to `muse exec --model` verbatim.
    */
   readonly models: HarnessModelInfo[] = [
     {
-      id: 'muse-spark-1.3-contributor',
-      name: 'Muse Spark 1.3 Contributor',
+      id: 'muse-spark-1.3',
+      name: 'Muse Spark 1.3',
       default: true,
       identityKind: 'full',
     },
-    { id: 'muse-spark-1.3', name: 'Muse Spark 1.3', identityKind: 'full' },
-    { id: 'muse-spark-1.2-contributor', name: 'Muse Spark 1.2 Contributor', identityKind: 'full' },
     { id: 'muse-spark-1.2', name: 'Muse Spark 1.2', identityKind: 'full' },
   ]
 

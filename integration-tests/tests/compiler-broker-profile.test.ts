@@ -163,14 +163,14 @@ describe('v2 broker execution projection', () => {
       namespace: 'profile-muse-headless',
       harness: 'muse',
       modelProvider: 'meta',
-      model: 'muse-spark-1.3-contributor',
+      model: 'muse-spark-1.3',
       presentation: false,
     })
     const presentation = await compile({
       namespace: 'profile-muse-presentation',
       harness: 'muse',
       modelProvider: 'meta',
-      model: 'muse-spark-1.3-contributor',
+      model: 'muse-spark-1.3',
       presentation: true,
     })
     const claude = await compile({
@@ -259,8 +259,8 @@ describe('v2 broker execution projection', () => {
     ['agent-harness', 'openai-codex', 'gpt-5.6-terra', true, 'native-worker'],
     ['claude', 'anthropic', 'claude-sonnet-4-5', false, 'pty'],
     ['codex', 'openai-codex', 'gpt-5.6-terra', false, 'jsonrpc-stdio'],
-    ['muse', 'meta', 'muse-spark-1.3-contributor', false, 'jsonrpc-stdio'],
-    ['muse', 'meta', 'muse-spark-1.3-contributor', true, 'pty'],
+    ['muse', 'meta', 'muse-spark-1.3', false, 'jsonrpc-stdio'],
+    ['muse', 'meta', 'muse-spark-1.3', true, 'pty'],
   ] as const)(
     'keeps %s presentation=%s on its explicit broker transport',
     async (harness, modelProvider, model, presentation, transport) => {
@@ -283,7 +283,7 @@ describe('v2 broker execution projection', () => {
       namespace: 'profile-terminal-recipe',
       harness: 'muse',
       modelProvider: 'meta',
-      model: 'muse-spark-1.3-contributor',
+      model: 'muse-spark-1.3',
       presentation: true,
     })
     expect(execution).toMatchObject({

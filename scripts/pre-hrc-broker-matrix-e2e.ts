@@ -242,14 +242,14 @@ export function matrixRowSelection(row: RowName): {
       return {
         harness: 'muse',
         modelProvider: 'meta',
-        model: 'muse-spark-1.3-contributor',
+        model: 'muse-spark-1.3',
         presentation: false,
       }
     case 'muse-tmux':
       return {
         harness: 'muse',
         modelProvider: 'meta',
-        model: 'muse-spark-1.3-contributor',
+        model: 'muse-spark-1.3',
         presentation: true,
       }
   }

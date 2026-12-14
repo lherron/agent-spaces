@@ -77,7 +77,7 @@ describe('T-08701 runtime declaration observation', () => {
   })
 
   test.each([
-    ['muse', { harness: 'muse', model_provider: 'meta', model: 'muse-spark-1.3-contributor' }],
+    ['muse', { harness: 'muse', model_provider: 'meta', model: 'muse-spark-1.3' }],
     // agent-harness is its own first-party declaration, not normalized into another harness.
     ['agent-harness', { harness: 'agent-harness', model: 'gpt-5.6-terra' }],
   ] as const)(
