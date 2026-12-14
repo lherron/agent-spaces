@@ -32,7 +32,8 @@ resources (`asp resources plan`). Code: `apps/cli/src/commands/self/`, `apps/cli
   project agent-spaces`. `--include hooks/…` refuses as a reserved directory. Since 1918213f (T-14268) schedules are
   not runtime resources: `--include schedules/…` refuses `SCHEDULE_MODULE_OWNED: … schedules are owned by the
   praesidium-kernel schedule module`, and the `[trigger].timezone` projection and its refusals are gone (2026-11-23,
-  `T-14445/04-agent-introspection/drive.txt`).
+  `T-14445/04-agent-introspection/drive.txt`). Nothing applies a plan any more: agent-control-plane 7591fe4 deleted the
+  jobs store and the apply path on 2026-12-02 (`docs/runtime-resources.md` "No applier today").
 
 ## How to get to it
 
@@ -55,7 +56,7 @@ asp resources plan mneme --project agent-spaces         # CROSS_OWNER_TARGET, ex
 asp resources plan clod                                 # required option '--project <project>', exit 2
 asp resources plan foundry --project foundry --include schedules/foundry-daily-report.toml   # SCHEDULE_MODULE_OWNED, exit 1
 asp self memory paths; asp self memory inspect  # memory, user, persona with zone labels and chars/budget
-asp agents catalog --context $CTX --json        # 26 agents, 0 errors on 2026-12-07 (24 on 2026-11-30)
+asp agents catalog --context $CTX --json        # 25 agents, 0 errors on 2026-12-14
 asp agents inspect --request $REQ --context $CTX --json   # with stella's or vega's ids/root: ok false, agent_participant_only, exit 1
 asp agents inspect --request $REQ --context $CTX --json
 ```
@@ -73,9 +74,14 @@ asp agents inspect --request $REQ --context $CTX --json
   parts, `unsupported_harness: Antigravity compilation requires raspd.`, exit 1 (2026-11-23).
 - `asp agents inspect` replays the context file strictly. With `serviceProbeInputs.responses: []` it returns 8 parts for cody
   (7 for larry before 2026-11-23): the prompt part `failed` (`Missing recorded service probe response for "HRC" at
-  "unix://…/hrc.sock", occurrence 1`), the rest `effective`, `ok: true`. Pin `{name, endpoint, up}` responses for HRC (`unix://…/var/run/hrc/hrc.sock`),
-  ACP (`http://127.0.0.1:18470`) and taskboard (`http://127.0.0.1:18450`) and the prompt expands to 28 parts (19 effective / 8 skipped / 1 failed; 20 / 8 / 0 with HOME and PATH in
-  `execInputs`, 2026-11-23).
+  "unix://…/hrc.sock", occurrence 1`), the rest `effective`, `ok: true`. Pin `{name, endpoint, up}` responses for HRC, ACP
+  (`http://127.0.0.1:18470`) and taskboard (`http://127.0.0.1:18450`) and the prompt expands to 28 parts (16 effective / 8
+  skipped / 4 failed: `just info` and three `prae describe` sections without a PATH; 20 / 8 / 0 with HOME and PATH in
+  `execInputs`, 2026-12-14).
+- **The HRC pin is the template's literal string.** Since var/agents 1fdf600 (2026-12-13) it is
+  `unix:///Users/lherron/praesidium/var/agents/../run/hrc/hrc.sock`. Replay compares strings
+  (`core/runtime/src/service-probe-resolver.ts`), so a context file copied from before that gives 8 parts and a `failed`
+  prompt; the ones in `T-16552/04-agent-introspection/` carry the new pin.
 - **CLI inspection runs exec sections for real.** The reminder's `just info`, `wrkq info` and `wrkc info` execute in
   `execInputs.cwd` with `execInputs.environment` as their whole env: with `{}` all three fail exit 127 (no PATH);
   with HOME and PATH they run and the result is 16 `effective`, 8 `skipped`. `project-tooling` (`just info`) now
@@ -114,9 +120,11 @@ asp agents inspect --request $REQ --context $CTX --json
   inspect, no literal `{{agentProjectScopeRef}}` there, in `resolve-reminder clod` or in `self prompt reminder
   --recompute`). `asp self inspect --raw-env` does not list `SCRATCH`, although HRC sets it on every seat (946d366c)
   (2026-11-23).
-- A profile's `[seats] thread` boolean (98cab080) marks an agent thread-capable: 15 of 26 on 2026-12-07, the same count
+- A profile's `[seats] thread` boolean (98cab080) marks an agent thread-capable: 15 of 25 on 2026-12-14, the same count
   aspd's `catalogAgentInspection` reports. A non-boolean refuses `/seats/thread: must be a boolean`, exit 1
   (`T-15950/04-agent-introspection/drive.txt`).
+- `asp resolve-reminder <agent> --debug` prints the ASP_HOME, agents root, agent root and template path it used on stderr
+  (02e507b9): the quick answer to an empty stdout (2026-12-14).
 - The catalog's `defaultContextSummary` matched the context file's identifiers (project, mode, harness `codex`)
   for every agent on 2026-10-05; don't read it as each agent's profile default without checking the profile.
 
@@ -129,8 +137,8 @@ returns `ok: true` with parts and dispositions (foundry too, now that it is not 
 `agent_participant_only` for stella and vega; `resources plan` prints a v1 plan for the project its resources
 target, and refuses a mismatched project (`CROSS_OWNER_TARGET`) and a schedule include (`SCHEDULE_MODULE_OWNED`).
 
-Driven 2026-12-07 from seat `clod@agent-spaces:T-15950` against checkout 3f4091d3 (T-15950):
-`var/wrkq-artifacts/T-15950/04-agent-introspection/` (`drive.txt`, the cody, foundry, stella, neon and vega
-request/context files and the three `inspect-*.json`; empty responses: 8 parts, prompt `failed`; pinned: 28 parts, 19
-effective / 8 skipped / 1 failed; pinned with env: 20 effective / 8 skipped; catalog 26: +narrator and the untracked
-leftover `agyacpgatecaecda2` from T-14980's live gates; foundry `ok: true`; the desktop caller env through `asp self`).
+Driven 2026-12-14 from seat `clod@agent-spaces:T-16552` against checkout cbd5c5f0 (T-16552):
+`var/wrkq-artifacts/T-16552/04-agent-introspection/` (`drive.txt`, the cody, foundry, stella, neon and vega
+request/context files and the three `inspect-*.json`; empty responses: 8 parts, prompt `failed`; re-pinned: 28 parts, 16
+effective / 8 skipped / 4 failed; re-pinned with env: 20 effective / 8 skipped; foundry `ok: true`; the desktop caller env
+through `asp self`). The first three pinned records in `drive.txt` are the stale pin.

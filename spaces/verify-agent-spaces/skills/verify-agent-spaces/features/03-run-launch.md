@@ -31,7 +31,7 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
   clod --harness claude-hrcpty` has clod's `--model opus`). Two divergences from the base harness (product gap
   T-12329): a profile or target whose harness is hrcpty loses every `supports`-gated space (`asp run clod`, profile
   `claude-hrcpty`, gets 5 plugins without `defaults`, `prae-only` and `seat-asks`; `--harness claude` gets 8 on
-  2026-12-07), and `codex-hrcpty` sets `CODEX_HOME` to the immutable bundle template
+  2026-12-14), and `codex-hrcpty` sets `CODEX_HOME` to the immutable bundle template
   `<bundle>/codex-hrcpty/codex.home` instead of the per-project runtime home `codex-homes/<project>_<target>`
   (2026-11-02, `T-12323/03-run-launch/drive.txt`).
 - `antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) have no direct launch: `asp run <target> --harness antigravity-hrcpty --dry-run`
@@ -49,8 +49,16 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
   `spaces/` in (2026-11-30, `T-14890/03-run-launch/drive.txt`).
 - A compile request can carry the provision directive `tools = "none"` for a tool-free Claude launch; other harnesses
   refuse it (db16c59d, eb6813f0; source, `asp run` has no flag for it).
-- Models follow the catalog: `gpt-6.1-terra` (e3bb1213) is accepted on codex, codex-hrcpty and agent-harness and
-  refused on claude, `Harness claude does not support model gpt-6.1-terra from anthropic`, exit 1 (2026-11-30).
+- Models follow the catalog: `gpt-6.1-terra` (e3bb1213) and `gpt-6.3-astra` (a8eeab1c) are accepted on codex,
+  codex-hrcpty and agent-harness and refused on claude, `Harness claude does not support model gpt-6.1-terra from
+  anthropic`, exit 1 (2026-11-30). Profiles now name version-free families (cdb37e3d), and the argv carries the concrete
+  id: cody `astra` is `--model gpt-6.3-astra`, stella `sol` is `gpt-6.2-sol`, also on agent-harness. A target with no model
+  gets no `--model`, so the bundle's `config.toml` decides (feature 2, T-16554) (2026-12-14, `T-16552/03-run-launch/drive.txt`).
+- **Project priming (402c6bb5).** A profile's `[priming_append_by_project]` table appends its text for the exact project id
+  (`core/config/src/core/merge/agent-project-merge.ts#resolveAgentPrimingPrompt`). `asp run cody` takes the project from the
+  cwd and `asp agent cody@<project>:<task>` from the scope; a bare `asp agent cody` and `asp run … --resume` get no
+  addition. A non-string value refuses `/priming_append_by_project/<project>: must be a string`, exit 1. No live profile uses
+  it yet (2026-12-14, scratch agents clone).
 - `asp gui <agent>`: `/usr/bin/open -n -a Codex` with `CODEX_HOME` and a per-agent Electron profile, for any agent
   (a claude-profiled `clod` opens Codex too).
 
@@ -75,7 +83,7 @@ asp run stella --harness agent-harness --yolo --dry-run  # refuses compiler-only
 asp run stella --harness claude --model sonnet --print-command | tr ' ' '\n' | grep -c -- --effort   # 0 (T-11379)
 asp run cody --print-command | tr ' ' '\n' | grep CODEX_HOME=   # codex-hrcpty profile: bundle template (T-12329)
 asp agent cody@agent-spaces:avs-probe query 'hello' --print-command --project-root ~/praesidium/agent-spaces
-asp agent cody@agent-spaces:avs-probe query 'hello' --harness claude --print-command …   # refuses: model gpt-6.2-sol
+asp agent cody@agent-spaces:avs-probe query 'hello' --harness claude --print-command …   # refuses: model astra
 asp run clod --print-command | tr ' ' '\n' | grep -A1 -- '^--plugin-dir$'   # 5 plugins, no defaults (T-12329); --harness claude: 8
 asp gui cody --print-command
 ```
@@ -121,7 +129,6 @@ Each harness's dry-run prints `── command ──` with the bundle path under
 argv; the agent-harness refusal and the model refusal print their reasons with exit 1; `asp agent … --print-command`
 puts the prompt after the profile priming; `asp gui --print-command` names the scratch `CODEX_HOME`.
 
-Driven 2026-12-07 on scratch `t-15950` against checkout 3f4091d3 (T-15950):
-`var/wrkq-artifacts/T-15950/03-run-launch/drive.txt` (all T-14890 records rerun; T-11379, T-12329 and T-14446 reproduce;
-`asp run foundry` now prints a codex-hrcpty command; new: the `antigravity` and self-brokered refusals and `asp run
-faber`). Not driven: a real (non-dry-run) launch, which needs a model login and belongs to HRC's own verification.
+Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
+`var/wrkq-artifacts/T-16552/03-run-launch/drive.txt` (every T-15950 leg rerun; T-11379, T-12329 and T-14446 reproduce; new:
+families in the argv and project priming). Not driven: a real (non-dry-run) launch, which needs a model login and belongs to HRC's own verification.

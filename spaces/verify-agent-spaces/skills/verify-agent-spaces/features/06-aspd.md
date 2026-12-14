@@ -98,7 +98,7 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   "all-projects", driver}`; Claude drivers are accepted only for `rector` (`invalid ASP worker policy override`
   otherwise). An invalid file refuses (`invalid ASP worker policy`, exit 1) at the verb and at `activate`, before
   anything stops. The system file on 2026-12-07: faber on `codex-app-server`, rector on `claude-code-hrcpty` and
-  `claude-code-tmux` (`T-15950/06-aspd/drive.txt`).
+  `claude-code-tmux` (unchanged on 2026-12-14, `T-16552/06-aspd/drive.txt`).
 - Methods: `aspc.hello`, `catalogAgents`, `inspectAgent`, `catalogAgentInspection`, `inspectAgentSelection`,
   `compileHarnessInvocation` (v2 requests only), `resolveRuntimeDeclaration`, `inspectRuntimePlacement`,
   `observeRuntimeCapability`, `observeContinuationArtifact`, `prepareProcessInvocation`. Refusals: `-32601 Method
@@ -121,12 +121,20 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   `^{` before parsing (2026-11-16).
 - **Observation kernel (d6417322, cardo protocol 3).** raspd also serves a cardo kernel on `run/raspd-kernel.sock`
   and writes a registry record for mount `aspd` (pid, socket, `protocol {major: 3}`, cardo rev, graphs) at
-  `<kernel root>/run/cardo/kernels/aspd.json`, removed when raspd stops. raspd takes `--kernel-root`/`--kernel-instance`,
-  but aspd-service passes neither, so the root is cardo's default `$HOME/praesidium/var`: the system record is
-  `~/praesidium/var/run/cardo/kernels/aspd.json` (pid = `raspdLaunchdPid`), and its kernel log is the shared
-  `$HOME/praesidium/var/logs/aspd/kernel.log`. The aspc listener serves independently of mount startup. On 2026-12-07
-  the system record named pid 80903 = `raspdLaunchdPid`, protocol 3.11, cardo 9f44240. Since 6c4c2ef9 raspd holds `aspd.json.lock`
-  beside the record while it serves; the lock file stays after a stop (Gotchas, T-13646). `just conform-aspd` grades it on a built release (feature 7; red since 1fc9bf92, T-15951).
+  `<kernel root>/run/cardo/kernels/aspd.json`, removed when raspd stops. The system namespace uses cardo's default root,
+  `~/praesidium/var`: record `~/praesidium/var/run/cardo/kernels/aspd.json` (pid = `raspdLaunchdPid`), log
+  `~/praesidium/var/logs/aspd/kernel.log`. Since 6012bc3a aspd-service starts every other namespace's raspd with
+  `--kernel-root <ns>/kernel`, whatever `HOME` is (`scripts/aspd-service/raspd.ts#startRaspd`), so its record, log and
+  graphs stay under `<ns>/kernel/{run,logs,state}` (2026-12-14, `T-16552/06-aspd/drive.txt`). The aspc listener serves
+  independently of mount startup. On 2026-12-14 the system record named pid 41172 = `raspdLaunchdPid`, protocol 3.11, cardo
+  9f44240; a HEAD build reports 3.12, cardo 49ae64c. raspd holds `aspd.json.lock` beside the record while it serves
+  (6c4c2ef9); the lock file stays after a stop. `just conform-aspd` grades the kernel on a built release (feature 7).
+- **Windows worker (51ef5e23..6012bc3a).** `just aspd-deploy-windows alphawin <sha>` (Mable primary) and `just
+  aspd-status-windows alphawin` run `scripts/aspd-service/windows.sh` over ssh; any other host refuses `Expected alphawin`,
+  a short sha `Expected full source SHA`, exit 1. The HRC keeper's per-user `aspd` task supervises it, not
+  `config.supervisor`. Status is a read: one JSON line `{ok, role, sourceCommit, releaseId, runningEqualsSelected,
+  keeperOwned, stopped, …}`, `sole` on 3bcd167e on 2026-12-14. Deploy and everything Windows-side is source only
+  (`docs/aspd.md` "Windows worker").
 - `aspc manifest|verify-release` (the compiler CLI) produces and checks the frozen release manifest.
 - `just build-aspd-pilot-client <abs root>` builds the T-08539 aspd pilot client (the historical HRC stand-in for
   `scripts/aspd-pilot/scenario.ts --client`) after a source-closure gate; it refuses a dirty checkout (source,
@@ -150,12 +158,13 @@ grep '"aspc.catalogAgents"' ~/praesidium/var/logs/agent-spaces/raspd.log | tail 
 avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.noSuchMethod          # -32601 op_unknown; raspd.log servedBy bun, relay relayed
 avs aspc ~/praesidium/var/aspd/run/aspd.sock aspc.catalogAgents '{}'    # -32602 "Invalid params: raspd refused: …", no issues[]
 jq '{pid,socket,state}' ~/praesidium/var/run/cardo/kernels/aspd.json    # pid == raspdLaunchdPid; note it and the mtime
-NS=<scratch>/aspd-ns   # run every scratch verb through a wrapper that sets HOME=<scratch>/khome (Gotchas: kernel record)
+NS=<scratch>/aspd-ns   # run every scratch verb through a wrapper that sets HOME=<scratch>/khome (Gotchas)
 just install-asp-release ~/praesidium/var/aspd/releases/<sole-capable id> $NS/releases   # and a pre-sole one (no raspd.sole/v1)
 just aspd-init $NS; just aspd-status $NS                  # serving unavailable, selectedRelease null
 just aspd-activate $NS <sole-capable id>                   # role direct, executableMode fixed, retention
 just aspd-sole-enable $NS                                  # refuses: namespace is direct
-just aspd-front-door-enable $NS; just aspd-front-door-status $NS   # fronted, 13 native; scratch record under <scratch>/khome
+just aspd-front-door-enable $NS; just aspd-front-door-status $NS   # fronted, 13 native
+jq '{pid,socket}' $NS/kernel/run/cardo/kernels/aspd.json    # the scratch raspd's own record; none under khome
 avs aspc $NS/run/aspd.sock aspc.catalogAgents "{\"evaluationContext\": $(cat $CTX)}"   # $NS/logs/raspd.log servedBy native
 just aspd-activate $NS <pre-sole id>; just aspd-sole-enable $NS    # activates while fronted; sole-enable refuses (no raspd.sole/v1)
 just aspd-activate $NS <sole-capable id>; just aspd-sole-enable $NS   # mode sole; status role sole, runningProcess null
@@ -168,8 +177,10 @@ just aspd-activate $NS <legacy id>                         # executableMode lega
 just aspd-activate $NS <fixed id>                          # retention.kept inventories all installed releases
 just aspd-stop $NS; just aspd-status $NS                   # runningProcess null, unavailable
 aspd-service worker-policy $NS                             # v1, overrides []; a bad file refuses, exit 1, nothing written
-# mount lock: front a second scratch namespace under the same khome while the first is fronted
-grep raspd.kernel_failed $NS2/logs/raspd.log               # … aspd.json.lock is held by another instance; aspc health still ok
+# mount lock: while $NS is fronted, start a second raspd by hand on its kernel root
+$NS/bin/raspd serve --socket <scratch>/lk/a.sock --release-root <release> --log <scratch>/lk/r.log --kernel-root $NS/kernel &
+grep raspd.kernel_failed <scratch>/lk/r.log                # … aspd.json.lock is held by another instance; aspc health still ok
+bash scripts/aspd-service/windows.sh status alphawin       # ok, keeperOwned, runningEqualsSelected true, stopped false
 just aspd-status ~/praesidium/var/aspd                     # same launchdPid and raspdLaunchdPid: untouched
 jq .pid ~/praesidium/var/run/cardo/kernels/aspd.json; stat -f %m ~/praesidium/var/run/cardo/kernels/aspd.json   # unchanged
 bun test scripts/aspd-service.test.ts scripts/aspd-service-retention.test.ts   # 15 across both: launch script, stable exec, adoption, error-5 retry, retention
@@ -183,25 +194,22 @@ aspd-service supervise $NS2 other-unit                     # refuses: already su
 
 Run the scratch verbs as `bun scripts/aspd-service.ts <verb> $NS` (the `just` recipes post a `run.settled` fact) with
 a stripped environment (`env -i HOME=<scratch>/khome PATH=… USER=… LOGNAME=… SHELL=… TMPDIR=… LANG=…`) so the daemon
-inherits no seat variables and its kernel record stays in the scratch; `T-15950/06-aspd/svc.sh` is that wrapper and
+inherits no seat variables and signs ad hoc; `T-16552/06-aspd/svc.sh` is that wrapper and
 `svc-systemd.sh` the same with the stub `systemctl` directory first on PATH.
 
 ## Gotchas
 
-- **Run every scratch raspd with `HOME=<scratch>/khome` (T-13646, open).** aspd-service starts raspd without
-  `--kernel-root`, so with the real `HOME` a scratch raspd (`front-door-enable`, `sole-enable`, `start`) targets the
-  system record `kernels/aspd.json`, which Mable seats read. What happens depends on the binary:
-  - At or after 6c4c2ef9 it needs the mount lock. While another raspd holds it, the newcomer logs `raspd.kernel_failed`
-    (`lock Cardo mount aspd: … is held by another instance`), serves aspc without a kernel socket, and leaves the record
-    alone, also when it stops. Driven with two scratch namespaces under one khome (2026-12-07,
-    `T-15950/06-aspd/drive.txt`). If a scratch raspd takes the lock while the system one is restarting, the system
-    raspd has no kernel until its next start (source).
-  - An older binary (17 of the 20 installed releases on 2026-12-07) takes no lock: it overwrites the record and deletes
-    it on stop, and the record stays absent until the next activation, as on 2026-11-23.
-
-  Record the system pid and mtime, or "absent", before and after a drive; unchanged is the pass condition. Don't run
-  `scripts/raspd-sole-role-e2e.ts`, `raspd-sole-supervised-e2e.ts` or `raspd-front-door-e2e.ts` on a shared host: they
-  use the real `HOME`.
+- **Keep the khome wrapper, though no longer for the kernel record (6012bc3a ended T-13646).** aspd-service isolates each
+  scratch raspd's record by itself; two fronted namespaces under one khome each had their own (2026-12-14). The wrapper
+  still keeps activation off the node's signing keychain and Claude compiles off the real `~/.claude.json` (source,
+  `crates/raspd/src/compile/workspace_trust.rs`). Its cost is the 503 from `catalogAgentInspection` above.
+  - A raspd started by hand without `--kernel-root` still targets the system record. At or after 6c4c2ef9 it needs the
+    mount lock: while another raspd holds it, the newcomer logs `raspd.kernel_failed` (`lock Cardo mount aspd: … is held
+    by another instance`), serves aspc without a kernel and leaves the record alone. An older binary takes no lock,
+    overwrites the record and deletes it on stop, as on 2026-11-23.
+  - Record the system pid and mtime, or "absent", before and after a drive; unchanged is the pass condition. Don't run
+    `scripts/raspd-front-door-e2e.ts` on a shared host: it spawns one raspd directly with the real `HOME`.
+    `raspd-sole-supervised-e2e.ts` registers real launchd jobs (source).
 - **A rollback can reject today's worker policy (source, not driven).** `activate` checks `worker-policy.json` with the
   checkout's parser, not the target release's. Installed releases 135c5d1e, 15d9db68, 749b3a26, 2d54e512, dfbd42b4 and
   b01e4a8b can't parse the current system file, so one of them would activate and then refuse qualifying Codex
@@ -212,13 +220,14 @@ inherits no seat variables and its kernel record stays in the scratch; `T-15950/
   the public listener = `frontDoor.publicFrontDoor.sourceCommit` (compiled into `bin/raspd`; raspd does not check it
   against the release), also `version.frontDoor.sourceCommit` over the socket. The signing identity is only in the
   activation record and `codesign -dv <ns>/bin/<prog>`. `just install`'s post-check reads only
-  `runningEqualsSelected` and `serving.release.sourceCommit`. On 2026-12-07 all three named af5ea208,
-  four commits behind HEAD (`asp-af5ea2080ca9-20261205T080825Z-74d55e`, fixed, signed as the node identity, fronted). Another seat's `just install` can move them mid-pass (it
+  `runningEqualsSelected` and `serving.release.sourceCommit`. On 2026-12-14 all three named ff5d3168,
+  29 commits behind HEAD (`asp-ff5d3168e997-20261213T201015Z-471273`, fixed, signed as the node identity, fronted).
+  `aspd-service.ts` runs from the checkout, so its changes apply to any installed release at once; raspd's need a new one. Another seat's `just install` can move them mid-pass (it
   did at 10:04Z on 2026-11-02); re-read status at the end of a pass before quoting the deployed release
   (`T-12763/06-aspd/drive.txt`, `live/system-aspd-final.txt`).
 - `$CTX` for the catalog is feature 4's evaluation-context file; over the socket the same agents come back as from
-  `asp agents catalog`, from both the system and the scratch daemon: 26 on 2026-12-07, 24 on 2026-11-30
-  (`T-15950/06-aspd/drive.txt`).
+  `asp agents catalog`, from both the system and the scratch daemon: 25 on 2026-12-14, 26 on 2026-12-07
+  (`T-16552/06-aspd/drive.txt`).
 - **The system namespace is fronted and supervised** (since 2026-10-26T13:04Z, `activations.ndjson`): config
   `frontDoor {bunSocketPath: run/aspd-bun.sock, label: com.praesidium.raspd}`, plists `com.praesidium.aspd` and
   `com.praesidium.raspd`, both execing `<ns>/bin/*` with `--release-root`. Bun answers on `aspd-bun.sock`; the public
@@ -239,9 +248,10 @@ inherits no seat variables and its kernel record stays in the scratch; `T-15950/
   `~/praesidium/var/asp-release-builds/asp-61486292ffee-20260929T233520Z-570989`. It has no raspd, so use it as `$LEGACY`
   only while the namespace is direct (2026-11-16: `legacy-release`, one fallback line, `T-13644/06-aspd/drive.txt`).
   Otherwise build one in a scratch clone at a commit before c9f35e8f. **No pre-sole release with raspd survives**:
-  the 20 system releases on 2026-12-07 all list `raspd.sole/v1`. On a fronted namespace the legacy release refuses first (`namespace is fronted and
-  release … does not contain raspd`), so the "sole-enable refuses on a pre-sole release" leg needs a scratch-clone build
-  at a commit before a7bc2bf7 that has raspd.
+  the 30 system releases on 2026-12-14 all list `raspd.sole/v1`. On a fronted namespace the legacy release refuses first (`namespace is fronted and
+  release … does not contain raspd`), so the "sole-enable refuses on a pre-sole release" leg is out of reach: a build from
+  before a7bc2bf7 has no `--kernel-root` (d6417322 added it), so its raspd should exit on the flag aspd-service now passes
+  (source).
 - To distinguish preservation from the old pruning rule, repeat activation with at least one installed release
   older than the newest three and absent from the previous selection and live processes. Compare the full installed
   directory inventory. Use the original frozen reader for any archived-evidence qualification.
@@ -274,7 +284,7 @@ The system status shows `role: fronted`, `runningEqualsSelected: true`, `frontDo
 ops, a `serving.release.sourceCommit` that `git log` resolves and equals `version.frontDoor.sourceCommit`, and
 `runningProcess.executablePath` under `<ns>/bin`; hello and catalog answer over the socket, the refusals carry their
 codes, and `raspd.log` shows the catalog call `servedBy: native` and the unknown method `servedBy: bun` (the only
-`bun` line since the last rotation is the probe's own: 2948 native, 1 bun on 2026-12-07). The scratch
+`bun` line since the last rotation is the probe's own: 137633 native, 1 bun on 2026-12-14). The scratch
 namespace, run with an isolated `HOME`, goes unavailable → activated on a fixed-exec release (`role: direct`,
 `executableMode: fixed`, ad-hoc `com.praesidium.aspd` copy, `--release-root`) → sole-enable refused → fronted (13
 native ops, catalog `servedBy: native`) → sole-enable refused on a pre-sole release → sole (no Bun socket,
@@ -285,18 +295,23 @@ plists' ProgramArguments start with `praesidium-launch` and carry `ProcessType` 
 tests pass (15, none on systemd). With a stub `systemctl` and a pre-seeded systemd supervisor, `supervise` writes the
 unit and calls `enable --no-reload` then `daemon-reload`, `status` shows `enabled: true` and no `launchdPid`, a
 second unit name refuses `already supervised by`, and no LaunchAgent appears. An invalid worker policy refuses at the
-verb and at `activate` with the daemon's pid unchanged, and a second raspd on a held mount serves aspc without a kernel.
+verb and at `activate` with the daemon's pid unchanged. Each scratch raspd's record sits under its own `<ns>/kernel`, and a
+second raspd on a held mount serves aspc without a kernel.
 
-Driven 2026-12-07 against system release asp-af5ea2080ca9-20261205T080825Z-74d55e (read-only) and scratch namespaces
-holding that release and legacy 61486292, through `T-15950/06-aspd/svc.sh` (`env -i`, `HOME=<scratch>/khome`) and
-`svc-systemd.sh` (T-15950): `var/wrkq-artifacts/T-15950/06-aspd/drive.txt`, `activate-{sole-cap,legacy}.json`. The
-system pids (80822, 80903) and kernel record (mtime 1796458137) held throughout. Not driven: the sole-enable refusal on
-a pre-sole release (no such release with raspd remains; legacy refuses earlier, on the fronted precondition), a live
+Driven 2026-12-14 against system release asp-ff5d3168e997-20261213T201015Z-471273 (read-only) and scratch namespaces
+holding that release, legacy 61486292 and a build of HEAD cbd5c5f0, through `T-16552/06-aspd/svc.sh` (`env -i`,
+`HOME=<scratch>/khome`) and `svc-systemd.sh` (T-16552): `var/wrkq-artifacts/T-16552/06-aspd/drive.txt`,
+`activate-{sole-cap,legacy}.json`. The system pids (41068, 41172) and kernel record (mtime 1797192690) held throughout;
+the base legs' khome record reads fail there because the record moved to `<ns>/kernel`. Not driven: the sole-enable
+refusal on a pre-sole release (see Gotchas; legacy refuses earlier, on the fronted precondition), a live
 `supervise` (see Gotchas), a signing failure (the namespace would stay stopped on the old selection; source
-`scripts/aspd-service/daemon-launch.ts#prepareActivatedExecutables`), a scratch raspd with the real `HOME` (T-13646),
+`scripts/aspd-service/daemon-launch.ts#prepareActivatedExecutables`), a scratch raspd with the real `HOME`, a Windows deploy,
 the worker-policy rollback, `log-dir`, `build-aspd-pilot-client`, `compileHarnessInvocation` against aspd (it needs a
 full v2 compile request), and `aspc manifest|verify-release` (they need a request file and a corpus). Linux-only
 (`T-14890/sources/06.md`): real systemd units and boot enablement, unsigned activation, raspd's Linux paths. Source only
+(`T-16552/sources/06.md`): native refusals for `inspectRuntimePlacement` (9a932790), concurrent prompt exec sections
+(ff5d3168), model families in raspd (cdb37e3d), and `input_schema` refusals on the cardo mount before dispatch (1fb2805e;
+conform-aspd covers them). Source only since earlier passes
 (`T-15950/sources/06.md`, `T-14445/sources/06.md`): `config.wrkqEndpoint` and raspd's project-registry fallback,
 `listener: aspd` lines from `cardo aspd` calls, `rpc.request`'s `fallbackDetail`, `code`, `message` and `relay:
 upstream_failed`, a `parse_error` frame's op `unmatched`, and Antigravity compiles being raspd-native.

@@ -1,6 +1,6 @@
 # 7. Releases and publish
 
-Two delivery paths leave this repo. An **ASP release** is an immutable directory (bun-compiled `aspd`, `aspc-facade`,
+Three delivery paths leave this repo; the third, `just aspd-deploy-windows`, belongs to the Windows worker (feature 6). An **ASP release** is an immutable directory (bun-compiled `aspd`, `aspc-facade`,
 `harness-broker`, `agent-harness`; cargo-built `raspd`, the Rust front door, and `harness-broker-experimental`, the Rust
 broker; `libexec/`, `assets/`, `release.json`)
 that aspd serves. The **published package
@@ -26,7 +26,8 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   `rbuild: running on build1:<clone>` and `rbuild: pulled …/aarch64-apple-darwin/release/raspd`). rbuild falls back to a
   local build when build1 is unreachable, and `RBUILD_LOCAL=1` or `~/.rbuild-off` forces local; elsewhere it builds
   with local cargo. A Linux build is a supported shape since dfa8e838 (`release.json` `platform: linux`; raspd pulls the
-  Linux-only `icu_collator` crates that `Cargo.lock` pins, never compiled into a darwin build). `platform` and
+  Linux-only `icu_collator` crates that `Cargo.lock` pins, never compiled into a darwin build). A Windows release has no shell launchers, no Rust broker and two worker bindings, and ships
+  raspd as `libexec/aspd.exe` (source, `scripts/asp-release/build.ts#workerRouting`). `platform` and
   `architecture` are recorded only: nothing in install or activation compares them with the host (source,
   `scripts/asp-release/build.ts#buildRelease`; 2026-11-30). The commit reaches raspd through
   `--config env.RASPD_SOURCE_COMMIT`, and a rebuild at another commit
@@ -39,6 +40,12 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   `asp-release.ts build --codex-canary|--claude-hrcpty-canary|--claude-tmux-canary rust` moves that driver's default
   instead, one at a time (`select only one worker canary`, `expected --codex-canary rust`, both exit 1 before any
   build); no recipe builds a canary (2026-12-07, `T-15950/07-releases/drive.txt`; a full canary build is source only).
+- **Windows raspd (2ce3bbd9).** `just build-raspd-windows <commit> <absolute output file>` cross-builds `raspd.exe` with
+  local `cargo xwin` from a `git archive` of the commit and prints its SHA-256 (46 s in the clone on 2026-12-14, a PE32+
+  binary naming the commit). It refuses `Expected absolute output file`, `Source checkout must be clean` and `Expected full
+  commit on origin/main`. `asp-release.ts build --raspd-windows <file> --raspd-sha256 <hex>` feeds it to a Windows build;
+  elsewhere the pair refuses `Windows raspd input is required exclusively for Windows releases`, exit 1, before the output
+  root is made (`T-16552/07-releases/drive.txt`).
 - **Build-root retention (c96e0364).** After a successful build the output root is pruned to the newest 5 releases,
   the one just built and any release a running process names (`pruneReleases`; stderr
   `[asp-release] retention {kept, removed, inUse, failed}`). Only names matching the release-id
@@ -63,14 +70,15 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
 - `just conform-aspd <release> <workdir> <artifact_dir>` (d6417322, `conformance/aspd/run.py`): grades a built
   release's raspd observation kernel with cardo's wire and embed suites at the cardo commit `Cargo.lock` pins (since
   f5a5fc73; it matches the cached checkout by its commit, not the directory name). It needs python3 and that commit in
-  `~/.cargo/git/checkouts/cardo-*/` (refuses `Cargo checkout for cardo <rev> missing` otherwise). It starts its own raspd with `--kernel-root <workdir>/var --kernel-instance conformance` (`conformance/aspd/profile.py#AspdProfile.serve_argv`,
+  `~/.cargo/git/checkouts/cardo-*/` (refuses `Cargo checkout for cardo <rev> missing` otherwise), plus local cargo: since
+  1fb2805e each run builds `cardo-proof` into its workdir (52 s in all on 2026-12-14). It starts its own raspd with `--kernel-root <workdir>/var --kernel-instance conformance` (`conformance/aspd/profile.py#AspdProfile.serve_argv`,
   `conformance/aspd/embed_profile.py#make_profile`), so it never touches the system kernel record. Output: `cardo=<rev> release=… protocol=3`, a
-  `cardo-cli=<path> version=…` line naming the installed `cardo` CLI (`lattice-v1.27-7-g7de52c4` on 2026-12-07, newer
-  than the 9f442403 pin), the green count and the embed results (`record`, `standard_ops`, `surface`, `log` pass;
-  `reload` n/a); about 4 s. **Red since 1fc9bf92 (product gap T-15951):** `aspd: 7/9 green, 22 n/a`, exit 1.
-  `aspd.catalogAgentInspection` fails `discovery` (its input schema is not an object), and `held_answers` has no
-  `AspdProfile.held_fixture`. Release 45531d80, the installed one before it, is 8/8 green under the same suite (2026-12-07,
-  `T-15950/07-releases/drive-conform-bisect.txt`).
+  `cardo-cli=<path> version=…` line naming the installed `cardo` CLI (`lattice-v1.30-1-g8fbc6bb` on 2026-12-14, older
+  than the 49ae64c pin), the green count and the embed results (`record`, `standard_ops`, `surface`, `log` pass;
+  `reload` n/a). A build of HEAD is green: `aspd: 9/9 green, 22 n/a`, exit 0 (2026-12-14). The 7/9 red of releases from
+  1fc9bf92 on (T-15951) ended with 1fb2805e.
+  **Grade a release from a clone at its own commit.** The suite comes from the checkout's cardo pin, so HEAD's suite reads
+  the deployed ff5d3168 as 7/9: it answers protocol 3.11, not 3.12 (`T-16552/07-releases/conform-deployed.out`).
 - `bun run check:packs`: packs the 15 boundary packages through the publisher's staged copy and prints `PASS
   <pkg>` (stops at the first `FAIL`); no registry, never writes the checkout.
 - `just install [no-sync=1] [force-sync=1] [force-link=1]`: depends on `check-manager-space`, then clean, `bun
@@ -81,7 +89,7 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   via `wrkc`), then build, install, `aspd-service.ts log-dir` (`var/logs/agent-spaces`) and `aspd-activate` a system
   aspd release (which needs cargo): on the fronted system namespace that re-copies and re-signs `var/aspd/bin/*` and
   restarts both supervisor jobs (launchd on macOS, the systemd user units on Linux; raspd only once the namespace is
-  sole). Its post-check (justfile:514) reads only `runningEqualsSelected` and
+  sole). Its post-check (justfile:534) reads only `runningEqualsSelected` and
   `serving.release.sourceCommit == HEAD`, not `bin/raspd`'s compiled-in commit or the signature (feature 6). Operator-scale; not part of a verification drive unless the task says so.
 
 ## How to get to it
@@ -107,8 +115,9 @@ for n in 1 2 3 4 5 6; do mkdir <scratch>/release-build/asp-00000000000$n-2020010
 just build-asp-release <scratch>/release-build 2> rb.err                       # ok, sourceCommit = clone HEAD; rb.err: two rbuild pulls, retention
 <scratch>/release-build/<id>/libexec/raspd --version                           # raspd 0.1.0 (<clone HEAD>)
 grep -o 'rev = "[0-9a-f]*"' crates/Cargo.toml; ls -d ~/.cargo/git/checkouts/cardo-*/<rev7>   # the pinned cardo rev is cached
-just conform-aspd <scratch>/release-build/<id> <scratch>/conform-work <artifact_dir>/07-releases/conform   # 7/9 until T-15951, then all green; embed pass
+just conform-aspd <scratch>/release-build/<id> <scratch>/conform-work <artifact_dir>/07-releases/conform   # 9/9 green; embed pass
 <scratch>/release-build/<id>/harness-broker-experimental drivers --json        # codex-app-server, claude-code-hrcpty, claude-code-tmux
+just build-raspd-windows $(git rev-parse origin/main) <scratch>/r.exe           # PE32+, sha256 printed; needs cargo-xwin
 just publish-dev-dry-run; git status --porcelain | wc -l                      # SKIPPED 22 or 22 DRY_RUN lines; 0
 just publish-canonical-dry-run | grep -c '^DRY_RUN'                            # 22 on the clone's origin/main (the checkout's local main); off it: "not contained by … origin/main", exit 1
 touch zz && bun scripts/publish-local-verdaccio.ts --channel canonical --dry-run; rm zz   # clean source tree refusal, exit 1
@@ -132,15 +141,15 @@ env PATH=$HOME/.bun/bin:/usr/bin:/bin bun scripts/asp-release.ts build --output-
 - `inspect-asp-release` reports `aspc-facade` and `raspd` with `embeddedIdentity: false`; `aspd`, `harness-broker`,
   `agent-harness` and `harness-broker-experimental` carry an embedded identity (2026-12-07).
 - **Installed releases accumulate.** Activation no longer prunes `var/aspd/releases` (4268d112, feature 6), so each
-  `just install` adds one: 20 releases, 7.5 GB on 2026-12-07. Reclaiming them is an operator decision.
+  `just install` adds one: 30 releases, 11 GB on 2026-12-14. Reclaiming them is an operator decision.
 - **In a scratch clone, `origin/main` is the checkout's local `main` branch**, not GitHub's. When the canonical
   checkout sits on another branch (`prae-rev1` for P-00919 on 2026-11-02) its local `main` lags, so a clone at its HEAD
   refuses `Canonical publication source <sha> is not contained by freshly fetched origin/main`, exit 1, even though
   GitHub `main` held that commit minutes later and `just install` activated it (10:04Z). Read that refusal as a clone
   artifact; `git checkout --detach origin/main` in the clone lists the 22 (`T-12323/07-releases/drive.txt`).
 
-- The cardo pin in `crates/Cargo.toml` moves often (9f442403, lattice-v1.27, wire protocol 3.11 since 45531d80). max3's
-  `~/.cargo/git` had it on 2026-12-07; a pass after a new pin may find it missing and need ssh to GitHub for the first
+- The cardo pin in `crates/Cargo.toml` moves often (49ae64c2, lattice-v1.33, wire protocol 3.12 since 45728064). max3's
+  `~/.cargo/git` had it on 2026-12-14; a pass after a new pin may find it missing and need ssh to GitHub for the first
   build. Check with `ls -d ~/.cargo/git/checkouts/cardo-*/<rev7>` before the build.
 - rbuild only mirrors a clone under `$HOME`; one under `/tmp` fails on build1 (`scripts/lib/scratch-release.ts#CLONE_ROOT`).
   The avs scratch root is under `$HOME`.
@@ -152,18 +161,18 @@ env PATH=$HOME/.bun/bin:/usr/bin:/bin bun scripts/asp-release.ts build --output-
 The dirty-tree and relative-root refusals exit 1 with their messages; inspect and install print `ok: true` with
 matching `releaseId` and `sourceCommit` and every executable resolved inside the release, and a second install is a
 no-op; the clone build prints a release whose `sourceCommit` is the clone's HEAD and whose `capabilities` include the
-fixed-exec and `raspd.sole/v1` capabilities, its raspd names that commit, `conform-aspd` grades it green (7/9 until T-15951), and its retention line keeps the build plus the newest planted
+fixed-exec and `raspd.sole/v1` capabilities, its raspd names that commit, `conform-aspd` grades it green, and its retention line keeps the build plus the newest planted
 releases and removes the oldest; the dev dry-run skips or lists every package, the canonical one lists 22 from the clone's `origin/main`
 and refuses a dirty tree and a HEAD off it, semver lists 23, `check:packs` passes 15, and the clone stays
 clean.
 
-Driven 2026-12-07 on a scratch clone of 3f4091d3 (`main`; release asp-3f4091d35ce0-20261207T092241Z-0cc94b in 46 s with
+Driven 2026-12-14 on a scratch clone of cbd5c5f0 (`main`; release asp-cbd5c5f003ca-20261214T092224Z-38382d in 47 s with
 both cargo binaries built on build1, three capabilities, 9 worker bindings, 3 alternatives; retention kept it, the 4
-newest of 6 planted releases and a sleeper-held one, removed the oldest 2; a rebuild at e8ab9ea0 in the same clone
-recompiled raspd with that commit in 22 s; `conform-aspd` 7/9, T-15951; `publish-dev-dry-run` listed 22 because
-`spaces-harness-broker` differs), system release asp-af5ea2080ca9-… (T-15950): `var/wrkq-artifacts/T-15950/07-releases/`
-`drive.txt`, `drive-conform-bisect.txt`, `rb.err`, `rb2.err`, `conform.out`. Not driven: `just install` (operator-scale;
+newest of 6 planted releases and a sleeper-held one, removed the oldest 2; a rebuild at 3bcd167e in the same clone
+recompiled raspd with that commit in 23 s; `conform-aspd` 9/9; `publish-dev-dry-run` listed 22 because
+`spaces-config` differs), system release asp-ff5d3168e997-… (T-16552): `var/wrkq-artifacts/T-16552/07-releases/`
+`drive.txt`, `rb.err`, `rb2.err`, `conform.out`, `conform-deployed.out`. Not driven: `just install` (operator-scale;
 publishes, syncs hrc-runtime and activates the system aspd), rbuild's unreachable-host local fallback (a cold ~150 s
 max3 cargo build; source `scripts/asp-release/compile.ts#buildNativeExecutable`), retention's failed-`ps` path (source,
-`scripts/aspd-service/release-retention.ts#runningCommands`), a full canary build, `publish-worktree-dry-run`, and any
+`scripts/aspd-service/release-retention.ts#runningCommands`), a full canary build, a Windows release build or deploy, `publish-worktree-dry-run`, and any
 non-dry-run publish.

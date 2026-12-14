@@ -50,9 +50,9 @@ Scratch or live:
   `asp` process appends usage rows to `<var root>/state/agent-spaces/metrics/{asp-cli,paths}-<day>.ndjson`, and
   `ASP_HOME` alone leaves metrics in the node's production day files. Export `ASP_USAGE_METRICS_VAR_ROOT` in any
   shell that runs `asp` for a drive, live reads included. Isolated aspd namespaces, scratch Codex homes, release
-  builds and a scratch clone all live under the same root, so `avs scratch down` removes them together. A scratch
-  aspd namespace that runs raspd (front-door, sole) must also run with `HOME=<root>/khome` to keep its kernel
-  record at `$HOME/praesidium/var/run/cardo/kernels/aspd.json` separate from the system record. See Gotchas in
+  builds and a scratch clone all live under the same root, so `avs scratch down` removes them together. Run a scratch
+  aspd namespace with `HOME=<root>/khome`, so activation stays off the node's signing keychain and compiles off the
+  real `~/.claude.json`; its kernel record lands in `<ns>/kernel` by itself. See Gotchas in
   [aspd](features/06-aspd.md).
 - **Scratch clone.** Anything that needs a clean tree (`just build-asp-release`) runs in
   `git clone ~/praesidium/agent-spaces <root>/clone`, then `bun install` and `bun run build` there (about 20 s). Never in the shared checkout.
@@ -160,4 +160,4 @@ Product verbs the features drive: `asp` (`run`, `init`, `install`, `build`, `des
 `list`, `path`, `doctor`, `gc`, `gui`, `add`, `remove`, `upgrade`, `diff`, `harnesses`, `resolve-reminder`,
 `self`, `repo`, `spaces`, `resources`, `agent`, `agents`, `token-rent`), `harness-broker` (`run`, `capture`,
 `submission`), `aspc` (`manifest`, `verify-release`), and the `just` recipes `aspd-*`, `*-asp-release`,
-`publish-*`, `install`, `overlay-codex`, `overlay-claude`, `smoke:matrix` (a `bun run` script).
+`conform-aspd`, `build-raspd-windows`, `publish-*`, `install`, `overlay-codex`, `overlay-claude`, `smoke:matrix` (a `bun run` script).

@@ -26,15 +26,15 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   `000-avs-demo 001-defaults` for claude (product gap T-12329). HRC compiles materialize hrcpty seats as `claude`/`codex`
   (live clod and smokey bundles), so this hits only the direct CLI (2026-11-02, `T-12323/02-install-build/drive.txt`).
   Three shared spaces gate on `supports` now: `defaults` (claude, agent-harness), `prae-only` and `seat-asks` (claude,
-  codex, agent-harness; composed by mable and heather), so a direct hrcpty install drops all three (2026-11-30,
+  codex, agent-harness; `seat-asks` is in 16 profiles on 2026-12-14), so a direct hrcpty install drops all three (2026-11-30,
   `T-14890/02-install-build/drive.txt`).
 - `--harness antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) are accepted but the TS compiler refuses them: `✘ unsupported_harness:
   Antigravity compilation requires raspd.`, exit 1, nothing written (2026-11-23, `T-14445/02-install-build/drive.txt`).
   Only raspd compiles Antigravity seats, into `ASP_HOME/antigravity-bundles/` and `antigravity-homes/`, not
   `codex-homes/`. raspd filters `supports` on the exact id, so neon's bundles carry neither `defaults` (supports claude,
   agent-harness) nor `prae-only` (claude, codex, agent-harness) (read-only, source note `T-14445/sources/02.md`). neon's
-  newest bundle on 2026-12-07 holds `console-defaults`, `praesidium-broker`, `praesidium-defaults` and `worker-defaults`
-  (`T-15950/02-install-build/drive.txt`).
+  newest bundle on 2026-12-14 holds `chrome-devtools`, `console-defaults`, `praesidium-broker`, `praesidium-defaults` and
+  `worker-defaults` (`T-16552/02-install-build/drive.txt`).
 - Plain `install` reuses the existing lock's selector graph (T-11963); only `asp upgrade` (`--update` without ids)
   re-resolves. It validates the lock first: a reordered `loadOrder` refuses `Inconsistent lock load order for target
   demo; run a full update`, exit 1. A partial install (`--targets`, add, remove, run) that would change a shared space
@@ -54,7 +54,9 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   it, and an `--approved-plan` from another ASP_HOME each refuse, exit 1 (2026-12-07,
   `T-15950/02-install-build/cmds-new.txt`, planted homes). Closed oversized log families can rotate in place and matching closed cache files can share APFS
   blocks. For reachability rules, per-home output and the daily launch job, see [Codex home maintenance](../../../../../docs/codex-home-maintenance.md).
-- `asp init [-t name] [--force]`: a new `project-agents.toml` with one target composing `space:defaults@dev`.
+- `asp init [-t name] [--force]`: a new `project-agents.toml` with one target composing `space:defaults@dev`. Beside a
+  legacy `asp-targets.toml` it refuses (`Use --force to overwrite`, exit 1), and `--force` overwrites the legacy file.
+  `add` and `remove` edit the legacy file in place too; nothing migrates it (2026-12-14, `T-16552/02-install-build/drive.txt`).
 - `asp add <ref> --target t [--no-install]` / `asp remove <id> --target t [--no-install]`: edit only the target's
   compose list (comments kept), then install that target; other targets keep their lock entries. `add` validates
   and resolves the ref before writing: a malformed ref refuses `Invalid space reference` (exit 2), a missing space
@@ -123,6 +125,13 @@ mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat project-agent
   `$HOME/.asp` (`core/config/src/orchestration/install.ts#ensureRegistry` calls `ensureAspHome()` with no argument). Drive with `env -u ASP_HOME HOME=<tmp>`
   (2026-11-16, `T-13644/02-install-build/drive.txt`).
 
+- **A Codex bundle keeps the default model it was built with** (product gap T-16554). The default (`gpt-6.1-terra` since
+  2c135c59, `gpt-5.6-terra` before) goes into `codex.home/config.toml` but not into the bundle fingerprint
+  (`core/config/src/orchestration/materialize-target.ts#computeTargetFingerprint`). A bundle installed from 2c135c59~1 still
+  says `gpt-5.6-terra` after an install from HEAD into the same ASP_HOME; a fresh ASP_HOME gets the new one. It matters
+  only for a direct launch with no model, which passes no `--model`; HRC passes it (2026-12-14,
+  `T-16552/02-install-build/cmds-new2.txt`).
+
 ## Proven when
 
 `asp install` writes a lock naming both targets and the probe skill appears in each harness layout; the claude
@@ -131,11 +140,11 @@ project-space plugins); `gc --dry-run` deletes nothing and prints both locks und
 it, and `--scope-roots` keeps reachable homes and verifies archives before retiring unreachable ones. `upgrade` updates
 both targets. The add/remove legs keep the other target locked, leave the file unchanged on failure and keep its comments.
 
-Driven 2026-12-07 on scratch `t-15950` against checkout 3f4091d3 (T-15950):
-`var/wrkq-artifacts/T-15950/02-install-build/drive.txt` (every T-14890 leg rerun; T-11377, T-12329 and T-13647
+Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
+`var/wrkq-artifacts/T-16552/02-install-build/drive.txt` (every T-15950 leg rerun; T-11377, T-12329 and T-13647
 reproduce; scope-root maintenance on planted homes retired the one old unreachable home, verified its archive and kept
-the reachable, young, open and ambiguous ones; the no-lock `build` leg fetched the shared root once, at 09:22:33Z, and
-`cmds-fetch.txt` reproduces that on a clone). Source only: the `add`/`remove`
+the reachable, young, open and ambiguous ones; the no-lock `build` fetched the agents clone, not the shared root; new: the
+legacy-manifest and default-model legs). Source only: the `add`/`remove`
 reinstall fetch (driven with `--no-install` to keep the shared root unwritten), the bundle prune constants
 (`core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_RETAIN_RECENT` and
 `core/config/src/store/gc.ts#DEFAULT_BUNDLE_VERSION_MIN_AGE_MS`: keep 3, 15 min), and scope-root log rotation and APFS

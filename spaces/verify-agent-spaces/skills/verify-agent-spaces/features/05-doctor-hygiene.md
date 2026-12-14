@@ -62,16 +62,20 @@ sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
 
 ## Gotchas
 
+- **`asp doctor` fails on the canonical project** (product gap T-16553): its model audit looks the profile's model up without
+  resolving families, so cody (`astra`), foundry and faber (`sol`) read `unsupported`, `Some checks failed`, exit 1, while
+  `asp run` launches all three. A scratch passes because its targets have no profile
+  (`drivers/execution/src/run/model-audit.ts#classifyModel`; 2026-12-14, `T-16552/05-doctor-hygiene/drive.txt`).
 - `asp lint --hygiene <space dir>` scans 0 units and passes, even with `--strict`. Point it at a skill directory,
   an agent root or `var/agents`, never at a space root.
-- The `claude-code-hrcpty` broker driver's invocations carry `launch.systemPromptFile` (1307/1307 on 2026-12-07) and
-  report harness `claude-code`, so hrcpty Claude seats price like tmux ones. `antigravity-cli-hrcpty` (23/23) prices the same way with harness `antigravity-cli`: neon matched `rent-check.py` exactly
-  (2026-12-07, `T-15950/05-doctor-hygiene/drive.txt`). token-rent prices any agent HRC still has invocation rows
+- The `claude-code-hrcpty` broker driver's invocations carry `launch.systemPromptFile` (1095/1095 on 2026-12-14) and
+  report harness `claude-code`, so hrcpty Claude seats price like tmux ones. `antigravity-cli-hrcpty` (74/74) prices the same way with harness `antigravity-cli`: neon matched `rent-check.py` exactly
+  (2026-12-14, `T-16552/05-doctor-hygiene/drive.txt`). token-rent prices any agent HRC still has invocation rows
   for; HRC's own retention, not `var/agents`, decides which archived agents appear (larry and slugger had none on
-  2026-11-30; smokey and curly still did). The HRC driver mix on 2026-12-07:
-  `claude-code-hrcpty` 1307 and `codex-app-server` 6612 are live (codex prices through its AGENTS.md);
-  `codex-desktop` 113, `claude-desktop` 27, `foundry-resident` 219 (last row 12-01; foundry now prices as codex) and the
-  new `antigravity-acp` 2 carry no prompt file, so an agent with only those is unpriced; `claude-code-tmux` 14 prices.
+  2026-11-30; smokey and curly still did). The HRC driver mix on 2026-12-14:
+  `claude-code-hrcpty` 1095 and `codex-app-server` 2466 are live (codex prices through its AGENTS.md);
+  `codex-desktop` 116, `claude-desktop` 16, `foundry-resident` 58 (last row 12-01; foundry now prices as codex) and
+  `antigravity-acp` 2 carry no prompt file, so an agent with only those is unpriced; `claude-code-tmux` 14 prices.
 - A seat's own newest invocation is the one priced while its prompt file exists, so `token-rent --agent <you>`
   shows this seat's task context (`Task ID: T-…`) as a layer.
 - `asp doctor`'s `Shared spaces root found` row is the agents root (`~/praesidium/var/agents`); its `--json` check
@@ -94,10 +98,11 @@ sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
 root returns findings with file:line and on the probe skill scans 1 unit; token-rent prices every agent whose
 newest invocation carries a prompt (claude and codex drivers in the count above), and `residentTokens` equals the
 sum of `ceil(section chars / 4)` over the priced text for claude agents and codex agents (the codex ones over their
-context block only). `asp harnesses --json` lists `gpt-6.1-terra` for agent-harness, codex and codex-hrcpty
-(e3bb1213).
+context block only). `asp harnesses --json` lists `gpt-6.1-terra` (e3bb1213) and `gpt-6.3-astra` (a8eeab1c) for
+agent-harness, codex and codex-hrcpty, and gives codex and codex-hrcpty the default `gpt-6.1-terra` (2c135c59); it never
+lists family names.
 
-Driven 2026-12-07 on scratch `t-15950` against checkout 3f4091d3 (T-15950):
-`var/wrkq-artifacts/T-15950/05-doctor-hygiene/drive.txt` (doctor, harnesses 8/8 with claude 2.1.337 and codex 0.174.0,
-hygiene, baseline and judge refusals; T-11378 reproduces; token-rent on the live HRC DB in seconds, 23 of 26 agents
-priced, with clod, mable, cody, foundry and neon equal to `rent-check.py`).
+Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
+`var/wrkq-artifacts/T-16552/05-doctor-hygiene/drive.txt` (doctor on the scratch and, red, on the canonical project;
+harnesses 8/8 with claude 2.1.346 and codex 0.177.4; hygiene, baseline and judge refusals; T-11378 reproduces; token-rent on
+the live HRC DB, 20 of 23 agents priced, with clod, mable, cody, foundry and neon equal to `rent-check.py`).
