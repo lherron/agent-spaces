@@ -131,20 +131,19 @@ pub(super) fn emit_claude(
     }
     args.extend(["--setting-sources".into(), String::new()]);
     args.extend(["--settings".into(), bundle.settings_path.clone()]);
+    // By file, never inline: argv is what `pkill -f` and `ps` match, and the
+    // prompt quotes the commands it teaches, so an agent's pattern for its own
+    // process would match every seat. Windows also caps a command line at 32K.
     if let Some(sp) = &plan.system_prompt
-        && let Some(content) = sp.prompt.as_deref().filter(|c| !c.is_empty())
+        && sp.prompt.as_deref().is_some_and(|c| !c.is_empty())
+        && let Some(path) = &system_prompt_path
     {
         let flag = if sp.append {
-            "--append-system-prompt"
+            "--append-system-prompt-file"
         } else {
-            "--system-prompt"
+            "--system-prompt-file"
         };
-        // CreateProcess counts the entire command line against its 32K
-        // UTF-16 limit. A normal agent's system prompt alone can exceed it.
-        match system_prompt_path.as_ref() {
-            Some(path) if cfg!(windows) => args.extend([format!("{flag}-file"), path.clone()]),
-            _ => args.extend([flag.into(), content.to_owned()]),
-        }
+        args.extend([flag.into(), path.clone()]);
     }
     args.extend(extra);
 

@@ -3,7 +3,8 @@
 //! materialization lock files under tmp/locks, the sweep of stale staging
 //! and launch overlays, and the content-addressed system prompt artifact.
 use super::Fwd;
-use super::fs_tree::{mkdirp, mtime_ms, write};
+use super::fs_tree::{mkdirp, mtime_ms};
+use super::materialize::atomic_write;
 use super::util::{now_ms, random_uuid, sanitize_segment, sha256_hex};
 use crate::reads::jspath::join;
 use std::fs;
@@ -127,7 +128,11 @@ pub fn write_prompt_artifact(artifact_root: &str, content: &str) -> Result<Strin
     let dir = join(&[artifact_root, "system-prompts", &hash[..2], &hash]);
     mkdirp(&dir)?;
     let path = join(&[&dir, "system-prompt.md"]);
-    write(&path, content)?;
+    // Claude reads this path as it starts: never truncate a file a launch may
+    // be reading. The path is the content's hash, so a whole one is kept.
+    if fs::read(&path).ok().as_deref() != Some(content.as_bytes()) {
+        atomic_write(&path, content)?;
+    }
     if let Ok(file) = fs::File::options().write(true).open(&path) {
         let now = std::time::SystemTime::now();
         let _ = file.set_times(fs::FileTimes::new().set_accessed(now).set_modified(now));

@@ -1,4 +1,7 @@
-/** Explicit raspd discovery departures (T-13018 section 3).
+import { createHash } from 'node:crypto'
+
+/** Explicit raspd departures from Bun: discovery (T-13018 section 3), and the
+ * Claude system prompt, which raspd passes by file where Bun put it on argv.
  * Assert both sides' exact values before removing them from the parity diff;
  * report the values, as the runner reports version.frontDoor's declared extra.
  */
@@ -6,6 +9,8 @@ export const REFUSED_CAPABILITIES = [
   'prepareProcessInvocation',
   'prepareProcessInvocationTaskContext',
 ] as const
+
+const PROMPT_FILE_FLAGS = new Set<unknown>(['--system-prompt-file', '--append-system-prompt-file'])
 
 export function takeRaspdDiscoveryDifferences(
   bun: Map<string, unknown>,
@@ -29,6 +34,20 @@ export function takeRaspdDiscoveryDifferences(
         violations.push(`${path}: invalid supported declaration for ${op}: ${value}`)
       declared[path] = { bun: undefined, raspd: value }
       raspd.delete(path)
+    } else if (/\.args\[\d+\]$/.test(path) && PROMPT_FILE_FLAGS.has(value)) {
+      const next = path.replace(/\[(\d+)\]$/, (_, i) => `[${Number(i) + 1}]`)
+      const [inline, file] = [bun.get(next), raspd.get(next)]
+      const hash = createHash('sha256').update(String(inline)).digest('hex')
+      if (
+        `${bun.get(path)}-file` !== value ||
+        !String(file).endsWith(`/system-prompts/${hash.slice(0, 2)}/${hash}/system-prompt.md`)
+      )
+        violations.push(`${path}: ${value} ${file} is not Bun's ${bun.get(path)} by file`)
+      for (const key of [path, next]) {
+        declared[key] = { bun: bun.get(key), raspd: raspd.get(key) }
+        bun.delete(key)
+        raspd.delete(key)
+      }
     }
   }
   return { declared, violations }
