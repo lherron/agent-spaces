@@ -43,7 +43,7 @@ function Initialize-Environment {
     $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json -AsHashtable
     $config.env.ASP_AGENTS_ROOT = "$root\agents"
     $config.env.CLAUDE_CODE_GIT_BASH_PATH = "$env:ProgramFiles\Git\bin\bash.exe"
-    $bins = foreach ($tool in 'claude','codex','muse','pi','bun','jq','git','pwsh','python3') {
+    $bins = foreach ($tool in 'claude','codex','muse','pi','bun','cargo','jq','git','pwsh','python3') {
         $exe = (Get-Command "$tool.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
         if ($tool -eq 'codex' -and !$exe) {
             # npm exposes .cmd and .ps1 shims. ASP_CODEX_PATH must point at
