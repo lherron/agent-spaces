@@ -120,6 +120,38 @@ fn env_key_shaped(k: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// env-keys.ts `WINDOWS_AMBIENT_ENV_KEYS`.
+#[cfg(windows)]
+const WINDOWS_AMBIENT_ENV_KEYS: &[&str] = &[
+    "SYSTEMROOT",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PATHEXT",
+    "COMSPEC",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "COMMONPROGRAMFILES",
+    "COMMONPROGRAMFILES(X86)",
+    "COMMONPROGRAMW6432",
+    "PROGRAMDATA",
+    "ALLUSERSPROFILE",
+    "PUBLIC",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "COMPUTERNAME",
+    "USERDOMAIN",
+    "OS",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_IDENTIFIER",
+    "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION",
+    "NUMBER_OF_PROCESSORS",
+];
+
 /// env-keys.ts `isAmbientEnvKey`.
 fn env_key_ambient(k: &str) -> bool {
     #[cfg(windows)]
@@ -127,10 +159,7 @@ fn env_key_ambient(k: &str) -> bool {
     #[cfg(windows)]
     let k = upper.as_str();
     #[cfg(windows)]
-    if matches!(
-        k,
-        "SYSTEMROOT" | "USERPROFILE" | "APPDATA" | "LOCALAPPDATA" | "PATHEXT" | "COMSPEC"
-    ) {
+    if WINDOWS_AMBIENT_ENV_KEYS.contains(&k) {
         return true;
     }
 

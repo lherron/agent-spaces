@@ -10,6 +10,35 @@
  */
 
 export const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+const WINDOWS_AMBIENT_ENV_KEYS = [
+  'SYSTEMROOT',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'PATHEXT',
+  'COMSPEC',
+  'SYSTEMDRIVE',
+  'WINDIR',
+  'PROGRAMFILES',
+  'PROGRAMFILES(X86)',
+  'PROGRAMW6432',
+  'COMMONPROGRAMFILES',
+  'COMMONPROGRAMFILES(X86)',
+  'COMMONPROGRAMW6432',
+  'PROGRAMDATA',
+  'ALLUSERSPROFILE',
+  'PUBLIC',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'COMPUTERNAME',
+  'USERDOMAIN',
+  'OS',
+  'PROCESSOR_ARCHITECTURE',
+  'PROCESSOR_IDENTIFIER',
+  'PROCESSOR_LEVEL',
+  'PROCESSOR_REVISION',
+  'NUMBER_OF_PROCESSORS',
+]
 export const AMBIENT_ENV_KEYS = new Set([
   'HOME',
   'PATH',
@@ -22,9 +51,9 @@ export const AMBIENT_ENV_KEYS = new Set([
   'TERM',
   'LANG',
   'TZ',
-  ...(process.platform === 'win32'
-    ? ['SYSTEMROOT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'COMSPEC']
-    : []),
+  // Windows system variables: without them MSVC discovery (vswhere under
+  // ProgramFiles(x86)), installers and %windir% lookups fail in a seat.
+  ...(process.platform === 'win32' ? WINDOWS_AMBIENT_ENV_KEYS : []),
 ])
 export const CREDENTIAL_ENV_KEYS = new Set([
   'OPENAI_API_KEY',
