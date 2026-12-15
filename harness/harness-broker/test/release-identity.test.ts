@@ -44,6 +44,7 @@ describe('broker.hello release identity', () => {
       cmd: ['bun', entry, 'run', '--transport', 'unix', '--socket', socketPath],
       cwd: repoRoot,
       env: brokerProcessEnv(),
+      stdin: 'pipe',
       stdout: 'ignore',
       stderr: 'pipe',
     })
