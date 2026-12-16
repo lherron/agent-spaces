@@ -900,6 +900,11 @@ impl Invocation {
             return Ok(false);
         };
         driver.absorbed_prompt = Some(prompt.to_owned());
+        let content = if claude::holds_more_than(prompt, pending.prompt.trim()) {
+            prompt
+        } else {
+            pending.body.as_str()
+        };
         if let Some(manifest) = self.turn_manifests.last_mut()
             && let Some(ids) = manifest["submissionIds"].as_array_mut()
         {
@@ -908,7 +913,7 @@ impl Invocation {
         for (kind, payload) in [
             (
                 "user.message",
-                json!({"role":"user","content":pending.body,"inputId":pending.id}),
+                json!({"role":"user","content":content,"inputId":pending.id}),
             ),
             (
                 "submission.absorbed",

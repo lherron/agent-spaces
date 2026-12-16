@@ -563,7 +563,14 @@ export function createClaudeTurnAttribution(options: {
       }
       drop(item)
       if (!awaitingEcho()) recentDisposedPrompt = prompt
-      return [{ kind: 'absorbed', ...base(item), turnId: activeTurnId }]
+      return [
+        {
+          kind: 'absorbed',
+          ...base(item),
+          ...(holdsMoreThan(prompt, item.content) ? { content: prompt } : {}),
+          turnId: activeTurnId,
+        },
+      ]
     },
 
     observePlainUser(content, raw, human = false): ClaudeAttributionAction[] {
@@ -776,6 +783,20 @@ export function createClaudeTurnAttribution(options: {
 function queueRowText(operation: ClaudeTranscriptQueueOperation): string | undefined {
   if (typeof operation.content !== 'string') return undefined
   return operation.content === '' ? CLAUDE_IMAGE_ONLY_TEXT : operation.content
+}
+
+/**
+ * Whether a prompt holds words beyond the broker's own body. A delivery that
+ * lands while someone is typing reaches Claude joined to their draft; the paste
+ * wrapper and image markers are Claude's, not theirs.
+ */
+function holdsMoreThan(prompt: string, body: string): boolean {
+  return (
+    prompt
+      .replace(body, '')
+      .replace(/<\/?pasted_content[^>]*>|\[Image #\d+\]/g, '')
+      .trim().length > 0
+  )
 }
 
 /**

@@ -5,8 +5,10 @@ use std::{
     io::{self, BufRead, BufReader, Seek, SeekFrom, Write},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
+use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -239,6 +241,18 @@ pub fn event(kind: &'static str, payload: Value, provenance: &Value) -> Event {
             json!({"kind":provenance["normalizer"]["name"],"rawType":raw_type}),
         )
         .field("provenance", provenance.clone())
+}
+
+/// Whether a prompt holds words beyond the broker's own body. A delivery that
+/// lands while someone is typing reaches Claude joined to their draft; the paste
+/// wrapper and image markers are Claude's, not theirs.
+pub fn holds_more_than(prompt: &str, body: &str) -> bool {
+    static MARKERS: LazyLock<Result<Regex, regex::Error>> =
+        LazyLock::new(|| Regex::new(r"</?pasted_content[^>]*>|\[Image #\d+\]"));
+    let rest = prompt.replacen(body, "", 1);
+    MARKERS
+        .as_ref()
+        .is_ok_and(|markers| !markers.replace_all(&rest, "").trim().is_empty())
 }
 
 /// The words of a human message: its text, or `[Image]` when it is only images.
