@@ -155,10 +155,9 @@ The stub, a spinning bridge for the `ulimit -t 3` check and the commands are in 
   release's `libexec/harness-broker` instead, or its Rust broker for the agents the worker policy names.
 - **Don't queue input on a scratch `codex-desktop` invocation.** It probes every daemon socket in
   `/tmp/codex-daemon-<uid>/` to wake the owning one (b8756a51), and those are live Codex daemons (source).
-- Inline from a Claude seat, the leaked `CLAUDE_CODE_*` variables make a child `claude` skip transcript persistence
-  and a real claude-tmux mid-turn check false-negatives (`docs/closeout-evidence.md:49-62`); strip them as above. That doc calls the check `real-claude-tmux-midturn`, which is not a matrix row: `--config real-claude-tmux-midturn` throws `--config
-  must name one of: …`, exit 1 (2026-10-19, `T-11375/08-harness-broker/drive.txt`). `harness/harness-broker/AGENTS.md` still
-  names it and two other rows the matrix lacks, `claude-tmux-ghostmux` and `real-pi-sdk-driver` (2026-12-14).
+- Inline from a Claude seat, the leaked `CLAUDE_CODE_*` variables make a child `claude` skip transcript persistence,
+  so checks that read the transcript false-negative (`docs/closeout-evidence.md`, "Harness broker matrix"); strip
+  them as above.
 - The matrix does not use `~/.bun/bin/harness-broker`; unless `ASP_MATRIX_HARNESS_BROKER_BIN` is set, it spawns `harness/harness-broker/bin/harness-broker.js`
   next to the script, so a run from a scratch clone tests that clone (source, `scripts/pre-hrc-broker-matrix-e2e.ts#runRow`).
   Its hello offers only `harness-broker/0.2` (`:673`), so the shim rows prove 0.2 negotiation; `broker-hello` offers

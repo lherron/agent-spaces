@@ -1,66 +1,53 @@
 ## Harness Broker Smoke
 
-For any harness-broker change, always run the pre-HRC broker MATRIX smoke before
-declaring the work completed. ONE parameterized runner
-(`scripts/pre-hrc-broker-matrix-e2e.ts`) iterates every implemented harness
-configuration, drives the SAME canonical command turn through each, and validates
-the SAME normalized broker event vocabulary. It compiles a `CompiledRuntimePlan`,
-selects the `BrokerExecutionProfile`, verifies plan/profile/spec/start-request
-hashes, and starts the broker via `BrokerClient.startInvocationFromRequest(...)` —
-it never uses the legacy direct-builder path. (The old per-harness scripts —
-`smoke-runtime-contract-broker-{fake,real}-codex` and the phase5
-`real-claude-tmux` / `ghostmux-attach` runners — were retired in favor of this
-matrix once it subsumed them; the active matrix uses
-`compiler/agent-spaces/src/testing/pre-hrc-tmux-allocator.ts` for tmux panes.)
-
-Full matrix (every row gated on availability; each SKIPs cleanly when its
-binary/auth/Ghostty is absent):
+Run the pre-HRC broker matrix before you call any harness-broker change done. From the repository root:
 
 ```bash
-bun run smoke:matrix
+bun run smoke:matrix                         # every row
+bun run smoke:matrix --config fake-codex     # one row, no auth or network
+bun run smoke:matrix --help                  # the current rows and flags
 ```
 
-Single row via the `--config` selector:
+Don't report the change complete unless the matrix passed, or you have said clearly what stopped it from
+running. From inside a Claude seat, clear the inherited session variables first
+(`docs/closeout-evidence.md`, "Harness broker matrix").
 
-```bash
-bun run smoke:matrix --config fake-codex           # deterministic CI (no auth/network)
-bun run smoke:matrix --config real-codex           # real codex app-server (+ auth)
-bun run smoke:matrix --config real-claude-tmux      # real claude, interactive-tmux
-bun run smoke:matrix --config claude-tmux-ghostmux  # real claude + ghostmux operator-attach
-```
+The rows are `scripts/pre-hrc-broker-matrix-e2e.ts#MATRIX_ROW_NAMES`:
 
-Rows: (a) fake-codex (codex-app-server headless against an in-repo fixture), (b)
-real-codex (real `codex`), (c) real-claude-tmux (claude-code-tmux interactive
-against real `claude`), (d) claude-tmux-ghostmux (real ghostmux operator-attach),
-and (e) real-pi-sdk-driver (the installed `harness-broker-pi` binary against the
-real Pi SDK API-key path).
-Codex.app app-server shim experiment (T-04237) is off by default; enable by quitting Codex.app and copying `scripts/codex-app-bundle-wrapper` to `/Applications/Codex.app/Contents/Resources/codex` while `/Applications/Codex.app/Contents/Resources/codex.real` is the real binary.
-Cross-harness floor on every row: compile/select/verify start-contract (hashes +
-route invariants) + ledger integrity (monotonic seq / no dup / normalized vocab
-only) + invocation.started/ready + `assertSharedCommandTurn` on the command turn.
-The matrix also runs the `structured-output` scenario against every broker-managed
-row. Rows whose advertised capabilities include `finalResponse.jsonSchema` and
-`perTurn` must accept a per-turn `responseFormat: { kind: "json_schema" }` input
-and emit exactly one normalized JSON `assistant.message.completed{final:true}`
-plus one `turn.completed`; rows that do not advertise that capability must reject
-the input as `UnsupportedCapability: finalResponse.jsonSchema` before
-`input.accepted`. No row has a `not-applicable` exemption; the Pi SDK driver row
-must produce a real structured-output PASS through the broker capability surface.
-Operator contract — `claude-code-tmux` structured output is WARM-ONLY (T-05156).
-The driver synthesizes enforcement on the in-flight turn (`applyInputNow` appends
-the schema directive; the Stop-hook validates/retries), so the schema only has a
-per-turn vehicle once the runtime is warm. Interactive cold start is launch-argv
-primed, so a `responseFormat: { kind: "json_schema" }` carried on `startRequest.
-initialInput` (cold turn-1) has nowhere to ride and is rejected fail-closed by the
-hrc T-05142 backstop (`response format json_schema cannot be delivered on this
-broker start path`). This is intentional — never honor a schema the start path
-cannot deliver. Unlike `codex-app-server` (which delivers structured output via
-`initialInput`), `claude-code-tmux` requires a warm runtime before a structured
-turn; `real-claude-tmux` (turn 3) and `real-claude-tmux-midturn` cover the warm
-path. Cold-turn-1 parity is deliberately out of scope.
-The runner exercises `harness/harness-broker/bin/harness-broker.js run --transport
-stdio`. Strict mode is on by default: native Codex event names fail the run, and
-the legacy `invocation.permission.request` event is rejected unless the temporary
-`--allow-legacy-permission-event` flag is passed. Do not report a harness-broker
-change as complete unless this smoke has passed, or you have clearly reported the
-blocker that prevented running it.
+| Row | Harness |
+| --- | --- |
+| `fake-codex` | `codex-app-server` against an in-repo fixture |
+| `unix-jsonrpc-ndjson` | the same fixture, always compiled over aspc RPC |
+| `real-codex` | real `codex`, headless |
+| `codex-tui` | real `codex` with its TUI, in tmux |
+| `real-claude-tmux` | real `claude`, in tmux |
+| `real-muse-serve` | real `muse`, headless |
+| `muse-tmux` | real `muse` with its TUI, in tmux |
+
+A row whose binary or tmux is missing fails; nothing is skipped. On a host without one of the real harnesses, run
+the rows it can and name the ones you didn't.
+
+Each row compiles a real plan, starts `harness/harness-broker/bin/harness-broker.js run --transport stdio` (or the
+binary in `ASP_MATRIX_HARNESS_BROKER_BIN`) and sends the plan's own dispatch request. One command turn must then
+meet the event floor in `scripts/pre-hrc-broker-matrix-e2e.ts#verifyBrokerEventFloor`, Codex rows must also report
+a continuation, and the final snapshot must hold no undelivered input.
+
+What the matrix does not cover:
+
+- **hrcpty**, which live seats use. For Claude run `just e2e-hrcpty-driver <out>`; for Codex,
+  `scripts/codex-hrcpty-live-e2e.ts`.
+- **Mid-turn input**, meaning steer, queue and preempt. That is `scripts/admission-matrix.ts`.
+- **Structured output.** The driver tests under `harness/harness-broker/test/` cover it.
+
+## Claude structured output needs a warm runtime
+
+Claude has no schema option at launch, so its driver adds the schema directive to an input sent to a running
+session and checks the answer at the Stop hook. A cold start puts its first prompt on the launch command line,
+where a `responseFormat` has nowhere to ride, so HRC refuses it: `response format json_schema cannot be delivered
+on this broker start path`. This is intentional. Never accept a schema the start path can't deliver.
+`codex-app-server` has no such limit, because it takes the schema with its initial input.
+
+## Codex.app shim experiment
+
+Off by default (T-04237). To enable it, quit Codex.app and copy `scripts/codex-app-bundle-wrapper` to
+`/Applications/Codex.app/Contents/Resources/codex`, with the real binary beside it as `codex.real`.

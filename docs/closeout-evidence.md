@@ -49,16 +49,14 @@ the full matrix or `--config <name>` for one row. Follow the
 A shell inside Claude Code can leak `CLAUDE_CODE_CHILD_SESSION`,
 `CLAUDE_CODE_SESSION_ID`, and `CLAUDECODE` into the child Claude process.
 The child then treats itself as nested and skips persisting its transcript.
-The `real-claude-tmux-midturn` row looks for the mid-turn
-`queue-operation`/`enqueue` transcript line, so nested execution can report
-`midturn_user_prompt_capture: got 0` even when the steer enqueued.
+Checks that read that transcript then fail even though the turn worked.
 
 If inline execution is unavoidable, clear the inherited session variables:
 
 ```bash
 env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_CHILD_SESSION \
   -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_EXECPATH -u TMUX \
-  bun run smoke:matrix --config real-claude-tmux-midturn
+  bun run smoke:matrix --config real-claude-tmux
 ```
 
 ### CLI dry-run smoke

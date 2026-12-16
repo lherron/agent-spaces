@@ -1,8 +1,7 @@
 /**
  * Reusable ghostmux operator-drive primitives (T-01667).
  *
- * Holds the operator-drive logic (formerly the standalone phase5 ghostmux-attach
- * gate, now retired) so the matrix `claude-tmux-ghostmux` row drives a real
+ * Holds the operator-drive logic so a live script drives a real
  * Ghostty surface the SAME way an operator does: literal text -> 250ms pause ->
  * separate Enter (the canonical hrc-runtime idiom that defeats Claude's TUI
  * paste-burst classifier, which would otherwise swallow the Enter). No
