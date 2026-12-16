@@ -46,7 +46,7 @@ to stop a running gate.
   working with Pi.
 
 Every ASP owner-surface change must state in its delivery evidence
-"projected in the praesidium kernel or declared human-only" (strangler rule S3).
+"projected in the praesidium kernel or declared human-only".
 Include the concrete `prae describe <type>` or document readback showing the
 changed field or operation. For human-only coverage, cite the explicit ruling
 and scope.
