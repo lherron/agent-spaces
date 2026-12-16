@@ -211,7 +211,7 @@ impl Invocation {
         match raw {
             "SessionStart" => self.claude_session(session, &provenance)?,
             "UserPromptSubmit" => {
-                self.claude_prompt(hook["prompt"].as_str().unwrap_or(""), &provenance)?
+                self.claude_prompt(&claude::human_text(&hook["prompt"]), &provenance)?
             }
             "Stop" => {
                 return self.claude_stop_hook(hook, envelope.get("mailStopDecision"), &provenance);
@@ -657,8 +657,26 @@ impl Invocation {
                 }
                 Some("user") => self.claude_user(&row, &provenance)?,
                 Some("attachment") if row["attachment"]["type"] == "queued_command" => {
-                    let prompt = claude::text(&row["attachment"]["prompt"]);
-                    self.claude_absorb(&prompt, &provenance)?;
+                    let attachment = &row["attachment"];
+                    let prompt = claude::human_text(&attachment["prompt"]);
+                    if !self.claude_absorb(&prompt, &provenance)?
+                        && attachment["origin"]["kind"] == "human"
+                        && !prompt.is_empty()
+                    {
+                        // A person sent this mid-turn; no broker submission owns it.
+                        self.claude
+                            .as_mut()
+                            .ok_or_else(missing_driver)?
+                            .absorbed_prompt = Some(prompt.clone());
+                        self.emit(
+                            claude::event(
+                                "user.message",
+                                json!({"role":"user","content":prompt}),
+                                &provenance,
+                            )
+                            .optional_field("turnId", self.turn_id.as_deref()),
+                        )?;
+                    }
                 }
                 Some("queue-operation") => self.claude_queue(&row, &provenance)?,
                 _ => {}
@@ -750,16 +768,25 @@ impl Invocation {
 
     fn claude_user(&mut self, row: &Value, evidence: &Value) -> io::Result<()> {
         let content = &row["message"]["content"];
-        let text = claude::text(content);
+        let human = row["origin"]["kind"] == "human" && row["isMeta"] != true;
+        let text = if human {
+            claude::human_text(content)
+        } else {
+            claude::text(content)
+        };
         if matches!(self.state, State::Ready | State::TurnStart) {
             let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
             // Claude can fire UserPromptSubmit during the prior turn, then
             // drain the queue into a fresh turn without firing a second hook.
             // Dequeue plus the matching native user row is the next bracket.
-            let matches_dequeue = driver
-                .dequeued
-                .front()
-                .is_some_and(|dequeued| !dequeued.is_empty() && text.contains(dequeued.trim()));
+            // Claude names no text for a message it queued as content blocks.
+            let matches_dequeue = driver.dequeued.front().is_some_and(|dequeued| {
+                if dequeued.is_empty() {
+                    human && !text.is_empty()
+                } else {
+                    text.contains(dequeued.trim())
+                }
+            });
             if row["isMeta"] == true || !matches_dequeue {
                 return Ok(());
             }
@@ -796,6 +823,10 @@ impl Invocation {
             return Ok(());
         }
         let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
+        // The hook already opened this prompt's turn, so its dequeue is spent.
+        if human && driver.dequeued.front().is_some_and(String::is_empty) {
+            driver.dequeued.pop_front();
+        }
         if driver
             .absorbed_prompt
             .take()
@@ -815,10 +846,9 @@ impl Invocation {
         let driver = self.claude.as_mut().ok_or_else(missing_driver)?;
         match row["operation"].as_str() {
             Some("enqueue") => {
-                let content = claude::text(&row["content"]);
-                if !content.is_empty() {
-                    driver.native_queue.push_back(content);
-                }
+                driver
+                    .native_queue
+                    .push_back(claude::human_text(&row["content"]));
             }
             Some("dequeue") => {
                 if let Some(prompt) = driver.native_queue.pop_front() {
@@ -826,11 +856,12 @@ impl Invocation {
                 }
             }
             Some("remove") => {
-                let content = claude::text(&row["content"]);
-                if let Some(index) = driver
-                    .native_queue
+                let content = claude::human_text(&row["content"]);
+                let queue = &driver.native_queue;
+                if let Some(index) = queue
                     .iter()
                     .position(|prompt| prompt == &content)
+                    .or_else(|| queue.iter().position(String::is_empty))
                 {
                     driver.native_queue.remove(index);
                 }

@@ -9,10 +9,11 @@ import type { DriverContext } from '../driver'
 import { asRecord as asHookRecord, getString } from '../hook-json'
 import { CLAUDE_CODE_TMUX_DRIVER_KIND, type ClaudeCodeHookEventNormalizer } from './hook-events'
 import { CLAUDE_STOP_HOOK_FEEDBACK_PREFIX } from './native-types'
-import type {
-  ClaudeAttributionAction,
-  ClaudeTranscriptQueueOperation,
-  ClaudeTurnAttribution,
+import {
+  type ClaudeAttributionAction,
+  type ClaudeTranscriptQueueOperation,
+  type ClaudeTurnAttribution,
+  claudeMessageText,
 } from './turn-attribution'
 
 /** The driver's provenance-stamping emit seam. */
@@ -83,6 +84,16 @@ export function createClaudeAttributionEventSink(options: {
           emit(
             'user.message',
             { content: action.content, turnId: action.turnId },
+            extra(action.turnId)
+          )
+          break
+        case 'recorded':
+          emit(
+            'user.message',
+            {
+              content: action.content,
+              ...(action.turnId !== undefined ? { turnId: action.turnId } : {}),
+            },
             extra(action.turnId)
           )
           break
@@ -166,7 +177,11 @@ export function createClaudeAttributionEventSink(options: {
       const attachment = asHookRecord(entry['attachment'])
       if (getString(attachment, 'type') !== 'queued_command') return false
       return emitActions(
-        attribution.observeQueuedCommand(getString(attachment, 'prompt'), entry),
+        attribution.observeQueuedCommand(
+          claudeMessageText(attachment['prompt']),
+          entry,
+          isHumanOrigin(attachment)
+        ),
         'queued_command'
       )
     }
@@ -201,7 +216,7 @@ export function createClaudeAttributionEventSink(options: {
     }
     if (userObservation?.kind === 'prompt') {
       return emitActions(
-        attribution.observePlainUser(userObservation.content, entry),
+        attribution.observePlainUser(userObservation.content, entry, isHumanOrigin(entry)),
         'transcript.user'
       )
     }
@@ -254,10 +269,21 @@ function classifyTranscriptUserEntry(
     .filter((part): part is string => part !== undefined)
     .join('')
     .trim()
-  return text === '[Request interrupted by user]' ||
+  if (
+    text === '[Request interrupted by user]' ||
     text === '[Request interrupted by user for tool use]'
-    ? { kind: 'interrupted' }
-    : undefined
+  ) {
+    return { kind: 'interrupted' }
+  }
+  // Claude also writes block rows nobody typed: skill bodies, image sources.
+  if (!isHumanOrigin(entry) || entry['isMeta'] === true) return undefined
+  const prompt = claudeMessageText(content)
+  return prompt === undefined ? undefined : { kind: 'prompt', content: prompt }
+}
+
+/** Claude marks what a person (or the broker typing for one) submitted. */
+function isHumanOrigin(record: Record<string, unknown>): boolean {
+  return getString(asHookRecord(record['origin']), 'kind') === 'human'
 }
 
 function userRowText(entry: Record<string, unknown>): string | undefined {

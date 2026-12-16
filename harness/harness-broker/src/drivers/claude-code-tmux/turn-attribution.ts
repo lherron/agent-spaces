@@ -1,8 +1,20 @@
 import type { InputId, TurnId } from 'spaces-harness-broker-protocol'
 
+/**
+ * What an image-only message says: Claude's hook and queue rows carry an empty
+ * string for it, so every source is read as this one body.
+ */
+export const CLAUDE_IMAGE_ONLY_TEXT = '[Image]'
+
 type PendingSubmission = {
   submissionId: string
   content: string
+  /**
+   * Claude queued this without naming its text. It writes a content-less
+   * enqueue for a message it holds as content blocks (remote control, images);
+   * the text arrives on a later remove, prompt hook or user row.
+   */
+  bodyUnknown: boolean
   allocatedTurnId?: TurnId | undefined
   inputId?: InputId | undefined
   sawEnqueue: boolean
@@ -46,6 +58,11 @@ export type ClaudeAttributionAction =
    * the transcript record for the prompt text.
    */
   | { kind: 'prompt-echo'; content: string; turnId: TurnId }
+  /**
+   * A human message whose submission could not be attributed. Its words are
+   * still conversation: uncertain attribution never costs the text.
+   */
+  | { kind: 'recorded'; content: string; turnId?: TurnId | undefined }
   | (SubmissionActionBase & {
       kind: 'cancelled'
       reason: 'recalled' | 'teardown'
@@ -81,8 +98,13 @@ export interface ClaudeTurnAttribution {
   /** Drop a broker submission whose pane write was rejected before landing. */
   cancelBrokerSubmission(submissionId: string): void
   observeQueueOperation(operation: ClaudeTranscriptQueueOperation): ClaudeAttributionAction[]
-  observeQueuedCommand(prompt: string | undefined, raw: unknown): ClaudeAttributionAction[]
-  observePlainUser(content: string, raw: unknown): ClaudeAttributionAction[]
+  /** `human` is Claude's own origin mark: an unattributed human message is still recorded. */
+  observeQueuedCommand(
+    prompt: string | undefined,
+    raw: unknown,
+    human?: boolean
+  ): ClaudeAttributionAction[]
+  observePlainUser(content: string, raw: unknown, human?: boolean): ClaudeAttributionAction[]
   observeInterrupt(
     raw: unknown,
     context?: { precededByStopHookCancelled?: boolean | undefined }
@@ -107,8 +129,18 @@ export function createClaudeTurnAttribution(options: {
   let recentDisposedPrompt: string | undefined
   /** Whether {@link recentDisposedPrompt} was disposed on a HOOK record. */
   let recentDisposedPromptFromHook = false
-  /** A late enqueue of the hook-executed prompt was seen; its dequeue is owed. */
-  let lateQueueRecordPending = false
+  /**
+   * A late enqueue of the hook-executed prompt was seen; its dequeue is owed.
+   * A `bodyless` one only might be: if the prompt's user row arrives before
+   * that dequeue, the enqueue was the next message, still waiting in the queue.
+   */
+  let lateQueueRecord: 'named' | 'bodyless' | undefined
+  /** Absorbed on the attachment alone; Claude's own `remove` row is still to come. */
+  const absorbedBeforeRemove: string[] = []
+
+  /** The hook executed the active turn's prompt and its `user` row is still owed. */
+  const awaitingEcho = (): boolean =>
+    recentDisposedPromptFromHook && recentDisposedPrompt !== undefined && activeTurnId !== undefined
 
   const nextHumanSubmissionId = (): string => {
     submissionCounter += 1
@@ -124,6 +156,7 @@ export function createClaudeTurnAttribution(options: {
     const item: PendingSubmission = {
       submissionId: init.submissionId ?? nextHumanSubmissionId(),
       content,
+      bodyUnknown: init.bodyUnknown ?? false,
       ...(init.allocatedTurnId !== undefined ? { allocatedTurnId: init.allocatedTurnId } : {}),
       ...(init.inputId !== undefined ? { inputId: init.inputId } : {}),
       sawEnqueue: init.sawEnqueue ?? false,
@@ -149,6 +182,13 @@ export function createClaudeTurnAttribution(options: {
     const index = pending.indexOf(item)
     if (index >= 0) pending.splice(index, 1)
   }
+
+  const queueBodyless = (): void => {
+    createPending('', { sawEnqueue: true, bodyUnknown: true })
+  }
+
+  const firstBodyless = (): PendingSubmission | undefined =>
+    pending.find((item) => item.bodyUnknown && !item.drainPending && !item.removePending)
 
   const settleOutstandingRemovals = (raw: unknown): ClaudeAttributionAction[] => {
     const actions: ClaudeAttributionAction[] = []
@@ -230,7 +270,9 @@ export function createClaudeTurnAttribution(options: {
         : { kind: 'ambiguous', matchKind, candidates }
     }
 
-    const exactMatches = pending.filter((item) => eligible(item) && item.content === content)
+    const exactMatches = pending.filter(
+      (item) => eligible(item) && !item.bodyUnknown && item.content === content
+    )
     if (exactMatches.length > 0) return decide(exactMatches, 'exact', false)
 
     // Substring attribution is deliberately broker-only. Human/local queue
@@ -268,8 +310,32 @@ export function createClaudeTurnAttribution(options: {
     actions: ClaudeAttributionAction[],
     raw: unknown
   ): PendingSubmission | undefined =>
-    pending.find((item) => eligible(item) && item.content === content) ??
+    pending.find((item) => eligible(item) && !item.bodyUnknown && item.content === content) ??
     takeCandidate(promptCandidate(content, eligible), actions, raw)?.item
+
+  /**
+   * Give a content-less queue entry the text a later row named. When the
+   * broker or the prompt hook already tracks that text, the two are one
+   * submission: the tracked one keeps its identity and takes the queue evidence.
+   */
+  const nameBodyless = (bodyless: PendingSubmission, content: string): PendingSubmission => {
+    const tracked = promptCandidate(
+      content,
+      (item) => !item.bodyUnknown && !item.sawEnqueue && !item.drainPending && !item.removePending
+    )
+    if (tracked?.kind !== 'match') {
+      bodyless.content = content
+      bodyless.bodyUnknown = false
+      return bodyless
+    }
+    const item = tracked.item
+    item.sawEnqueue = true
+    item.drainPending = bodyless.drainPending
+    item.drainOperation = bodyless.drainOperation
+    drop(item)
+    pending.splice(pending.indexOf(bodyless), 1, item)
+    return item
+  }
 
   /**
    * Consume a candidate, turning unresolved ambiguity into a diagnostic.
@@ -340,21 +406,30 @@ export function createClaudeTurnAttribution(options: {
       // prompt hook can execute a queued prompt before the broker reads that
       // prompt's own enqueue/dequeue rows. Those rows are a late record of the
       // active turn's prompt, not a new queued input; the user row stays its echo.
-      if (recentDisposedPromptFromHook && activeTurnId !== undefined) {
+      if (awaitingEcho()) {
         if (op === 'enqueue' && operation.content === recentDisposedPrompt) {
-          lateQueueRecordPending = true
+          lateQueueRecord = 'named'
           return []
         }
-        if (op === 'dequeue' && lateQueueRecordPending) {
-          lateQueueRecordPending = false
+        if (op === 'enqueue' && operation.content === undefined && lateQueueRecord === undefined) {
+          lateQueueRecord = 'bodyless'
           return []
         }
+        if (op === 'dequeue' && lateQueueRecord !== undefined) {
+          lateQueueRecord = undefined
+          return []
+        }
+      } else {
+        lateQueueRecord = undefined
+        recentDisposedPrompt = undefined
       }
-      lateQueueRecordPending = false
-      recentDisposedPrompt = undefined
       if (op === 'enqueue') {
-        const content = typeof operation.content === 'string' ? operation.content : undefined
-        if (content === undefined || content.length === 0) {
+        if (operation.content === undefined) {
+          queueBodyless()
+          return []
+        }
+        const content = queueRowText(operation)
+        if (content === undefined) {
           return [warning('Unclassifiable Claude queue enqueue', operation)]
         }
         const actions: ClaudeAttributionAction[] = []
@@ -368,9 +443,9 @@ export function createClaudeTurnAttribution(options: {
       }
 
       if (op === 'remove') {
-        const content = typeof operation.content === 'string' ? operation.content : undefined
+        const content = queueRowText(operation)
         const actions: ClaudeAttributionAction[] = []
-        const item =
+        const matched =
           content === undefined
             ? undefined
             : queueRowCandidate(
@@ -379,7 +454,22 @@ export function createClaudeTurnAttribution(options: {
                 actions,
                 operation
               )
+        const bodyless = firstBodyless()
+        // Claude removes only what it queued, so a match without an enqueue of
+        // its own was queued by the content-less one.
+        const item =
+          content !== undefined &&
+          actions.length === 0 &&
+          bodyless !== undefined &&
+          matched?.sawEnqueue !== true
+            ? nameBodyless(bodyless, content)
+            : matched
         if (item === undefined) {
+          const absorbed = content === undefined ? -1 : absorbedBeforeRemove.indexOf(content)
+          if (absorbed >= 0) {
+            absorbedBeforeRemove.splice(absorbed, 1)
+            return actions
+          }
           return actions.length > 0
             ? actions
             : [warning('Unmatched Claude queue remove', operation)]
@@ -391,9 +481,12 @@ export function createClaudeTurnAttribution(options: {
       }
 
       if (op === 'dequeue') {
-        const item = pending.find(
+        // Claude dequeues what it queued: a broker submission it has not named
+        // in its queue yet must not be taken for the one leaving it.
+        const waiting = pending.filter(
           (candidate) => !candidate.drainPending && !candidate.removePending
         )
+        const item = waiting.find((candidate) => candidate.sawEnqueue) ?? waiting[0]
         if (item === undefined) {
           return [warning('Unmatched Claude queue dequeue', operation)]
         }
@@ -430,31 +523,57 @@ export function createClaudeTurnAttribution(options: {
       return [warning(`Unknown Claude queue operation: ${op}`, operation)]
     },
 
-    observeQueuedCommand(prompt, raw): ClaudeAttributionAction[] {
+    observeQueuedCommand(prompt, raw, human = false): ClaudeAttributionAction[] {
       if (prompt === undefined || prompt.length === 0) {
         return [warning('Claude queued_command attachment has no prompt', raw)]
       }
       const actions: ClaudeAttributionAction[] = []
-      const item = queueRowCandidate(prompt, (candidate) => candidate.removePending, actions, raw)
-      if (item === undefined) {
-        return actions.length > 0
-          ? actions
-          : [warning('Unmatched Claude queued_command attachment', raw)]
+      let item = queueRowCandidate(prompt, (candidate) => candidate.removePending, actions, raw)
+      if (item === undefined && actions.length === 0 && activeTurnId !== undefined) {
+        // The attachment is itself the absorption; its `remove` row can trail it.
+        const bodyless = firstBodyless()
+        item =
+          pending.find(
+            (candidate) =>
+              !candidate.bodyUnknown && candidate.sawEnqueue && candidate.content === prompt
+          ) ?? (bodyless === undefined ? undefined : nameBodyless(bodyless, prompt))
+        if (item !== undefined) {
+          absorbedBeforeRemove.push(prompt)
+          if (absorbedBeforeRemove.length > 64) absorbedBeforeRemove.shift()
+        }
       }
-      if (activeTurnId === undefined) {
-        return [warning('Claude queued_command attachment has no active turn', raw)]
+      if (item === undefined || activeTurnId === undefined) {
+        if (actions.length === 0) {
+          actions.push(
+            warning(
+              item === undefined
+                ? 'Unmatched Claude queued_command attachment'
+                : 'Claude queued_command attachment has no active turn',
+              raw
+            )
+          )
+        }
+        // A broker submission stays pending for later native evidence; a human
+        // one has none to come, so its words are recorded here and only here.
+        if (human && item?.inputId === undefined) {
+          if (item !== undefined) drop(item)
+          actions.push({ kind: 'recorded', content: prompt, turnId: activeTurnId })
+        }
+        return actions
       }
       drop(item)
-      recentDisposedPrompt = prompt
+      if (!awaitingEcho()) recentDisposedPrompt = prompt
       return [{ kind: 'absorbed', ...base(item), turnId: activeTurnId }]
     },
 
-    observePlainUser(content, raw): ClaudeAttributionAction[] {
+    observePlainUser(content, raw, human = false): ClaudeAttributionAction[] {
       const actions = settleOutstandingRemovals(raw)
       if (content === recentDisposedPrompt) {
         const disposedOnHookRecord = recentDisposedPromptFromHook
         recentDisposedPrompt = undefined
         recentDisposedPromptFromHook = false
+        if (lateQueueRecord === 'bodyless') queueBodyless()
+        lateQueueRecord = undefined
         // The submission disposition was already minted (on the hook record for
         // the idle path, on the `queued_command` attachment for the absorbed
         // one). Only the idle path still owes a `user.message`, and THIS row is
@@ -466,7 +585,20 @@ export function createClaudeTurnAttribution(options: {
       }
       recentDisposedPrompt = undefined
       recentDisposedPromptFromHook = false
-      const drained = pending.find((item) => item.drainPending)
+      const draining = pending.filter((item) => item.drainPending)
+      let drained =
+        draining.find((item) => !item.bodyUnknown && item.content === content) ?? draining[0]
+      if (drained?.bodyUnknown === true) {
+        drained = nameBodyless(drained, content)
+        // Claude can drain several messages into one turn (a resume does): the
+        // rows after the first join the turn it opened.
+        if (activeTurnId !== undefined) {
+          drop(drained)
+          if (!awaitingEcho()) recentDisposedPrompt = content
+          actions.push({ kind: 'absorbed', ...base(drained), content, turnId: activeTurnId })
+          return actions
+        }
+      }
       if (drained !== undefined) {
         const drainedMatch = takeCandidate(
           promptCandidate(content, (item) => item === drained),
@@ -488,7 +620,10 @@ export function createClaudeTurnAttribution(options: {
           // The dropped item remains blocked-unknown, but it cannot prevent a
           // later evidenced prompt (including the preempting submission) from
           // opening its own truthful turn.
-          if (activeTurnId !== undefined) return actions
+          if (activeTurnId !== undefined) {
+            if (human) actions.push({ kind: 'recorded', content, turnId: activeTurnId })
+            return actions
+          }
         } else {
           actions.push(execute(drained, true, 'transcript', content))
           return actions
@@ -497,6 +632,7 @@ export function createClaudeTurnAttribution(options: {
 
       if (activeTurnId !== undefined) {
         actions.push(warning('Claude plain user row arrived while a turn is active', raw))
+        if (human) actions.push({ kind: 'recorded', content, turnId: activeTurnId })
         return actions
       }
 
@@ -533,14 +669,16 @@ export function createClaudeTurnAttribution(options: {
       return actions
     },
 
-    observePromptHook(content, hintedTurnId): ClaudeAttributionAction[] {
-      if (content !== undefined && content === recentDisposedPrompt) {
+    observePromptHook(prompt, hintedTurnId): ClaudeAttributionAction[] {
+      const content = prompt === '' ? CLAUDE_IMAGE_ONLY_TEXT : prompt
+      // A second prompt's hook can arrive before the first one's user row. That
+      // row is still owed, and it is the only record of the first prompt's text.
+      if (!awaitingEcho()) {
+        const alreadyDisposed = content !== undefined && content === recentDisposedPrompt
         recentDisposedPrompt = undefined
         recentDisposedPromptFromHook = false
-        return []
+        if (alreadyDisposed) return []
       }
-      recentDisposedPrompt = undefined
-      recentDisposedPromptFromHook = false
 
       const actions: ClaudeAttributionAction[] = []
       const match =
@@ -551,7 +689,16 @@ export function createClaudeTurnAttribution(options: {
               actions,
               { kind: 'claude.prompt-hook', content }
             )
-      const candidate = match?.item
+      const bodyless = pending.find((item) => item.bodyUnknown)
+      // With no turn active, the prompt Claude just submitted left its queue.
+      const candidate =
+        match === undefined &&
+        content !== undefined &&
+        activeTurnId === undefined &&
+        actions.length === 0 &&
+        bodyless !== undefined
+          ? nameBodyless(bodyless, content)
+          : match?.item
       if (candidate?.sawEnqueue === true) {
         candidate.sawPromptHook = true
         return actions
@@ -566,7 +713,7 @@ export function createClaudeTurnAttribution(options: {
         return actions
       }
 
-      if (content === undefined || content.length === 0) {
+      if (content === undefined) {
         const unambiguous = pending.length === 1 ? pending[0] : undefined
         if (unambiguous !== undefined) {
           unambiguous.sawPromptHook = true
@@ -623,4 +770,32 @@ export function createClaudeTurnAttribution(options: {
       return actions
     },
   }
+}
+
+/** The text a queue row names; undefined when it carries none. */
+function queueRowText(operation: ClaudeTranscriptQueueOperation): string | undefined {
+  if (typeof operation.content !== 'string') return undefined
+  return operation.content === '' ? CLAUDE_IMAGE_ONLY_TEXT : operation.content
+}
+
+/**
+ * The words of a message Claude stored as a string or as content blocks: its
+ * text blocks, without the `<system-reminder>` blocks Claude adds beside what
+ * was typed. Undefined for tool results and for content with nothing in it.
+ */
+export function claudeMessageText(content: unknown): string | undefined {
+  if (typeof content === 'string') return content.length > 0 ? content : undefined
+  if (!Array.isArray(content)) return undefined
+  const blocks = content.filter(
+    (block): block is Record<string, unknown> => block !== null && typeof block === 'object'
+  )
+  if (blocks.some((block) => block['type'] === 'tool_result')) return undefined
+  const texts = blocks
+    .filter((block) => block['type'] === 'text' && typeof block['text'] === 'string')
+    .map((block) => block['text'] as string)
+    .filter((text) => text.trim().length > 0)
+  const typed = texts.filter((text) => !text.trimStart().startsWith('<system-reminder>'))
+  if (typed.length > 0) return typed.join('\n')
+  if (blocks.some((block) => block['type'] === 'image')) return CLAUDE_IMAGE_ONLY_TEXT
+  return texts.length > 0 ? texts.join('\n') : undefined
 }

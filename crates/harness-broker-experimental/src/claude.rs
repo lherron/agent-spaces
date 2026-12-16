@@ -241,6 +241,21 @@ pub fn event(kind: &'static str, payload: Value, provenance: &Value) -> Event {
         .field("provenance", provenance.clone())
 }
 
+/// The words of a human message: its text, or `[Image]` when it is only images.
+/// Claude's hook and queue rows carry an empty string for that one.
+pub fn human_text(value: &Value) -> String {
+    let text = text(value);
+    let image = value.as_str() == Some("")
+        || value
+            .as_array()
+            .is_some_and(|blocks| blocks.iter().any(|block| block["type"] == "image"));
+    if text.trim().is_empty() && image {
+        "[Image]".into()
+    } else {
+        text
+    }
+}
+
 pub fn text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),

@@ -17,6 +17,7 @@ import { createClaudeHookTranscriptReader } from '../claude-code-tmux/hook-trans
 import { createClaudeRecordProvenance } from '../claude-code-tmux/record-provenance'
 import {
   type ClaudeTurnAttribution,
+  claudeMessageText,
   createClaudeTurnAttribution,
 } from '../claude-code-tmux/turn-attribution'
 import type { DriverContext } from '../driver'
@@ -124,8 +125,8 @@ export function createClaudeDesktopObserver(options: {
   const attribution: ClaudeTurnAttribution = new Proxy(base, {
     get(target, property) {
       if (property === 'observePlainUser') {
-        return (content: string, raw: unknown) =>
-          target.observePlainUser(peerBody(content, raw), raw)
+        return (content: string, raw: unknown, human?: boolean) =>
+          target.observePlainUser(peerBody(content, raw), raw, human)
       }
       return Reflect.get(target, property, target)
     },
@@ -416,11 +417,12 @@ export function createClaudeDesktopObserver(options: {
         }
         const before = attribution.activeTurnId
         let outcome = normalize(captured)
-        // The shared reader reads a prompt only from string content. A resumed
-        // desktop session writes the opening row as text blocks (a harness
-        // `<system-reminder>` block, then what was typed), so open it here.
+        // The shared reader takes a text-block prompt only from a human. A
+        // resumed desktop session writes any opening row as text blocks (a
+        // harness `<system-reminder>` block, then what was sent): open it here.
         if (opener && entry !== undefined && attribution.activeTurnId === before) {
-          const typed = openerBlockText(entry)
+          const content = asRecord(entry['message'])['content']
+          const typed = Array.isArray(content) ? claudeMessageText(content) : undefined
           if (typed !== undefined) {
             sink.emitActions(attribution.observePlainUser(typed, entry), 'transcript.user')
             outcome = { disposition: 'normalized', detail: 'text-block opening row' }
@@ -518,30 +520,12 @@ function queuedCommandPrompt(entry: Record<string, unknown> | undefined): string
   if (entry?.['type'] !== 'attachment') return undefined
   const attachment = asRecord(entry['attachment'])
   return getString(attachment, 'type') === 'queued_command'
-    ? getString(attachment, 'prompt')
+    ? claudeMessageText(attachment['prompt'])
     : undefined
 }
 
 function desktopDriver(rawType: string): { kind: string; rawType: string } {
   return { kind: CLAUDE_DESKTOP_DRIVER_KIND, rawType }
-}
-
-/**
- * What was typed on a text-block opening row: its text blocks other than
- * harness `<system-reminder>` blocks, else all of them. Undefined for string
- * content (the shared reader handles that) and for tool results.
- */
-function openerBlockText(entry: Record<string, unknown>): string | undefined {
-  const content = asRecord(entry['message'])['content']
-  if (!Array.isArray(content) || hasToolResult(entry)) return undefined
-  const texts = content
-    .map((block) => asRecord(block))
-    .filter((block) => getString(block, 'type') === 'text')
-    .map((block) => getString(block, 'text') ?? '')
-    .filter((text) => text.trim().length > 0)
-  const typed = texts.filter((text) => !text.trimStart().startsWith('<system-reminder>'))
-  const chosen = (typed.length > 0 ? typed : texts).join('\n\n').trim()
-  return chosen.length > 0 ? chosen : undefined
 }
 
 function hasToolResult(entry: Record<string, unknown>): boolean {
