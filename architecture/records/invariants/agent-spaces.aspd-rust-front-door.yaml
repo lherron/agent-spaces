@@ -4,7 +4,7 @@ status: active
 owner_project: agent-spaces
 scope: raspd compile daemon, phased Bun retirement, shared materialization, reference corpus, and observation boundary
 predicate: >
-  Under the T-13018 r2 retirement plan, raspd serves the public aspc socket.
+  Under the T-13018 retirement plan, raspd serves the public aspc socket.
   In fronted mode it answers native requests and forwards the remaining frames
   verbatim to the same immutable release's Bun upstream on a connection tied
   to the client connection. Without --upstream it serves sole mode and every
@@ -52,10 +52,13 @@ predicate: >
   refuses releases whose raspd predates sole-mode support. During retirement,
   rollback restores fronted topology before selecting an earlier release if
   needed. Nodes cut over hrcdev, svc, then max3, each after seven consecutive
-  zero-product-relay days and with the specified native-birth and refusal
-  smoke. Bun aspd remains in releases until all three nodes have run sole for
-  seven days. A mixed fleet is transitional. Moving the CLI and ACP and
-  deleting the TypeScript compiler require their later spec. Bun remains the
+  days in fronted mode in which every product relay received a Bun refusal
+  with the same envelope and code that sole mode gives for that request.
+  The verify scratch client is excluded by name. Each cutover runs the
+  specified native-birth and refusal smoke. Bun aspd remains in releases until
+  all three nodes have run sole for seven days. A mixed fleet is transitional.
+  Moving the CLI and ACP and deleting the TypeScript compiler require their
+  later spec. Bun remains the
   default harness broker throughout that rollout. The separate per-agent
   broker canary follows agent-spaces.aspd-release-worker-hosting in either
   compiler topology. The embedded Cardo kernel observes service events beside
@@ -77,10 +80,13 @@ authority: >
   approval of T-13018 r2 on 2026-11-09, and by Daedalus approval of T-15163 r3
   submitted in EN-69884 on 2026-12-02. T-15302 revision 2 records the per-agent
   broker canary separately from compiler retirement under Lance's W-15283 ruling.
+  Daedalus approved the T-13018 r3 cutover gate submitted in EN-89967 on 2026-12-16.
 source:
   - wrkq:T-15302 revision 2
   - wrkq:T-11832
   - wrkq:T-13018 revision 2
+  - wrkq:T-13018 revision 3
+  - wrkq:EN-89967
   - wrkq:EN-49346
   - wrkq:EN-49353
   - commit:4cdcd566
@@ -110,7 +116,7 @@ required_tests:
   - scratch sole-mode release without Bun supports Claude and Codex hrcpty births and Codex resume through rusthrc and returns unsupported_harness through the HRC 422 path
   - restoring fronted namespace topology after the sole-mode smoke serves the same agent-harness compile through Bun
   - existing fixture and both live corpora retain fronted-mode comparison and the checked-in reference corpus has its re-recording script
-  - coordinated per-node retirement records seven zero-product-relay days before cutover and seven clean seat-birth days after it and preserves the HRC birth second-turn status and runtime-list smoke
+  - coordinated per-node retirement records seven consecutive days meeting the product-relay refusal gate before cutover and seven clean seat-birth days after it and preserves the HRC birth second-turn status and runtime-list smoke
 last_verified:
   date: null
   evidence: T-13018 r2 design approved from source and recorded inventory reading on 2026-11-09; sole-mode implementation and retirement acceptance pending, with no runtime gate claimed
