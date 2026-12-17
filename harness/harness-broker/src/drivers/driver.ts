@@ -152,8 +152,7 @@ export interface Driver {
     pendingInput: InvocationInput
   ): boolean
   /**
-   * Declared per-event-family evidence authority (T-07853 §6, law
-   * `agent-spaces.harness-broker-local-commit-observation`). Authority is
+   * Declared per-event-family evidence authority (T-07853). Authority is
    * declared per FAMILY, never once per provider: `native` = the provider's own
    * transcript / notification stream owns the family, `hook` = a synchronous
    * harness hook owns it, `broker` = it is a broker decision no provider can

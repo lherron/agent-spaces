@@ -59,7 +59,7 @@ turn. Preserve idle turn creation in specs.
 Callers choose steer by intent, regardless of seat state. The broker owns
 landing, holds, and refusal handling. HRC and mail delivery must send steer
 without a caller-side hold or steer-to-enqueue fallback. Investigate any
-refusal outside the [broker steer invariant](architecture/INVARIANTS.md#agent-spacesbroker-steer-one-door)
+refusal outside the [steer rule](architecture/INVARIANTS.md)
 as a broker defect.
 
 ## Repo Boundaries

@@ -11,7 +11,7 @@ import { inputIdFrom, invocationIdFrom } from '../ids'
 import { eventsFor, eventsForSubmission, flush, origin, setup } from './fixture'
 
 /**
- * agent-spaces.broker-steer-one-door (T-13689): a steer to any live seat lands.
+ * T-13689: a steer to any live seat lands.
  * Every test asserts exactly one submission terminal for the steer.
  */
 

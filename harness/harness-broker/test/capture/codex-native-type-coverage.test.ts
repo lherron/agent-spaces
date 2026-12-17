@@ -20,8 +20,7 @@ import { createCodexHookTranscriptReader } from '../../src/drivers/codex-cli-tmu
  * The Codex rollout drift guard (T-07870) — the codex analogue of
  * `claude-native-type-coverage.test.ts`.
  *
- * Law `agent-spaces.harness-broker-local-commit-observation`: every raw row
- * reaches one durable disposition. This proves it for the WHOLE pinned
+ * Every raw row reaches one durable disposition. This proves it for the WHOLE pinned
  * vocabulary — 107 (row type × payload type × item type) combinations, 47 of
  * them taken verbatim (structurally; every string redacted) from real rollouts,
  * the rest synthesized from the codex source enums.

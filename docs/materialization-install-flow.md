@@ -21,10 +21,8 @@ against. The deterministic part of this pipeline is owned by
 This adapter-backed pipeline applies to project bundles, including the Pi layout
 produced by default by `asp install`. Native `agent-harness` execution takes a
 separate path. It loads ordered ASP resources directly from a validated agent
-profile through `AgentSpacesResourceLoader`. The runtime boundary is defined in
-`architecture/records/invariants/agent-spaces.agent-harness-runtime-boundary.yaml`.
-The completed native release-worker design is preserved as attachment `ATT-00423`
-on T-08680. Retrieve it with
+profile through `AgentSpacesResourceLoader`. The completed native release-worker
+design is preserved as attachment `ATT-00423` on T-08680. Retrieve it with
 `prae task attachment get ATT-00423 --output-file /tmp/ATT-00423`, then read
 that file.
 

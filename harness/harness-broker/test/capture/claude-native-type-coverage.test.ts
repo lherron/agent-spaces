@@ -10,9 +10,8 @@ import { createRawJournal } from '../../src/capture/raw-journal'
 import { createClaudeHookTranscriptReader } from '../../src/drivers/claude-code-tmux/hook-transcript'
 
 /**
- * Law `agent-spaces.harness-broker-local-commit-observation`: "every raw row
- * reaches one durable normalized, state-only, duplicate, ignored-known, or
- * blocked-unknown disposition". This proves it for the FULL native vocabulary of
+ * Every raw row reaches one durable normalized, state-only, duplicate,
+ * ignored-known, or blocked-unknown disposition. This proves it for the FULL native vocabulary of
  * the archived T-07849 live sessions — 26 distinct types across 14 row types,
  * 9 attachment subtypes and 4 queue operations.
  *

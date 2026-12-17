@@ -170,7 +170,7 @@ function closedWhileHeld(): BrokerError {
 }
 
 /**
- * Steer delivery (agent-spaces.broker-steer-one-door): the hold gate, silent
+ * Steer delivery: the hold gate, silent
  * pane retries, the own-turn fallback, and the legacy one-shot busy steer.
  */
 export function createSteerDelivery(deps: SteerDeliveryDeps) {
@@ -227,7 +227,7 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
   }
 
   /**
-   * Deliver an admitted submission.steer (agent-spaces.broker-steer-one-door).
+   * Deliver an admitted submission.steer.
    * The admission reply has already gone out; from here the broker holds the
    * steer while the invocation is starting, a guarded turn runs or a prompt is
    * open, retries a pane that refused before paste, and then starts a turn

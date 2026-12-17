@@ -13,8 +13,7 @@ import type { CaptureIndex } from './capture-index'
 import type { RawJournal, RawJournalAppendInput, RawJournalCursor } from './raw-journal'
 
 /**
- * The normalization cursor for one invocation (T-07853 §6.1, §7; law
- * `agent-spaces.harness-broker-local-commit-observation`).
+ * The normalization cursor for one invocation (T-07853).
  *
  * Every provider input passes through here and the order is fixed:
  *

@@ -3,8 +3,7 @@ import type { InvocationId, TurnId } from './ids'
 import type { IsoTimestamp } from './primitives'
 
 /**
- * Local-first capture contract (law `agent-spaces.harness-broker-local-commit-observation`,
- * T-07853 §§6, 6.1, 7). Types here describe HOW a normalized broker event came
+ * Local-first capture contract (T-07853). Types here describe HOW a normalized broker event came
  * to exist and what happened to the raw provider bytes behind it. They are
  * protocol-only: the broker owns the journal and index that produce them, and
  * HRC/renderers/parity tooling consume them.

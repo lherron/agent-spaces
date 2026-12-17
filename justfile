@@ -202,10 +202,6 @@ check-manager-space:
     fi
     bun scripts/sync-manager-space.ts --check --source "$canonical"
 
-# Validate durable architecture records and generated projections
-architecture-records *args:
-    bun scripts/check-architecture-records.ts {{args}}
-
 # `build` runs FIRST so the gate is self-provisioning from a virgin clone: consumer
 # packages typecheck/test against the workspace's built dist/*.d.ts (imports like
 # `spaces-execution` / `agent-scope` resolve from dist, and source-only inference
@@ -234,11 +230,11 @@ smoke-live:
 # own process group. `verify-cancel` stops that run by pid and process group;
 # never pkill a verify (foundry R-00309, T-10388).
 
-# Run build, architecture, checks, lint, typecheck, and tests.
+# Run build, checks, lint, typecheck, and tests.
 verify:
     bun scripts/verify-run.ts run -- {{just_executable()}} --justfile {{justfile()}} _verify-steps
 
-_verify-steps: build architecture-records check lint typecheck test cargo-check
+_verify-steps: build check lint typecheck test cargo-check
 
 # Live state (max3: real agy and hrc-pty), so not part of verify; evidence lands under `out`.
 

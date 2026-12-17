@@ -1,8 +1,7 @@
 # Scope and env conformance fixtures
 
 One scope grammar and one env contract, checked across TypeScript, Rust and Go
-by shared data rather than a shared library. Design: architecture/contracts/
-scope-env-conformance.md (invariant `agent-spaces.scope-env-conformance`).
+by shared data rather than a shared library.
 
 | File | What it is | Where its values come from |
 | --- | --- | --- |
@@ -99,7 +98,8 @@ path with their sync recipe.
 - Grammar: add or edit inputs in `scope-case-inputs.ts`, then
   `bun conformance/generate.ts`. `bun test` fails while `scope-cases.json`
   differs from what the package generates.
-- Env table: edit `env-table.json`.
+- Env table: edit `env-table.json`. Remove a compatibility variable only once its
+  reader list is empty, and don't add one to a launch path that has no reader for it.
 - Env cases: rebuilt from captured evidence by the scripts in the T-12838
   artifact directory (`capture-managed.sh`, `capture-unmanaged.sh`,
   `build-env-cases.ts`).

@@ -41,11 +41,9 @@ resource allocation, terminal leases, lifecycle, messaging, continuation,
 credentials, and reattachment boundaries, but its migration and disposition of
 prepared or live v1 state are explicitly outside this document's scope.
 
-The governing active records are
-`agent-spaces.producer-owned-harness-selection` and
-`agent-spaces.aspd-release-worker-hosting`. The completed selection design is
+The completed selection design is
 preserved as attachment `ATT-00425` on T-08699; retrieve it with
-`wrkq attach get ATT-00425`. Current selection vocabulary and defaults are
+`prae task attachment get ATT-00425`. Current selection vocabulary and defaults are
 defined by the [compiler catalog](../compiler/agent-spaces/src/harness-selection/catalog.ts).
 
 ## Current service operations
@@ -147,7 +145,7 @@ The running record names `logPath` (supervisor output) and `requestLogPath`
 
 ## Front door: raspd (T-11835)
 
-`raspd` (`crates/raspd`, law `architecture/records/invariants/agent-spaces.aspd-rust-front-door.yaml`) is
+`raspd` (`crates/raspd`) is
 aspd's Rust front door. Each release carries it beside the Bun binaries
 (`<release>/raspd`, payload `libexec/raspd`, `runtimeClosure: "cargo-native"`).
 `scripts/asp-release.ts` builds it with `cargo build --release --locked` on the

@@ -224,7 +224,6 @@ bun run typecheck
 bun run lint
 bun run check:boundaries
 bun run check:manifests
-just architecture-records
 bun run test
 ```
 

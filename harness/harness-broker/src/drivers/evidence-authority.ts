@@ -1,8 +1,7 @@
 import type { EvidenceAuthorityMatrix } from 'spaces-harness-broker-protocol'
 
 /**
- * Per-driver DECLARED evidence authority (T-07853 §6; law
- * `agent-spaces.harness-broker-local-commit-observation`).
+ * Per-driver DECLARED evidence authority (T-07853).
  *
  * These matrices are DESCRIPTIVE: they state where each driver's facts come
  * from today, not where the architecture wants them to come from. Phase 0
@@ -241,9 +240,9 @@ export const ARRIS_RESIDENT_AUTHORITY: EvidenceAuthorityMatrix = {
  * Pi TUI. `turn-bracket` is `hook`, corrected from `broker` by the live parity
  * report: pi's `turn_start`/`turn_end` hooks mint most of the brackets in a real
  * session (3 hook-observed against 1 broker-authored in the smoke). The
- * manager-authored initial bracket is real but it is ONE bracket — the bounded
- * accepted risk `agent-spaces.pi-delivery-asserted-turn-start`, an exception
- * rather than the family's primary. Pi session JSONL stays non-authoritative until a separately approved
+ * manager-authored initial bracket is real but it is ONE bracket, minted at
+ * delivery (see architecture/INVARIANTS.md), an exception rather than the
+ * family's primary. Pi session JSONL stays non-authoritative until a separately approved
  * evidence change.
  */
 export const PI_TUI_TMUX_AUTHORITY: EvidenceAuthorityMatrix = {
