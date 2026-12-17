@@ -4,7 +4,7 @@
 //! policy, and the drivers' names.
 use super::plan::{Launch, Plan};
 use super::scope::locked_asp_project;
-use super::{Fwd, codex, fwd, s, spaces};
+use super::{Fwd, codex, fwd, s};
 use crate::json::J;
 use crate::reads::jspath::{basename, join};
 
@@ -127,7 +127,7 @@ pub(super) fn locked_env(plan: &Plan, adapter_env: EnvPairs, tool_env: EnvPairs)
     for (k, v) in tool_env {
         set(k, v);
     }
-    if cfg!(unix) && !spaces::path_exclude(&plan.closure).is_empty() {
+    if cfg!(unix) && super::path_filter::needed(plan) {
         let zdotdir = join(&[&path_filter_scope(plan), "zdotdir"]);
         if matches!(plan.launch, Launch::Claude { .. }) {
             set(

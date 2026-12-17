@@ -1,4 +1,6 @@
 /** Slice 3: discovery, both modes without a reachable upstream, and the shared inspection core. */
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { HELLO_PARAMS } from '../aspd-compare/cases.ts'
 import { diffMaps, normalize } from '../aspd-compare/compare-core.ts'
@@ -172,6 +174,37 @@ export async function checkOperations(rig: Rig, binary: string) {
         if (refused?.ok !== false)
           problems.push(`${mode}: ${harness} accepted tools ${tools}: ${JSON.stringify(refused)}`)
         evidence[`${mode}-tools-${harness}-${tools}`] = refused
+      }
+      // On macOS every shell of a Claude or Codex seat finds the git guard first,
+      // even after the operator's own startup files rebuild PATH.
+      for (const id of ['compile:claude-code:dev', 'compile:codex-hrcpty-headless:dev']) {
+        if (process.platform !== 'darwin') break
+        const [, reply] = await drive(r.socket, [
+          frame(1, 'aspc.hello', HELLO_PARAMS),
+          frame(2, 'aspc.compileHarnessInvocation', c.base(id)),
+        ])
+        const env = spec(reply?.result)?.process?.lockedEnv ?? {}
+        const path = join(env.ZDOTDIR ?? '', 'bin', 'git')
+        const guard = existsSync(path) ? realpathSync(path) : `missing ${path}`
+        const home = join(r.scratch, 'operator-home')
+        mkdirSync(home, { recursive: true })
+        for (const rc of ['.zshenv', '.zprofile'])
+          writeFileSync(join(home, rc), 'path=(/opt/homebrew/bin /usr/bin $path)\n')
+        for (const argv of [
+          ['/bin/zsh', '-c'],
+          ['/bin/zsh', '-lc'],
+        ]) {
+          const run = spawnSync(
+            argv[0] as string,
+            [argv[1] as string, 'command -v git; git --version'],
+            {
+              env: { HOME: home, PATH: '/usr/bin:/bin', ZDOTDIR: env.ZDOTDIR ?? '' },
+              encoding: 'utf8',
+            }
+          )
+          if (run.status !== 0 || !run.stdout.startsWith(`${guard}\ngit version`))
+            problems.push(`${mode}: ${id} ${argv[1]} git guard: ${run.stdout}${run.stderr}`)
+        }
       }
       // The owner keeps projecting the five changed operations through aspd.op.
       let document:

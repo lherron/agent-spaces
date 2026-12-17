@@ -40,7 +40,10 @@ import {
   treeManifest,
   verifyFingerprints,
 } from '../aspd-compare/compare-core.ts'
-import { takeRaspdDiscoveryDifferences } from '../aspd-compare/raspd-discovery.ts'
+import {
+  dropSeatPathAdditions,
+  takeRaspdDiscoveryDifferences,
+} from '../aspd-compare/raspd-discovery.ts'
 import { type ProbeCase, ctxFor } from './ctx.ts'
 import { type ReleaseIdentity, drive, frame, startRig } from './rig.ts'
 
@@ -322,8 +325,12 @@ export function compareNative(
   const right = normalize(entry, raspd.replies, checkR.verified)
   const discovery = takeRaspdDiscoveryDifferences(left, right)
   problems.push(...discovery.violations)
+  dropSeatPathAdditions(left, right)
   const replyDiffs = diffMaps(left, right)
-  const treeDiffs = diffMaps(new Map(Object.entries(bun.tree)), new Map(Object.entries(raspd.tree)))
+  const bunTree = new Map(Object.entries(bun.tree))
+  const raspdTree = new Map(Object.entries(raspd.tree))
+  dropSeatPathAdditions(bunTree, raspdTree)
+  const treeDiffs = diffMaps(bunTree, raspdTree)
   if (replyDiffs.length > 0) problems.push(`${replyDiffs.length} reply differences`)
   if (treeDiffs.length > 0) problems.push(`${treeDiffs.length} tree differences`)
   return {

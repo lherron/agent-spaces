@@ -100,7 +100,7 @@ import {
   verifyFingerprints,
 } from './compare-core.ts'
 import { type LiveStage, buildLiveCases, seedLiveStage } from './live-cases.ts'
-import { takeRaspdDiscoveryDifferences } from './raspd-discovery.ts'
+import { dropSeatPathAdditions, takeRaspdDiscoveryDifferences } from './raspd-discovery.ts'
 
 // Usage metrics from this script and its children stay out of the real day files (T-11824);
 // the run audits the production files for its own rows at the end.
@@ -380,11 +380,14 @@ function compare(cases: CompareCase[], a: Capture, b: Capture, subjects: [Subjec
     const discovery = process.argv.includes('--declare-raspd-discovery')
       ? takeRaspdDiscoveryDifferences(left, right)
       : { declared: {}, violations: [] }
+    const treeA = new Map(Object.entries(a.trees[entry.id] ?? {}))
+    const treeB = new Map(Object.entries(b.trees[entry.id] ?? {}))
+    if (process.argv.includes('--declare-raspd-discovery')) {
+      dropSeatPathAdditions(left, right)
+      dropSeatPathAdditions(treeA, treeB)
+    }
     const replyDiffs = diffMaps(left, right)
-    const treeDiffs = diffMaps(
-      new Map(Object.entries(a.trees[entry.id] ?? {})),
-      new Map(Object.entries(b.trees[entry.id] ?? {}))
-    )
+    const treeDiffs = diffMaps(treeA, treeB)
     const violations = [...extraA.violations, ...extraB.violations, ...discovery.violations]
     const ok =
       selfChecks.a.length === 0 &&

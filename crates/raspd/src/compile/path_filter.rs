@@ -1,5 +1,9 @@
-//! Byte-identical shell files from compiler/agent-spaces/src/path-filter.ts.
+//! The shell startup files that fix a seat's PATH after the operator's own rc
+//! files have rebuilt it: hide the commands a space excludes, and on macOS put
+//! the git guard first. Only seats get these files, never the operator's shells.
 use super::materialize::atomic_write;
+use super::plan::{Launch, Plan};
+use super::spaces::path_exclude;
 use super::{Fwd, fwd, fwd_at};
 use crate::reads::jspath::join;
 use std::collections::HashSet;
@@ -7,6 +11,9 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
+
+#[cfg(target_os = "macos")]
+const GIT_GUARD: &str = include_str!("git-guard.sh");
 
 const BODY: &str = r#"
 () {
@@ -62,6 +69,7 @@ const BODY: &str = r#"
     _prae_path+=("$_prae_farm")
   done
   path=("${_prae_path[@]}")
+  [[ ! -x "$ZDOTDIR/bin/git" ]] || path=("$ZDOTDIR/bin" "${path[@]}")
 }
 typeset -U path
 export PATH
@@ -126,9 +134,30 @@ fn write_standins(dir: &str, exclude: &[String]) -> Result<(), Fwd> {
     Ok(())
 }
 
+/// Every Claude and Codex seat on macOS gets the git guard; elsewhere the
+/// files are needed only to hide commands.
+pub fn needed(plan: &Plan) -> bool {
+    !path_exclude(&plan.closure).is_empty()
+        || cfg!(target_os = "macos") && !matches!(plan.launch, Launch::Antigravity { .. })
+}
+
+#[cfg(target_os = "macos")]
+fn write_git_guard(zdotdir: &str) -> Result<(), Fwd> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = join(&[zdotdir, "bin", "git"]);
+    let current = fs::read_to_string(&path).is_ok_and(|text| text == GIT_GUARD)
+        && fs::metadata(&path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+    if !current {
+        atomic_write(&path, GIT_GUARD)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+            .map_err(|e| fwd_at(crate::reason!("path_filter_mkdir"), e.to_string()))?;
+    }
+    Ok(())
+}
+
 /// Preview plans the same path without touching the zdotdir or its farms.
-pub fn prepare(scope_root: &str, exclude: &[String], materialize: bool) -> Result<(), Fwd> {
-    if exclude.is_empty() || !materialize {
+pub fn prepare(plan: &Plan, scope_root: &str, exclude: &[String]) -> Result<(), Fwd> {
+    if !needed(plan) || plan.runtime_home_read_only {
         return Ok(());
     }
     let zdotdir = filter_dir(scope_root, exclude);
@@ -138,6 +167,8 @@ pub fn prepare(scope_root: &str, exclude: &[String], materialize: bool) -> Resul
     fs::create_dir_all(&zdotdir).map_err(|_| fwd(crate::reason!("path_filter_mkdir")))?;
     reset_farm(&Path::new(&zdotdir).join("farm"))
         .map_err(|e| fwd_at(crate::reason!("path_filter_reset"), e.to_string()))?;
+    #[cfg(target_os = "macos")]
+    write_git_guard(&zdotdir)?;
     for (name, content) in files(exclude) {
         atomic_write(&join(&[&zdotdir, &name]), &content)?;
     }

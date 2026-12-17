@@ -139,21 +139,16 @@ pub(super) fn runtime_plan_parts(plan: &J, include_wrapper_paths: bool) -> Vec<J
         "process",
         "lockedEnv",
     ]);
-    if let Some(zdotdir) = env.get("ZDOTDIR") {
-        let manifest = plan
-            .get("artifacts")
-            .and_then(|a| a.get("materializedBundleRoot"))
-            .and_then(J::as_str)
-            .and_then(|root| std::fs::read(join(&[root, ".asp-materialized.json"])).ok())
-            .and_then(|bytes| crate::json::parse(&bytes));
-        let mut value = J::obj([(
-            "exclude",
-            manifest
-                .as_ref()
-                .and_then(|m| m.get("pathExclude"))
-                .cloned()
-                .unwrap_or(J::Arr(vec![])),
-        )]);
+    // Every Claude and Codex seat has a ZDOTDIR; the part is about hidden commands.
+    let exclude = plan
+        .get("artifacts")
+        .and_then(|a| a.get("materializedBundleRoot"))
+        .and_then(J::as_str)
+        .and_then(|root| std::fs::read(join(&[root, ".asp-materialized.json"])).ok())
+        .and_then(|bytes| crate::json::parse(&bytes))
+        .and_then(|manifest| manifest.get("pathExclude").cloned());
+    if let (Some(zdotdir), Some(exclude)) = (env.get("ZDOTDIR"), exclude) {
+        let mut value = J::obj([("exclude", exclude)]);
         if include_wrapper_paths {
             value.set("zdotdir", zdotdir.clone());
             if let Some(wrapper) = env.get("CLAUDE_ENV_FILE") {

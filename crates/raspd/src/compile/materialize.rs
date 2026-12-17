@@ -179,11 +179,7 @@ pub(super) fn materialize_and_emit(
         None => None,
     };
     phases.lap("materialize");
-    path_filter::prepare(
-        &path_filter_scope(&plan),
-        &input.path_exclude,
-        !plan.runtime_home_read_only,
-    )?;
+    path_filter::prepare(&plan, &path_filter_scope(&plan), &input.path_exclude)?;
 
     if let Some(size) = phases.prompt_size.as_mut()
         && let Some(sp) = &plan.system_prompt
