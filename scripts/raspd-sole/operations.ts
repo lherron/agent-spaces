@@ -107,6 +107,15 @@ export async function checkOperations(rig: Rig, binary: string) {
           'AGENT_INSPECTION_PROJECT_NOT_FOUND',
         ],
         ['inspectAgentSelection', {}, -32602, 'invalid_params', undefined],
+        // Identifiers only: no caller-supplied path, root or environment.
+        ['catalogAgentInspection', { agentsRoot: '/tmp' }, -32602, 'invalid_params', undefined],
+        [
+          'inspectAgentSelection',
+          { agentId: 'pathmark-dev', request, evaluationContext },
+          -32602,
+          'invalid_params',
+          undefined,
+        ],
         ['prepareProcessInvocation', {}, -32601, 'op_unsupported', undefined],
       ] as const) {
         const [, reply] = await drive(r.socket, [
@@ -121,6 +130,48 @@ export async function checkOperations(rig: Rig, binary: string) {
               reply?.error?.data?.code !== appCode
         )
           problems.push(`${mode}: ${method} returned ${JSON.stringify(reply)}`)
+      }
+      // tools: "none" gives Claude no tools and no MCP servers, and an ordinary
+      // compile is the control. A harness that can't enforce it refuses.
+      const c = ctxFor(r.stage, r.bases, r.scratch, 'tool-policy')
+      const compile = async (harness: string, tools?: string) => {
+        const params = c.base('compile:claude-code:dev')
+        params.compileRequest.requested = { harness }
+        if (tools !== undefined)
+          params.compileRequest.selectionContext = { summonDirectives: { tools } }
+        const [, reply] = await drive(r.socket, [
+          frame(1, 'aspc.hello', HELLO_PARAMS),
+          frame(2, 'aspc.compileHarnessInvocation', params),
+        ])
+        return reply?.result
+      }
+      const spec = (result: Awaited<ReturnType<typeof compile>>) =>
+        result?.plan?.execution?.dispatchRequest?.startRequest?.spec
+      const restricted = spec(await compile('claude', 'none'))
+      const ordinary = spec(await compile('claude'))
+      const args: string[] = restricted?.process?.args ?? []
+      if (
+        restricted?.harness?.toolPolicy !== 'none' ||
+        args[args.indexOf('--tools') + 1] !== '' ||
+        !args.includes('--tools') ||
+        !args.includes('--strict-mcp-config') ||
+        args.includes('--mcp-config')
+      )
+        problems.push(`${mode}: tools none compiled ${JSON.stringify(restricted)}`)
+      if (
+        !Array.isArray(ordinary?.process?.args) ||
+        ordinary.harness.toolPolicy !== undefined ||
+        ordinary.process.args.includes('--strict-mcp-config')
+      )
+        problems.push(`${mode}: ordinary compile is restricted ${JSON.stringify(ordinary)}`)
+      for (const [harness, tools] of [
+        ['codex', 'none'],
+        ['claude', 'some'],
+      ] as const) {
+        const refused = await compile(harness, tools)
+        if (refused?.ok !== false)
+          problems.push(`${mode}: ${harness} accepted tools ${tools}: ${JSON.stringify(refused)}`)
+        evidence[`${mode}-tools-${harness}-${tools}`] = refused
       }
       // The owner keeps projecting the five changed operations through aspd.op.
       let document:
