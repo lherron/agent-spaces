@@ -299,6 +299,63 @@ describe('T-07861 commit-before-publish, fail closed', () => {
   })
 })
 
+describe('permission decisions are released only once recorded', () => {
+  for (const settledBy of ['controller', 'deadline'] as const) {
+    test(`an allow settled by the ${settledBy} never reaches the provider when its record fails to commit`, async () => {
+      const inner = openLedger(scratchDir())
+      let failing = false
+      const ledger = failingLedger(inner, () =>
+        failing ? errno('ENOSPC', 'ENOSPC: no space left on device') : undefined
+      )
+      let ctx: DriverContext | undefined
+      const driver: Driver = {
+        ...createDurabilityDriver(),
+        start: async (_spec, driverCtx) => {
+          ctx = driverCtx
+          return { ok: true }
+        },
+      }
+      const published: InvocationEventEnvelope[] = []
+      const broker = createBroker({
+        drivers: [driver],
+        eventLedger: ledger,
+        onEvent: (evt) => published.push(evt),
+        // The controller is gone: its request never answers.
+        onPermissionRequest: () => new Promise(() => {}),
+      })
+      const invocationId = 'inv_permission_commit' as InvocationId
+      await broker.start({ spec: testSpec(invocationId) })
+
+      const released: string[] = []
+      void ctx
+        ?.requestPermission?.({
+          invocationId,
+          permissionRequestId: 'perm_1' as never,
+          kind: 'command',
+          subject: {},
+          defaultDecision: 'allow',
+          deadlineMs: settledBy === 'deadline' ? 20 : 60_000,
+        })
+        .then((decision) => released.push(decision.decision))
+
+      failing = true
+      if (settledBy === 'controller') {
+        await broker
+          .permissionRespond({
+            invocationId,
+            permissionRequestId: 'perm_1' as never,
+            decision: 'allow',
+          })
+          .catch(() => undefined)
+      }
+      await Bun.sleep(60)
+
+      expect(published.map((evt) => evt.type)).not.toContain('permission.resolved')
+      expect(released).toEqual([])
+    })
+  }
+})
+
 describe('T-07861 committed-event publisher', () => {
   const publisherFixture = (failAt: (evt: InvocationEventEnvelope) => boolean) => {
     const dir = scratchDir()

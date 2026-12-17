@@ -67,6 +67,10 @@ export function createInvocationPermissions(deps: InvocationPermissionsDeps) {
           { permissionRequestId: params.permissionRequestId, decision, decidedBy },
           extra
         )
+        // A failed ledger append returns rather than throws, and marks the
+        // invocation failed before it does. The decision is then unrecorded, so
+        // the provider never gets it; the driver is already being stopped.
+        if (inv.state === 'failed') return
         resolveDriver({ decision })
       }
 
