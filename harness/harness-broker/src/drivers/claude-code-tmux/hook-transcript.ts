@@ -553,7 +553,7 @@ export function createClaudeHookTranscriptReader(
       // The transcript's turn terminal. READ and pinned, but NOT the primary:
       // `turn-bracket` stays `hook` because this row does not exist for an
       // interrupted turn and is written only after the Stop hooks return.
-      // harness-broker-evidence-authority.md "Phase 4" carries the measurement.
+      // The measurement is on CLAUDE_CODE_TMUX_AUTHORITY.
       return { disposition: 'duplicate', detail: describeTurnTerminalRow(entry, subtype) }
     }
     return { disposition: 'ignored-known', detail: `system:${subtype}` }

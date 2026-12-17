@@ -29,7 +29,7 @@ Three data files and one document, all in agent-spaces `contracts/agent-scope/co
 
 1. `scope-cases.json`: the grammar fixture.
 2. `env-cases.json`: the env fixture.
-3. `env-table.json`: the env table as data (the rendered table in docs/identity-scope-and-env-contract.md is generated from it).
+3. `env-table.json`: the env table as data.
 4. `README.md`: the operations, refusal codes and adoption rule below.
 
 ### 1. Grammar fixture

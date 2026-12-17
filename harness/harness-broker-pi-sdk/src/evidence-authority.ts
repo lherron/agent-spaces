@@ -11,6 +11,9 @@ import type { EvidenceAuthorityMatrix } from 'spaces-harness-broker-protocol'
  * pi-tui-tmux's is: it is the bounded accepted risk
  * `agent-spaces.pi-delivery-asserted-turn-start`, minted at delivery rather
  * than from an acknowledgement.
+ *
+ * The driver commits no raw records yet, so its ledger events carry
+ * `sourceKind: 'broker'` even for the families declared `native` here.
  */
 export const PI_SDK_AUTHORITY: EvidenceAuthorityMatrix = {
   'invocation-lifecycle': 'broker',

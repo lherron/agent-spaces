@@ -33,7 +33,7 @@ resources (`asp resources plan`). Code: `apps/cli/src/commands/self/`, `apps/cli
   not runtime resources: `--include schedules/…` refuses `SCHEDULE_MODULE_OWNED: … schedules are owned by the
   praesidium-kernel schedule module`, and the `[trigger].timezone` projection and its refusals are gone (2026-11-23,
   `T-14445/04-agent-introspection/drive.txt`). Nothing applies a plan any more: agent-control-plane 7591fe4 deleted the
-  jobs store and the apply path on 2026-12-02 (`docs/runtime-resources.md` "No applier today").
+  jobs store and the apply path on 2026-12-02.
 
 ## How to get to it
 

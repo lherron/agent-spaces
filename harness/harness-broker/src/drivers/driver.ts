@@ -161,9 +161,8 @@ export interface Driver {
    *
    * The declaration is DESCRIPTIVE — it states where this driver's facts come
    * from TODAY. Changing an entry is an authority cutover and must ship with
-   * the code change that actually moves the evidence, plus a parity report.
-   * `architecture/contracts/harness-broker-evidence-authority.md` is the published prose form of the
-   * same matrix and must agree with it.
+   * the code change that actually moves the evidence, plus a parity report
+   * (`scripts/capture-parity.ts`) showing no unexplained loss or duplication.
    */
   readonly evidenceAuthority: EvidenceAuthorityMatrix
   /**

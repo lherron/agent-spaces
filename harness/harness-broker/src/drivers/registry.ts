@@ -29,7 +29,7 @@ export function createDriverRegistry(drivers: Driver[]): DriverRegistry {
           // is where a Codex TUI refuses a JSON Schema initial input.
           capabilities: d.capabilities(),
           // Published so a consumer or the parity report reads the LIVE broker's
-          // declared authority matrix rather than a checked-in copy of harness-broker-evidence-authority.md.
+          // declared authority matrix.
           evidenceAuthority: d.evidenceAuthority,
         }
       })

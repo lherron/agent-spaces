@@ -14,8 +14,7 @@ This is the path from a project's declared composition
 (`project-agents.toml`) to a launched agent home a harness can actually run
 against. The deterministic part of this pipeline is owned by
 `spaces-config`; launching and session lifecycle are owned by
-`spaces-execution` and the harness packages — see
-[harness architecture](/docs/agent-spaces/harness-architecture).
+`spaces-execution` and the harness packages.
 
 ## Pipeline
 
@@ -34,7 +33,7 @@ that file.
    `space.toml` in the composition.
 2. **Resolve selectors** — `space:<id>@<selector>` refs resolve to exact
    commits/content against the applicable locality (registry, dev, project,
-   agent) per the [composition model](/docs/agent-spaces/spaces-composition-model).
+   agent).
 3. **Compute dependency closure and load order** — walks `deps.spaces`,
    enforcing the locality dependency-edge rules; later `compose` entries win
    collisions.

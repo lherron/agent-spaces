@@ -1,3 +1,13 @@
+---
+id: agent-spaces/architecture-brief
+title: Agent-spaces architecture brief
+kind: guide
+authority: descriptive
+status: active
+visibility: internal
+provenance: authored
+---
+
 # agent-spaces: architecture brief
 
 agent-spaces turns declarative agent configuration into a ready-to-launch agent. An agent's
@@ -21,16 +31,21 @@ home. It does not own *where* or *when* an agent runs; that belongs to HRC.
   agent-local `skills/` and `spaces/`.
 - **Project target.** A project root's `project-agents.toml` (schema 2) declares named targets.
   Each target is a composition of spaces plus priming and provisioning. A target composition
-  either replaces or merges with the agent profile's composition.
+  either replaces or merges with the agent profile's composition. A directory that has no
+  `project-agents.toml` can still use the old name, `asp-targets.toml`. If both exist only the
+  new one is read, and an error in it never falls back to the old one. To migrate, rename the
+  file after checking for tools that still look for the old name.
 - **Harness.** The agent program that will run the result. The public vocabulary is exactly
-  `agent-harness | claude | claude-hrcpty | codex | codex-hrcpty | antigravity-hrcpty | muse`. The
-  `*-hrcpty` choices use HRC's PTY transport. Names like `pi`, `pi-sdk` and `codex-cli` are
+  `agent-harness | antigravity | antigravity-hrcpty | claude | claude-hrcpty | codex |
+  codex-hrcpty | muse`, and `agent-harness` is the default. The `*-hrcpty` choices use HRC's PTY
+  transport. Names like `pi`, `pi-sdk` and `codex-cli` are
   internal adapter ids, not user-facing choices.
 - **Composition / closure.** The ordered set of spaces an agent receives: roots from the profile
   and target, expanded through each space's dependencies, deps first (a DFS postorder). Space
-  references take the forms `space:<id>@<selector>`, `project:`, `agent:` and `path:`. Some
-  locality edges are forbidden (for example, a shared space may not depend on a project-local
-  one).
+  references take the forms `space:<id>@<selector>`, `space:project:<id>`, `space:agent:<id>` and
+  `space:path:<path>@dev`. A shared space may not depend on a project-local or agent-local one,
+  and project-local and agent-local spaces may not depend on each other
+  (`core/config/src/resolver/closure.ts`).
 
 ## Layers
 

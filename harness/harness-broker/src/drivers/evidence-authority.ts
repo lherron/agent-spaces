@@ -10,11 +10,11 @@ import type { EvidenceAuthorityMatrix } from 'spaces-harness-broker-protocol'
  * the authority cutovers are Phases 2-5 and each one changes an entry here
  * together with the code that actually moves the evidence.
  *
- * `architecture/contracts/harness-broker-evidence-authority.md` is the published prose form, including
- * the per-driver EXCEPTION matrix: a family whose primary source is `hook` may
- * still take one or two specific event types from the native transcript (and
- * vice versa), and those exceptions are named there rather than smeared into a
- * single dishonest value here.
+ * A value names a family's PRIMARY source. A family owned by `hook` may still
+ * take one or two specific event types from the native transcript (and vice
+ * versa); those exceptions are named in the comment on each matrix or where the
+ * driver mints them. A value can also name the source that would own a family
+ * the driver does not emit yet.
  *
  * Building each matrix from a base keeps the broker-owned families identical
  * across drivers by construction — no driver can accidentally claim provider
@@ -52,8 +52,13 @@ const BROKER_OWNED_BASE: EvidenceAuthorityMatrix = {
  * a NATIVE wakeup (T-07849 rev 12 — a file-change notification on the same
  * serialized drain chain as the hooks), so a session-JSONL fact is timely
  * without a hook to trigger the read. Phase 4 promotes the three families the
- * JSONL proves complete and leaves the rest hook with the measured gap recorded
- * in harness-broker-evidence-authority.md "Phase 4".
+ * JSONL proves complete and leaves the rest hook, with the measured gap beside
+ * each entry. The JSONL has no process-exit row and no row for a cleared
+ * continuation, which is why those two families stay hook.
+ *
+ * What native `tool` costs: Claude flushes the JSONL in batches, so the broker
+ * sees a tool row after the hook (p50 161 ms, up to about 9 s). A consumer that
+ * needs the instant a tool starts reads the committed `PreToolUse` record.
  */
 export const CLAUDE_CODE_TMUX_AUTHORITY: EvidenceAuthorityMatrix = {
   ...BROKER_OWNED_BASE,
@@ -94,8 +99,18 @@ export const CLAUDE_CODE_HRCPTY_AUTHORITY: EvidenceAuthorityMatrix = CLAUDE_CODE
 /**
  * Codex CLI TUI. Hooks own lifecycle, tools, turn brackets and permissions;
  * the rollout JSONL already owns assistant prose (the held-latest transcript
- * reader), which is why `conversation` is native here while Claude's is not.
- * Doc §6 names this driver the first broad cutover candidate (Phase 3).
+ * reader).
+ *
+ * Why the rest stays hook, measured on six real invocations (T-07870):
+ * - `turn-bracket`: codex writes `task_complete` after the `Stop` hook returns,
+ *   and only hooks wake the rollout reader, so a session's last terminal is
+ *   never read. A file-change wakeup like Claude's has to come first.
+ * - `tool`: the rollout has no tool-start row, and its `call_id` shares no field
+ *   with the hook's `tool_use_id`, which `permission` correlates on.
+ * - `harness-lifecycle`, `continuation`: no row for an exit or a cleared thread.
+ * - `permission`: codex never persists approval requests to the rollout.
+ *
+ * Exception: `user.message` comes from the `UserPromptSubmit` hook.
  */
 export const CODEX_CLI_TMUX_AUTHORITY: EvidenceAuthorityMatrix = {
   ...BROKER_OWNED_BASE,
@@ -116,6 +131,10 @@ export const ANTIGRAVITY_CLI_HRCPTY_AUTHORITY: EvidenceAuthorityMatrix = CODEX_C
  * evidence for everything the model does; the broker owns only its own
  * decisions. Phase 2 moves its normalizer onto the committed sidecar row — the
  * DECLARATION does not change there, only which copy of the row is read.
+ *
+ * Exceptions, all broker-minted: `permission.resolved`, which names the request
+ * record it answers; `continuation.updated`, taken from the `thread/start`
+ * response; and stderr and lifecycle diagnostics.
  */
 export const CODEX_APP_SERVER_AUTHORITY: EvidenceAuthorityMatrix = {
   ...BROKER_OWNED_BASE,
@@ -143,8 +162,9 @@ export const ANTIGRAVITY_ACP_AUTHORITY: EvidenceAuthorityMatrix = {
 /**
  * Muse serve (T-08589, campaign P-00522). Same shape as codex-app-server: the
  * native MSP JSON-RPC stream owns everything the model does; the broker owns
- * only its own decisions. Declared here so the driver file stays lifecycle
- * code; harness-broker-evidence-authority.md prose (T-08592) must agree with this matrix.
+ * only its own decisions. Same exceptions too, except that the broker also mints
+ * `permission.requested`, naming the committed request record. Declared here so
+ * the driver file stays lifecycle code.
  */
 export const MUSE_SERVE_AUTHORITY: EvidenceAuthorityMatrix = {
   ...BROKER_OWNED_BASE,
@@ -163,8 +183,7 @@ export const MUSE_SERVE_AUTHORITY: EvidenceAuthorityMatrix = {
  * differences: `permission` stays broker (v1 surfaces approval questions as
  * diagnostics; no `permission.requested` is emitted yet) and
  * `harness-lifecycle` stays broker (no hooks; the session-log poll loop is
- * driver-internal). Declared here so the driver file stays lifecycle code;
- * harness-broker-evidence-authority.md prose must agree with this matrix.
+ * driver-internal). Declared here so the driver file stays lifecycle code.
  */
 export const MUSE_CLI_TMUX_AUTHORITY: EvidenceAuthorityMatrix = {
   ...BROKER_OWNED_BASE,
@@ -223,9 +242,8 @@ export const ARRIS_RESIDENT_AUTHORITY: EvidenceAuthorityMatrix = {
  * report: pi's `turn_start`/`turn_end` hooks mint most of the brackets in a real
  * session (3 hook-observed against 1 broker-authored in the smoke). The
  * manager-authored initial bracket is real but it is ONE bracket — the bounded
- * accepted risk `agent-spaces.pi-delivery-asserted-turn-start`, recorded as the
- * documented exception in harness-broker-evidence-authority.md rather than promoted to the family's
- * primary. Pi session JSONL stays non-authoritative until a separately approved
+ * accepted risk `agent-spaces.pi-delivery-asserted-turn-start`, an exception
+ * rather than the family's primary. Pi session JSONL stays non-authoritative until a separately approved
  * evidence change.
  */
 export const PI_TUI_TMUX_AUTHORITY: EvidenceAuthorityMatrix = {

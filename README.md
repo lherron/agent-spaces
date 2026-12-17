@@ -14,7 +14,7 @@ The v2 runtime model separates agent-local state from project-local state:
 
 - **`agentRoot`** (`<agentsRoot>/<agentId>/`) owns reserved runtime files — `SOUL.md` (required), optional `HEARTBEAT.md`, `agent-profile.toml` — plus agent-local `spaces/<id>/`.
 - **`projectRoot`** owns `project-agents.toml` and project-local `spaces/<id>/`.
-  See [project manifest discovery and migration](docs/spaces-composition-model.md#run-targets-project-agentstoml).
+  `asp-targets.toml` is its old name; see the [architecture brief](docs/architecture-brief.md#core-concepts).
 - **`agentsRoot`** (default `~/praesidium/var/agents`, override via `ASP_AGENTS_ROOT` or `agents-root` in `$ASP_HOME/config.toml`) hosts agent homes and shared spaces under `<agentsRoot>/spaces/`. Projects can additionally declare an `agents-root` key in `project-agents.toml` to layer project-local agent homes over the canonical root.
 
 Root-relative refs (`agent-root:///`, `agents-root:///`, `project-root:///`) address files inside those roots with escape-safe resolution. Target-based v1 flows still work; new APIs are shaped around explicit roots and frontend-aware runtime placement.
@@ -38,13 +38,13 @@ export PATH="$PATH:$(pwd)/apps/cli/bin"
 cd your-project
 asp init        # creates project-agents.toml with a dev target composing space:defaults@dev
 asp install     # resolve and materialize bundles under ASP_HOME
-asp run dev     # launch Claude with the composed spaces
+asp run dev --harness claude   # launch Claude with the composed spaces
 ```
 
 You can also run a local space directory directly, no project setup required:
 
 ```bash
-asp run ./path/to/my-space
+asp run ./path/to/my-space --harness claude
 ```
 
 ## Core Concepts
@@ -61,12 +61,12 @@ asp run ./path/to/my-space
 
 `asp run` supports multiple harnesses via `--harness`:
 
-- `claude` (default): Claude Code CLI
-- `codex` (experimental): OpenAI Codex CLI (app-server + exec)
-- `pi`: Pi Coding Agent CLI
-- `pi-sdk`: Pi SDK runner (Bun) using `@mariozechner/pi-coding-agent`
+- `agent-harness` (default): the in-house Pi-based harness. It runs only targets that have an agent profile.
+- `claude`: Claude Code CLI
+- `codex`: OpenAI Codex CLI
+- `muse`: Muse CLI
 
-For `pi-sdk`, pass models as `provider:model` (for example `anthropic:claude-3-5-sonnet-20240620`). Extensions must be dependency-free or depend on packages available to the harness runtime, since dynamic imports happen inside the runner.
+`asp harnesses` lists them with the models each one supports.
 
 ## Project Setup
 
@@ -90,7 +90,7 @@ Then run:
 
 ```bash
 asp install    # Resolve and lock dependencies
-asp run default # Launch Claude with composed spaces
+asp run default --harness claude # Launch Claude with composed spaces
 ```
 
 ## Commands Overview
@@ -134,7 +134,7 @@ asp agent alice@demo:T-1 task --prompt "triage the failing build"
 ## Documentation
 
 - [Architecture brief](./docs/architecture-brief.md) — Repository ownership and launch boundaries
-- [Identity, scope, and environment contract](./docs/identity-scope-and-env-contract.md) — Launch environment writers and identity
+- [Scope and environment fixtures](./contracts/agent-scope/conformance/README.md) — Scope grammar and who writes each launch variable
 - [docs/hook-timings.md](./docs/hook-timings.md) — Local pre-commit/pre-push timing telemetry and reporting
 - [Documentation catalog](./docs/README.md) — Contracts and operating guides
 - [spaces/agent-spaces-manager/commands/space-authoring.md](./spaces/agent-spaces-manager/commands/space-authoring.md) — Space authoring guide (generated from `<agents-root>/spaces/agent-spaces-manager` by `just sync-manager-space`)

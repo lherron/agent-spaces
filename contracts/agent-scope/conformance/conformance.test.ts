@@ -8,13 +8,7 @@ import {
   parseScopeRef,
   validateScopeRef,
 } from '../src/index.js'
-import {
-  ENV_DOC_PATH,
-  SCOPE_CASES_PATH,
-  applyEnvTable,
-  generateScopeCases,
-  readEnvTable,
-} from './generate.js'
+import { SCOPE_CASES_PATH, generateScopeCases } from './generate.js'
 
 const committed = JSON.parse(readFileSync(SCOPE_CASES_PATH, 'utf8')) as ReturnType<
   typeof generateScopeCases
@@ -68,12 +62,5 @@ describe('refusal codes on the package entry point', () => {
       error: 'agentId must be 1..64 characters, got 0',
       code: 'token_invalid',
     })
-  })
-})
-
-describe('env table', () => {
-  test('the rendered table in the doc is generated from env-table.json', () => {
-    const doc = readFileSync(ENV_DOC_PATH, 'utf8')
-    expect(doc).toBe(applyEnvTable(doc, readEnvTable()))
   })
 })

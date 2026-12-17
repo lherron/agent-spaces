@@ -7,7 +7,7 @@ scope-env-conformance.md (invariant `agent-spaces.scope-env-conformance`).
 | File | What it is | Where its values come from |
 | --- | --- | --- |
 | `scope-cases.json` | grammar cases: an operation, an input, and the exact result or a refusal code | generated from this package by `generate.ts`; never edit by hand |
-| `env-table.json` | one row per variable: format, class, writer on each launch path, known readers | edited by hand; renders the table in docs/identity-scope-and-env-contract.md |
+| `env-table.json` | one row per variable: format, class, writer on each launch path, known readers | edited by hand |
 | `env-cases.json` | env cases of three kinds, each tested at the step that writes | observed on max3 (provenance in each case) |
 
 ## Grammar operations
@@ -63,6 +63,10 @@ Plumbing rows are outside that rule; the table records what the profile does
 to them today. Unmanaged launch (`asp agent`): `buildAgentSessionEnv`, composed
 with ASP's `lockedEnv` in the same process. `asp run` writes no identity env.
 
+`AGENT_SCOPE_REF` and `AGENT_SESSION_REF` are both canonical. Use the scope ref
+for durable identity and ownership, and the session ref only where the lane
+matters, as in session routing.
+
 Each env case is `{"id", "kind", "in", "expected", "provenance"}`; `expected`
 is an exact map.
 
@@ -94,9 +98,8 @@ path with their sync recipe.
 
 - Grammar: add or edit inputs in `scope-case-inputs.ts`, then
   `bun conformance/generate.ts`. `bun test` fails while `scope-cases.json`
-  differs from what the package generates, and while the doc's env table
-  differs from `env-table.json`.
-- Env table: edit `env-table.json`, then `bun conformance/generate.ts`.
+  differs from what the package generates.
+- Env table: edit `env-table.json`.
 - Env cases: rebuilt from captured evidence by the scripts in the T-12838
   artifact directory (`capture-managed.sh`, `capture-unmanaged.sh`,
   `build-env-cases.ts`).

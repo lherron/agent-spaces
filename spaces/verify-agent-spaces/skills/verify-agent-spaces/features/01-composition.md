@@ -5,7 +5,7 @@ A project declares targets in `project-agents.toml` (schema 2). Each target comp
 `~/praesidium/var/agents/spaces/<id>`), and `compose_mode = "merge"` to append to an agent profile's own spaces.
 The read verbs resolve that against the lock and report it. Code: `apps/cli/src/commands/{lint,explain,describe,
 list,path,diff}.ts`, `apps/cli/src/commands/{repo,spaces}/`, resolution in `core/config` (`spaces-config`). Docs:
-`docs/spaces-composition-model.md`. Use `asp --help` for CLI syntax.
+`docs/architecture-brief.md`. Use `asp --help` for CLI syntax.
 
 `asp-targets.toml` is the manifest's old name (be52e3ad). Each directory uses `project-agents.toml` when it exists and
 reads the old name only when it doesn't, with no fallback from a broken canonical file: `Invalid project-agents.toml`,

@@ -295,7 +295,7 @@ export function createClaudeCodeHookEventNormalizer(
         // After a non-retried API error Claude Code sends no `Stop`; it
         // returns to the prompt and later reports `idle_prompt`. That hook is
         // terminal only while the error row is still the active turn's latest
-        // evidence (T-11969; harness-broker-evidence-authority.md).
+        // evidence (T-11969).
         if (
           getString(unwrapped, 'notification_type') === 'idle_prompt' &&
           turnIdText !== undefined &&
@@ -370,7 +370,7 @@ export function createClaudeCodeHookEventNormalizer(
         // a second opinion: it fires only when the transcript held nothing at
         // Stop. That happens when the transcript reader has no prose for the
         // turn at all, and HRC's `final_message_count` gate would otherwise
-        // redden a turn that really did answer. It is recorded in harness-broker-evidence-authority.md.
+        // redden a turn that really did answer.
         // Claude flushes its transcript on a timer, so the record handler first
         // waits (bounded) for the row; a row that still lands after the
         // fallback is dropped by the reader (T-11837).

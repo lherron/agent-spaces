@@ -62,7 +62,6 @@ source:
   - wrkq:EN-29872
   - wrkq:T-10934
   - architecture/records/invariants/agent-spaces.harness-broker-local-commit-observation.yaml
-  - architecture/contracts/harness-broker-evidence-authority.md
   - contracts/harness-broker-protocol/src/events.ts
   - contracts/harness-broker-protocol/src/invocation.ts
   - contracts/harness-broker-protocol/src/schema-event-payload.ts

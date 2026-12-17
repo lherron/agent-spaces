@@ -94,6 +94,13 @@ const RESOURCE_DIRECTORIES: ReadonlyArray<{ dir: string; kind: ResourceKind }> =
   { dir: 'event-hooks', kind: 'event-hook' },
 ]
 
+/**
+ * Compile the channels and event hooks an agent directory declares into a
+ * deterministic plan. Compiling writes to no store, and nothing applies a plan
+ * today: ACP deleted its jobs store and the apply path (agent-control-plane
+ * 7591fe4), so these files have no runtime effect. Checks that need deployed
+ * inventory, such as whether a named gateway exists, were left to the applier.
+ */
 export async function compileResourcesPlan(
   options: ResourcesPlanCompileOptions
 ): Promise<ResourcesPlan> {

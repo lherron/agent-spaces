@@ -70,6 +70,11 @@ export interface AgentRuntimeProfile {
   identity?: AgentIdentity | undefined
   priming?: string | undefined
   priming_file?: string | undefined
+  /**
+   * Text added after the profile's priming, keyed by exact project ID. The ID is
+   * the seat's assigned project, never the directory name. A target's `priming`
+   * replaces the result; its `priming_append` follows it.
+   */
   priming_append_by_project?: Record<string, string> | undefined
   instructions?: AgentProfileInstructions | undefined
   session?: AgentProfileSession | undefined
