@@ -100,8 +100,7 @@ async function runScenario(
         event.type === 'turn.completed' ||
         event.type === 'turn.failed' ||
         event.type === 'invocation.failed' ||
-        event.type === 'invocation.exited' ||
-        (event.type === 'capture.warning' && options.artifactDir === undefined)
+        event.type === 'invocation.exited'
       ) {
         resolveTerminal()
       }
