@@ -224,7 +224,7 @@ export async function computeClosure(
         ? 'project'
         : 'registry'
 
-    // Enforce dependency edge rules (AGENT_SPACES_PLAN.md section 7)
+    // Enforce dependency edge rules
     if (parentSpaceType !== undefined) {
       const edge = `${parentSpaceType} -> ${thisSpaceType}`
       if (parentSpaceType === 'registry' && thisSpaceType === 'agent') {

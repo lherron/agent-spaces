@@ -2,7 +2,6 @@
  * Placement types for agent-spaces v2.
  *
  * RuntimePlacement is the primary input for placement-driven resolution.
- * See AGENT_SPACES_PLAN.md section 2.
  */
 
 import type { EffectiveTargetConfig } from '../merge/agent-project-merge.js'
@@ -71,7 +70,7 @@ export function createRuntimePlacement(input: RuntimePlacement): RuntimePlacemen
 }
 
 // ============================================================================
-// Audit output types (AGENT_SPACES_PLAN.md section 11)
+// Audit output types
 // ============================================================================
 
 /** A resolved instruction with content hash for audit */

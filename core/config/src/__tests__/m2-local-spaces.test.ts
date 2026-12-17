@@ -80,8 +80,7 @@ describe('space:agent:<id> in integrity hashing (T-00848)', () => {
 // ===================================================================
 describe('dependency edge enforcement (T-00850)', () => {
   /**
-   * These tests verify the allowed/disallowed dependency rules from
-   * AGENT_SPACES_PLAN.md section 7.
+   * These tests verify the allowed/disallowed dependency rules.
    *
    * Allowed:
    *   - registry -> registry

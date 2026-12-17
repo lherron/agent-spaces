@@ -228,7 +228,7 @@ describe('root-relative refs (T-00854)', () => {
 
 describe('space composition precedence (T-00855)', () => {
   /**
-   * Normative space composition order from AGENT_SPACES_PLAN.md section 8:
+   * Normative space composition order:
    *   1. agent-profile.toml -> spaces.base
    *   2. agent-profile.toml -> spaces.byMode[runMode]
    *   3. spaces from the selected RuntimeBundleRef

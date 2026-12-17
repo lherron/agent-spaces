@@ -1,8 +1,6 @@
 /**
  * Space composition precedence resolution.
  *
- * Implements the normative composition from AGENT_SPACES_PLAN.md section 8.
- *
  * Order:
  * 1. agent-profile.toml -> spaces.base
  * 2. agent-profile.toml -> spaces.modes[runMode]

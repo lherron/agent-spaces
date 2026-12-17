@@ -6,7 +6,7 @@
  * - agents-root:///<relative-path>
  * - project-root:///<relative-path>
  *
- * Rules (from AGENT_SPACES_PLAN.md section 6):
+ * Rules:
  * - resolve against declared absolute roots
  * - normalize before access
  * - reject ".." escapes

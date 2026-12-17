@@ -2,7 +2,6 @@
  * Placement-based public API types and helpers.
  *
  * These types supersede the SpaceSpec-based request shapes.
- * See AGENT_SPACES_PLAN.md "Target public API" section.
  */
 
 import type {

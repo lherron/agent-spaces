@@ -2,8 +2,7 @@ import { ancestorScopeRefs } from '../../index.js'
 /**
  * RED tests for M1: agent-scope package — ScopeRef, LaneRef, SessionRef.
  *
- * These tests exercise the full agent-scope contract from AGENT_SPACES_PLAN.md
- * sections 1 (agent-scope contract) and the required APIs.
+ * These tests exercise the full agent-scope contract and the required APIs.
  *
  * wrkq tasks: T-00844 (scaffold), T-00845 (types/grammar), T-00846 (APIs), T-00847 (tests)
  *
@@ -248,8 +247,7 @@ describe('published caller behavior (§9)', () => {
   /**
    * RED tests for M1: agent-scope package — ScopeRef, LaneRef, SessionRef.
    *
-   * These tests exercise the full agent-scope contract from AGENT_SPACES_PLAN.md
-   * sections 1 (agent-scope contract) and the required APIs.
+   * These tests exercise the full agent-scope contract and the required APIs.
    *
    * wrkq tasks: T-00844 (scaffold), T-00845 (types/grammar), T-00846 (APIs), T-00847 (tests)
    *
