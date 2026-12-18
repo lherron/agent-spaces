@@ -19,6 +19,8 @@ describe('resolveModelFamily', () => {
     expect(resolveModelFamily('google', 'neon')).toBe('gemini-4-neon')
     expect(resolveModelFamily('google', 'argon')).toBe('gemini-4-argon')
     expect(resolveModelFamily('google', 'hydrogen')).toBe('gemini-4-hydrogen')
+    expect(resolveModelFamily('google', 'carbon')).toBe('gemini-4-carbon')
+    expect(resolveModelFamily('google', 'helium')).toBe('gemini-helium')
     expect(resolveModelFamily('google', 'flash')).toBe('gemini-3.8-flash')
     expect(resolveModelFamily('google', 'sol')).toBe('sol')
     expect(resolveModelFamily('anthropic', 'opus[1m]')).toBe('opus[1m]')

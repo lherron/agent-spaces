@@ -65,7 +65,14 @@ type _HarnessIdIsClosed = Expect<
 type _AntigravityModelsUseBaseSlugs = Expect<
   Equal<
     typeof ANTIGRAVITY_MODEL_IDS,
-    readonly ['gemini-4-neon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-3.8-flash']
+    readonly [
+      'gemini-4-neon',
+      'gemini-4-argon',
+      'gemini-4-hydrogen',
+      'gemini-4-carbon',
+      'gemini-helium',
+      'gemini-3.8-flash',
+    ]
   >
 >
 
