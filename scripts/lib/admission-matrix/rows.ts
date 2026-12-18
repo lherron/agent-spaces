@@ -271,7 +271,7 @@ const REQUESTED: Record<string, RuntimeCompileRequest['requested']> = {
   'antigravity-cli-hrcpty': {
     harness: 'antigravity-hrcpty',
     modelProvider: 'google',
-    model: 'gemini-3.8-flash',
+    model: 'gemini-4-carbon',
     reasoningEffort: 'low',
     presentation: true,
   },
