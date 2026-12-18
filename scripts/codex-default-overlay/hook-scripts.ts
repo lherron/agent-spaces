@@ -327,14 +327,21 @@ function usesPraesidiumCommand(command) {
   return false
 }
 
-function resolvedScope(input) {
+// Match HRC dispatch_env. Only the registration cache can name this seat.
+function registeredHandle(established) {
+  const parts = /^agent:([^:]+):project:([^:]+):task:([^:]+)$/.exec(established?.scopeRef || '')
+  if (!parts) return undefined
+  const lane = (established.laneRef || 'main').replace(/^lane:/, '')
+  return parts[1] + '@' + parts[2] + ':' + parts[3] + (lane === 'main' ? '' : '~' + lane)
+}
+
+function resolvedScope(input, established, handle) {
   const cwd = input.cwd || process.cwd()
   // The ESTABLISHED registration wins over everything computed locally, and it
   // is the only source of a readable Stella address. Its project is FROZEN at
   // registration, which is also the fix for the cwd/ScopeRef disagreement
   // (T-07514): a conversation whose workspace sits under one repo no longer
   // reports a project resolved from whatever ancestor directory it was in.
-  const established = readEstablishedScope(input.session_id)
   if (established !== undefined) {
     const canonical = {
       ASP_AGENT_ID: established.agentId || AGENT_ID,
@@ -344,6 +351,7 @@ function resolvedScope(input) {
       ASP_SCOPE_REF: established.scopeRef,
       HRC_SESSION_REF: \`\${established.scopeRef}/lane:\${established.laneRef || 'main'}\`,
     }
+    if (handle) canonical.ASP_HANDLE = handle
     const runtimeId = readJoinedRuntimeId(input.session_id)
     if (runtimeId !== undefined) canonical.HRC_RUNTIME_ID = runtimeId
     return {
@@ -407,9 +415,23 @@ if (input.tool_name !== 'Bash') process.exit(0)
 
 const command = input.tool_input?.command
 if (typeof command !== 'string' || command.trim().length === 0) process.exit(0)
-if (!usesPraesidiumCommand(command)) process.exit(0)
+const established = readEstablishedScope(input.session_id)
+const handle = registeredHandle(established)
+if (!usesPraesidiumCommand(command)) {
+  // Scripts may launch clients indirectly. Supply only the logging hint,
+  // without a permission decision, runtime credentials or project discovery.
+  if (handle) {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        updatedInput: { command: 'export ASP_HANDLE=' + shellQuote(handle) + '\\n' + command },
+      },
+    }))
+  }
+  process.exit(0)
+}
 
-const scope = resolvedScope(input)
+const scope = resolvedScope(input, established, handle)
 const updatedCommand = \`\${scope.exportsLine}
 \${command}\`
 

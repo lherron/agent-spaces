@@ -73,6 +73,11 @@ address `<agent>@<project>:codex-<thread>`. It reports `HRC registration:
 pending`. Every command that starts after the address cache exists gets the
 registered address.
 
+Once registered, every Bash command inherits the allocated seat's
+`ASP_HANDLE` for request attribution, including scripts that launch clients
+indirectly. Unmanaged commands receive only this hint. They receive no
+registration variables while pending.
+
 The managed commands are `prae`, `asp`, `hrc`, `acp` and the owner CLIs. `prae`
 names its caller by `HRC_RUNTIME_ID`, which the hook exports from the thread's
 `join.json` only while that file says `joined`. Before the join, and under a

@@ -194,15 +194,17 @@ describe('codex desktop command env injection', () => {
           injected: true,
         })
       }
-      // The control: an unrelated command is still left alone.
-      const untouched = runHook(overlay, overlay.preToolUse, {
+      // Other commands inherit only the attribution hint.
+      const other = runHook(overlay, overlay.preToolUse, {
         hook_event_name: 'PreToolUse',
         tool_name: 'Bash',
         session_id: NATIVE_THREAD_ID,
         cwd: sessionStart.cwd,
         tool_input: { command: 'ls -la' },
       })
-      expect(untouched.stdout.trim()).toBe('')
+      expect(injectedCommand(other.stdout)).toBe(
+        "export ASP_HANDLE='stella@hrc-ios:primary-nova'\nls -la"
+      )
     } finally {
       await rm(overlay.root, { recursive: true, force: true })
     }
@@ -249,6 +251,7 @@ describe('codex desktop command env injection', () => {
         JSON.stringify({ phase: 'joined', runtimeId: 'rt-joined-1', scopeRef: CANONICAL_SCOPE })
       )
       const joined = injectedCommand(runHook(overlay, overlay.preToolUse, toolCall).stdout)
+      expect(joined).toContain("ASP_HANDLE='stella@hrc-ios:primary-nova'")
       expect(joined).toContain("HRC_RUNTIME_ID='rt-joined-1'")
     } finally {
       await rm(overlay.root, { recursive: true, force: true })
