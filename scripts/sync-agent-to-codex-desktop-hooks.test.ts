@@ -205,6 +205,8 @@ describe('codex desktop command env injection', () => {
       expect(injectedCommand(other.stdout)).toBe(
         "export ASP_HANDLE='stella@hrc-ios:primary-nova'\nls -la"
       )
+      // Codex drops updatedInput that comes without permissionDecision allow.
+      expect(JSON.parse(other.stdout).hookSpecificOutput.permissionDecision).toBe('allow')
     } finally {
       await rm(overlay.root, { recursive: true, force: true })
     }

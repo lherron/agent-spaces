@@ -419,11 +419,14 @@ const established = readEstablishedScope(input.session_id)
 const handle = registeredHandle(established)
 if (!usesPraesidiumCommand(command)) {
   // Scripts may launch clients indirectly. Supply only the logging hint,
-  // without a permission decision, runtime credentials or project discovery.
+  // without runtime credentials or project discovery. Codex refuses
+  // updatedInput unless the output also says allow, and its allow only
+  // carries the rewrite: approval and the sandbox still apply.
   if (handle) {
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
         updatedInput: { command: 'export ASP_HANDLE=' + shellQuote(handle) + '\\n' + command },
       },
     }))
