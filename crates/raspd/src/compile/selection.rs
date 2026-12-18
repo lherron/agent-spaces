@@ -57,22 +57,18 @@ pub enum Harness {
     Codex,
 }
 
-const ANTIGRAVITY_MODELS: [&str; 6] = [
+const ANTIGRAVITY_MODELS: [&str; 4] = [
     "gemini-4-neon",
-    "gemini-4-argon",
     "gemini-4-hydrogen",
     "gemini-4-carbon",
     "gemini-helium",
-    "gemini-3.8-flash",
 ];
 
 const ANTIGRAVITY_MODEL_FAMILIES: &[(&str, &str)] = &[
     ("neon", "gemini-4-neon"),
-    ("argon", "gemini-4-argon"),
     ("hydrogen", "gemini-4-hydrogen"),
     ("carbon", "gemini-4-carbon"),
     ("helium", "gemini-helium"),
-    ("flash", "gemini-3.8-flash"),
 ];
 
 const CODEX_MODELS: [&str; 11] = [
