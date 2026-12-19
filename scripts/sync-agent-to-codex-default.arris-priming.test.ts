@@ -11,7 +11,7 @@ import { syncAgentToCodexDefault } from './sync-agent-to-codex-default'
  *
  * HRC's injected presentation ends with a line of this exact shape:
  *
- *   reply: wrkc say EN-12576 --to mable@arris:primary - <<'HEREDOC'
+ *   reply: prae room say EN-12576 --to mable@arris:primary - <<'EOF'
  *
  * Two facts follow, both checked against a real presented envelope by arris
  * T-08521 rather than assumed. The `EN-` id IS reachable from that line, so the
@@ -34,8 +34,8 @@ import { syncAgentToCodexDefault } from './sync-agent-to-codex-default'
 const MANDATED_SENTENCE =
   'Presented mail is answered with the `reply` tool in the `mail` namespace ' +
   '(capability `arris.mail.reply`), passing the `EN-xxxxx` id from the injected ' +
-  '`reply:` line as `envelope_id`. The `wrkc say` shell command in that line is ' +
-  'not available to you, and ending the turn is not a reply. If no `mail` ' +
+  '`reply:` line as `envelope_id`. The `prae room say` shell command in that line ' +
+  'is not available to you, and ending the turn is not a reply. If no `mail` ' +
   'namespace is offered, the host has no ledger identity configured: say so and ' +
   'stop; do not look for another way to send.'
 
@@ -115,9 +115,11 @@ describe.skipIf(process.env['ASP_LIVE_TESTS'] !== '1' || !agentsRootPresent)(
      * agent also renders -- instead of the Arris agent source.
      */
     test('overrides the shared platform mail prose rather than editing it', () => {
-      expect(rendered).toContain('Answer addressed mail through')
+      expect(rendered).toContain('Answer in the same room using `prae room say`')
       const sentenceAt = rendered.indexOf(MANDATED_SENTENCE)
-      expect(sentenceAt).toBeGreaterThan(rendered.indexOf('Answer addressed mail through'))
+      expect(sentenceAt).toBeGreaterThan(
+        rendered.indexOf('Answer in the same room using `prae room say`')
+      )
     })
 
     test('keeps the rest of the resident priming intact', () => {

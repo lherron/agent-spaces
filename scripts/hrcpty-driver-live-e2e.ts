@@ -3,11 +3,12 @@
 /**
  * T-12050: the claude-code-hrcpty driver against a real `hrc-pty serve`.
  *
- * A script child stands in for Claude: it draws a `❯ ` input box at the
- * cursor row, takes a bracketed paste into the box, records each body it is
- * given on `\r`, clears on Ctrl-U, and on an interrupt puts the last body back
- * in the box, as Claude does after an early interrupt (T-12046 §4.5). The run
- * proves, through the real ops socket:
+ * A script child stands in for Claude: it draws a `❯ ` input box between two
+ * `───` borders, which the driver requires around a bare marker. It takes a
+ * bracketed paste into the box, records each body it is given on `\r`, clears
+ * on Ctrl-U, and on an interrupt puts the last body back in the box, as Claude
+ * does after an early interrupt (T-12046 §4.5). The run proves, through the
+ * real ops socket:
  *
  *   spawn      the driver spawned the child with Claude's argv (`--settings`
  *              overlay) and env (`HARNESS_BROKER_*`); hrc-pty set TERM
@@ -51,11 +52,13 @@ box, log, last = "", [], ""
 
 def draw():
     rows, cols = os.get_terminal_size(fd).lines, os.get_terminal_size(fd).columns
-    shown = log[-(rows - 3):]
+    shown = log[-(rows - 4):]
     sys.stdout.write("\x1b[2J\x1b[H")
     sys.stdout.write("fake-claude (hrc-pty live test)\r\n")
     for line in shown:
         sys.stdout.write(line[: cols - 1] + "\r\n")
+    border = "─" * (cols - 1)
+    sys.stdout.write("\x1b[%d;1H%s\x1b[%d;1H%s" % (rows - 2, border, rows, border))
     sys.stdout.write("\x1b[%d;1H\x1b[2K❯ %s" % (rows - 1, box))
     sys.stdout.flush()
 
