@@ -62,6 +62,12 @@ export const CLAUDE_IGNORED_ROW_TYPES: ReadonlySet<string> = new Set([
   'session-owner',
   'data-flow-records',
   'derived-from',
+  // Claude 2.1.35x: `data-flow-incomplete` says the records above are partial,
+  // with client reason codes.
+  'data-flow-incomplete',
+  // Claude 2.1.35x, written as a tool call starts. It repeats the `tool_use`
+  // block that mints the call: 6,426 of 6,426 live rows had one (2026-12-19).
+  'call-started',
   // Claude 2.1.333 artifact-comment bookkeeping for sessions that publish
   // artifacts: the auto-reaction ledger and the comment-watch state.
   'artifact-autoreact-ledger',
