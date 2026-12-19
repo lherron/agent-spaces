@@ -300,10 +300,12 @@ describe('claude-code-hrcpty turn delivery', () => {
     expect(fake.screen.submitted).toEqual(['first', 'second'])
   })
 
-  test('a steer waits for a quiet empty box, then lands as one write', async () => {
-    const { driver, fake } = await startHrcpty()
+  test('a steer waits for a quiet empty box, confirms the paste renders, then submits CR', async () => {
+    const fake = createFakeHrcpty({ screen: { pasteLagMs: 150 } })
+    const { driver } = await startHrcpty({ fake })
     await driver.applySteerNow?.(userInput('input_steer', 'steer text'))
-    expect(fake.inputs()).toEqual(['\x1b[200~steer text\x1b[201~\r'])
+    expect(fake.inputs()).toEqual(['\x1b[200~steer text\x1b[201~', '\r'])
+    expect(fake.screen.dropped ?? 0).toBe(0)
     expect(fake.screen.submitted).toEqual(['steer text'])
   })
 

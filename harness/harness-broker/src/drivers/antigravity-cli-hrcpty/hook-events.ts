@@ -19,7 +19,12 @@ import {
 import { createClaudeTranscriptWakeup } from '../claude-code-tmux/transcript-wakeup'
 import type { DriverContext } from '../driver'
 import { asRecord, getNumber, getString } from '../hook-json'
-import { normalizePastedPrompt } from '../prompt-normalize'
+import {
+  type TextSpan,
+  findSubstringSpans,
+  matchEmbeddedPrompts,
+  normalizePastedPrompt,
+} from '../prompt-normalize'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { ANTIGRAVITY_DRIVER_KIND } from './launch'
 
@@ -60,20 +65,16 @@ function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && WORD_CHAR.test(ch)
 }
 
-function matchesEmbeddedDelivery(haystack: string, needle: string): boolean {
-  if (needle.length === 0) return false
-  if (needle.length >= MIN_UNBOUNDED_SUBSTRING_LEN) return haystack.includes(needle)
-  let from = 0
-  for (;;) {
-    const at = haystack.indexOf(needle, from)
-    if (at < 0) return false
+function findAntigravityEmbeddedSpans(haystack: string, needle: string): TextSpan[] {
+  const spans = findSubstringSpans(haystack, needle)
+  if (needle.length >= MIN_UNBOUNDED_SUBSTRING_LEN) return spans
+  return spans.filter(([at, end]) => {
     const before = at > 0 ? haystack[at - 1] : undefined
-    const after = at + needle.length < haystack.length ? haystack[at + needle.length] : undefined
+    const after = end < haystack.length ? haystack[end] : undefined
     const leftOk = !isWordChar(before) || !isWordChar(needle[0])
     const rightOk = !isWordChar(after) || !isWordChar(needle[needle.length - 1])
-    if (leftOk && rightOk) return true
-    from = at + 1
-  }
+    return leftOk && rightOk
+  })
 }
 
 export { normalizePastedPrompt as normalizeAntigravityPrompt } from '../prompt-normalize'
@@ -140,17 +141,17 @@ export function createAntigravityHookEvents(options: {
     return `turn_${ctx.invocationId}_${++turnNumber}` as TurnId
   }
 
-  function takePendingDelivery(prompt: string | undefined): Delivery | undefined {
-    if (prompt === undefined) return undefined
+  function takePendingDeliveries(prompt: string | undefined): Delivery[] {
+    if (prompt === undefined) return []
     const normalized = normalizePastedPrompt(prompt)
-    if (normalized.length === 0) return undefined
+    if (normalized.length === 0) return []
     const exact = pendingDeliveries.filter((item) => item.normalized === normalized)
     if (exact.length === 1) {
       const matched = exact[0]
-      if (matched === undefined) return undefined
+      if (matched === undefined) return []
       const index = pendingDeliveries.indexOf(matched)
       if (index >= 0) pendingDeliveries.splice(index, 1)
-      return matched
+      return [matched]
     }
     if (exact.length > 1) {
       ctx.emit('diagnostic', {
@@ -160,29 +161,29 @@ export function createAntigravityHookEvents(options: {
           'Antigravity prompt matches multiple identical pending deliveries; attribution left pending',
         data: { matchKind: 'exact', candidateCount: exact.length },
       })
-      return undefined
+      return []
     }
-    const embedded = pendingDeliveries.filter((item) =>
-      matchesEmbeddedDelivery(normalized, item.normalized)
-    )
-    if (embedded.length === 0) return undefined
-    const longest = Math.max(...embedded.map((item) => item.normalized.length))
-    const winners = embedded.filter((item) => item.normalized.length === longest)
-    if (winners.length !== 1) {
+    const embedded = matchEmbeddedPrompts({
+      haystack: normalized,
+      items: pendingDeliveries,
+      normalizedText: (item) => item.normalized,
+      findSpans: findAntigravityEmbeddedSpans,
+    })
+    if (embedded === undefined) return []
+    if (embedded.ambiguous.length > 0) {
       ctx.emit('diagnostic', {
         level: 'warn',
         source: 'driver',
         message:
           'Antigravity prompt matches multiple pending deliveries equally; attribution left pending',
-        data: { matchKind: 'contains', candidateCount: winners.length },
+        data: { matchKind: 'contains', candidateCount: embedded.ambiguous.length },
       })
-      return undefined
     }
-    const winner = winners[0]
-    if (winner === undefined) return undefined
-    const index = pendingDeliveries.indexOf(winner)
-    if (index >= 0) pendingDeliveries.splice(index, 1)
-    return winner
+    for (const item of embedded.matched) {
+      const index = pendingDeliveries.indexOf(item)
+      if (index >= 0) pendingDeliveries.splice(index, 1)
+    }
+    return embedded.matched
   }
 
   function extraFor(rawType: string, turn?: Turn, provenance?: EventProvenance): EmitExtra {
@@ -210,19 +211,25 @@ export function createAntigravityHookEvents(options: {
         // background-started turn) and merged via Alt+M arrives as a
         // USER_EXPLICIT row inside the open turn with no new PreInvocation;
         // settle it as absorbed so it is credited and frees the pending slot.
-        const absorbed = takePendingDelivery(text)
-        const inputId = absorbed?.inputId
+        const absorbed = takePendingDeliveries(text)
+        const primaryInputId = absorbed[0]?.inputId
         ctx.emit(
           'user.message',
-          { content: text, turnId: turn.id, ...(inputId !== undefined ? { inputId } : {}) },
-          { ...extra, inputId }
+          {
+            content: text,
+            turnId: turn.id,
+            ...(primaryInputId !== undefined ? { inputId: primaryInputId } : {}),
+          },
+          { ...extra, inputId: primaryInputId }
         )
-        if (inputId !== undefined) {
-          ctx.emit(
-            'submission.absorbed',
-            { submissionId: inputId, turnId: turn.id },
-            { ...extra, inputId }
-          )
+        for (const delivery of absorbed) {
+          if (delivery.inputId !== undefined) {
+            ctx.emit(
+              'submission.absorbed',
+              { submissionId: delivery.inputId, turnId: turn.id },
+              { ...extra, inputId: delivery.inputId }
+            )
+          }
         }
       }
     }
@@ -452,7 +459,8 @@ export function createAntigravityHookEvents(options: {
               ? openingRow.type === 'USER_INPUT' && openingRow.source === 'USER_EXPLICIT'
               : initialNumSteps > transcript.nextStep
       const prompt = hasOpeningUserPrompt ? getString(payload, 'lastUserInput') : undefined
-      const delivery = hasOpeningUserPrompt ? takePendingDelivery(prompt) : undefined
+      const deliveries = hasOpeningUserPrompt ? takePendingDeliveries(prompt) : []
+      const delivery = deliveries[0]
       idle = false
       firstStep = hasOpeningUserPrompt
         ? candidateFirstStep
@@ -490,6 +498,15 @@ export function createAntigravityHookEvents(options: {
         },
         extra
       )
+      for (const extraDelivery of deliveries.slice(1)) {
+        if (extraDelivery.inputId !== undefined) {
+          ctx.emit(
+            'submission.absorbed',
+            { submissionId: extraDelivery.inputId, turnId: active.id },
+            { ...extra, inputId: extraDelivery.inputId }
+          )
+        }
+      }
       const replayFromStep = hasOpeningUserPrompt ? candidateFirstStep : (initialNumSteps ?? 0)
       for (const entry of buffered) {
         if (entry.row.step >= replayFromStep) {

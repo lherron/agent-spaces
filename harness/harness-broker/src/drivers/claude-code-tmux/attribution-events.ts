@@ -118,11 +118,13 @@ export function createClaudeAttributionEventSink(options: {
           )
           break
         case 'absorbed':
-          emit(
-            'user.message',
-            { content: action.content, turnId: action.turnId, ...inputField },
-            extra(action.turnId)
-          )
+          if (action.mintsConversation !== false) {
+            emit(
+              'user.message',
+              { content: action.content, turnId: action.turnId, ...inputField },
+              extra(action.turnId)
+            )
+          }
           emit(
             'submission.absorbed',
             { submissionId: action.submissionId, turnId: action.turnId },

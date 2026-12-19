@@ -105,7 +105,7 @@ describe('hrcpty keystroke window', () => {
     const { fake, pty } = subject({ race: true })
     await pty.sendSteer('mail', { selectInput })
     expect(fake.screen.submitted).toEqual(['mail'])
-    expect(fake.inputs()).toHaveLength(1)
+    expect(fake.inputs()).toEqual(['\x1b[200~mail\x1b[201~', '\r'])
   })
   test('old supervisor retains unconditional turn-start paste into a draft', async () => {
     const { fake, pty } = subject({ old: true, draft: 'draft ' })

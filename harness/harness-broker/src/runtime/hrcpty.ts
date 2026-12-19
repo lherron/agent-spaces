@@ -255,7 +255,6 @@ const HUMAN_WINDOW_POLL_MS = 250
 const STEER_QUIESCENCE_TIMEOUT_MS = 5_000
 const STEER_QUIESCENCE_POLL_INTERVAL_MS = 250
 const STEER_LANDING_TIMEOUT_MS = 1_500
-const STEER_LANDING_POLL_INTERVAL_MS = 150
 // One Ctrl-U clears one editor line; a restored multi-line prompt takes several.
 const MAX_CLEAR_ATTEMPTS = 8
 const CLEAR_CONFIRM_TIMEOUT_MS = 1_500
@@ -386,13 +385,68 @@ export class HrcptyPtyController {
   ): Promise<HrcptyPastedLineDelivery> {
     this.requireCapture()
     const intervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS
+    let before: ReturnType<TmuxPaneInputSelector> | undefined
     if ((await this.hello()).capabilities?.includes('inputIfIdle')) {
-      await this.writeInHumanWindow(bracketedPaste(text), options.selectInput)
+      before = await this.writeInHumanWindow(bracketedPaste(text), options.selectInput)
     } else {
+      const snapshot = await this.captureInputSnapshot()
+      before = snapshot === undefined ? undefined : options.selectInput(snapshot)
       await this.write(bracketedPaste(text))
     }
+    return this.confirmPasteAndSubmit(text, before, options, intervalMs)
+  }
+
+  /**
+   * Guard a live-turn steer on human idle time (or two stable empty
+   * observations on older supervisors), then paste, confirm the paste rendered
+   * in the input box, pause briefly, and send `\r` until the box clears.
+   *
+   * Writing paste+`\r` in one call and polling `input.empty` immediately lets
+   * the empty check pass before the TUI reads the first paste, so a second
+   * steer can cross the PTY before the first paste's `\r` takes effect and
+   * concatenate onto it in the composer (T-16962).
+   */
+  async sendSteer(text: string, options: TmuxSteerOptions): Promise<void> {
+    if (this.allowedOps.capture !== true) {
+      throw new TmuxPaneNotQuiescentError('before_paste')
+    }
+    const intervalMs = options.landingPollIntervalMs ?? POLL_INTERVAL_MS
+    const submitTimeoutMs = options.landingTimeoutMs ?? STEER_LANDING_TIMEOUT_MS
+    if ((await this.hello()).capabilities?.includes('inputIfIdle')) {
+      await this.sendPastedLine(text, {
+        selectInput: options.selectInput,
+        submitTimeoutMs,
+        pollIntervalMs: intervalMs,
+      })
+      return
+    }
+    const quiescent = await this.waitForQuiescentInput(
+      options.selectInput,
+      options.quiescenceTimeoutMs ?? STEER_QUIESCENCE_TIMEOUT_MS,
+      options.quiescencePollIntervalMs ?? STEER_QUIESCENCE_POLL_INTERVAL_MS
+    )
+    if (!quiescent) throw new TmuxPaneNotQuiescentError('before_paste')
+    await this.write(bracketedPaste(text))
+    await this.confirmPasteAndSubmit(
+      text,
+      { empty: true, fingerprint: '' },
+      { selectInput: options.selectInput, submitTimeoutMs, pollIntervalMs: intervalMs },
+      intervalMs
+    )
+  }
+
+  private async confirmPasteAndSubmit(
+    text: string,
+    before: ReturnType<TmuxPaneInputSelector> | undefined,
+    options: HrcptyPastedLineOptions,
+    intervalMs: number
+  ): Promise<HrcptyPastedLineDelivery> {
+    const beforeEmpty = before?.empty !== false
+    const beforeFingerprint = before?.fingerprint
     const pasted = await this.waitForInput(
-      (input) => !input.empty,
+      (input) =>
+        !input.empty &&
+        (beforeEmpty || text.length === 0 || input.fingerprint !== beforeFingerprint),
       options.selectInput,
       PASTE_RENDER_TIMEOUT_MS,
       intervalMs
@@ -416,37 +470,6 @@ export class HrcptyPtyController {
       if (state.last?.fingerprint !== pastedFingerprint) break
     }
     throw new TmuxPaneNotQuiescentError('after_submit')
-  }
-
-  /**
-   * Guard a live-turn steer on human idle time, then write paste plus `\r`
-   * atomically and confirm the row clears. Older supervisors retain the
-   * two-identical-empty-observations guard.
-   */
-  async sendSteer(text: string, options: TmuxSteerOptions): Promise<void> {
-    if (this.allowedOps.capture !== true) {
-      throw new TmuxPaneNotQuiescentError('before_paste')
-    }
-    if ((await this.hello()).capabilities?.includes('inputIfIdle')) {
-      await this.writeInHumanWindow(`${bracketedPaste(text)}\r`, options.selectInput)
-    } else {
-      const quiescent = await this.waitForQuiescentInput(
-        options.selectInput,
-        options.quiescenceTimeoutMs ?? STEER_QUIESCENCE_TIMEOUT_MS,
-        options.quiescencePollIntervalMs ?? STEER_QUIESCENCE_POLL_INTERVAL_MS
-      )
-      if (!quiescent) throw new TmuxPaneNotQuiescentError('before_paste')
-      await this.write(`${bracketedPaste(text)}\r`)
-    }
-    const landed = await this.waitForInput(
-      (input) => input.empty,
-      options.selectInput,
-      options.landingTimeoutMs ?? STEER_LANDING_TIMEOUT_MS,
-      options.landingPollIntervalMs ?? STEER_LANDING_POLL_INTERVAL_MS
-    )
-    if (!landed.matched) {
-      throw new TmuxPaneNotQuiescentError('after_submit')
-    }
   }
 
   /**
@@ -476,15 +499,17 @@ export class HrcptyPtyController {
   private async writeInHumanWindow(
     text: string,
     selectInput: TmuxPaneInputSelector
-  ): Promise<void> {
+  ): Promise<ReturnType<TmuxPaneInputSelector> | undefined> {
     const deadline = performance.now() + this.humanWindowBudgetMs
     for (;;) {
       const ifIdleMs = await this.awaitHumanWindow(
         selectInput,
         Math.max(0, deadline - performance.now())
       )
+      const snapshot = await this.captureInputSnapshot()
+      const before = snapshot === undefined ? undefined : selectInput(snapshot)
       const result = await this.write(text, ifIdleMs)
-      if (result.written !== 0) return
+      if (result.written !== 0) return before
       await sleep(Math.min(HUMAN_WINDOW_POLL_MS, Math.max(0, deadline - performance.now())))
     }
   }
