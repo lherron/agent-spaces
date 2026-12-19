@@ -206,95 +206,101 @@ export function createAntigravityHookEvents(options: {
     }
   }
 
-  function drainTranscript(turn: Turn): void {
-    if (transcriptPath === undefined) return
-    transcript.drain(transcriptPath, firstStep, (row, provenance) => {
-      const extra = { ...extraFor(row.type, turn, provenance), sourceTime: row.time }
-      const text = framedUserRequest(row.content)
-      if (row.type === 'USER_INPUT' && row.source === 'USER_EXPLICIT' && text !== undefined) {
-        if (!turn.sawOpeningUserRow) {
-          turn.sawOpeningUserRow = true
-          ctx.emit('user.message', { content: text, turnId: turn.id, inputId: turn.inputId }, extra)
-        } else {
-          // A paste queued during a running turn and merged via Alt+M arrives
-          // as a second USER_EXPLICIT row inside the same turn with no new
-          // PreInvocation; settle it as absorbed so it is credited and frees
-          // the pending slot.
-          const absorbed = takePendingDelivery(text)
-          const inputId = absorbed?.inputId
+  function observeTranscriptRow(
+    turn: Turn,
+    row: TranscriptRow,
+    provenance?: EventProvenance
+  ): void {
+    const extra = { ...extraFor(row.type, turn, provenance), sourceTime: row.time }
+    const text = framedUserRequest(row.content)
+    if (row.type === 'USER_INPUT' && row.source === 'USER_EXPLICIT' && text !== undefined) {
+      if (!turn.sawOpeningUserRow) {
+        turn.sawOpeningUserRow = true
+        ctx.emit('user.message', { content: text, turnId: turn.id, inputId: turn.inputId }, extra)
+      } else {
+        // A paste queued during a running turn (or pushed into a
+        // background-started turn) and merged via Alt+M arrives as a
+        // USER_EXPLICIT row inside the open turn with no new PreInvocation;
+        // settle it as absorbed so it is credited and frees the pending slot.
+        const absorbed = takePendingDelivery(text)
+        const inputId = absorbed?.inputId
+        ctx.emit(
+          'user.message',
+          { content: text, turnId: turn.id, ...(inputId !== undefined ? { inputId } : {}) },
+          { ...extra, inputId }
+        )
+        if (inputId !== undefined) {
           ctx.emit(
-            'user.message',
-            { content: text, turnId: turn.id, ...(inputId !== undefined ? { inputId } : {}) },
+            'submission.absorbed',
+            { submissionId: inputId, turnId: turn.id },
             { ...extra, inputId }
           )
-          if (inputId !== undefined) {
-            ctx.emit(
-              'submission.absorbed',
-              { submissionId: inputId, turnId: turn.id },
-              { ...extra, inputId }
-            )
-          }
         }
       }
+    }
 
-      interaction.observeRow(turn, row, extra)
+    interaction.observeRow(turn, row, extra)
 
-      if (row.type === 'PLANNER_RESPONSE') {
-        // agy writes no prose beside tool calls; its per-step `thinking` is the
-        // only mid-turn narration. Carried like Codex reasoning summaries: a
-        // bounded `diagnostic` of kind `reasoning`, never assistant output.
-        const thinking = row.thinking?.trim()
-        if (thinking) {
-          ctx.emit(
-            'diagnostic',
-            {
-              level: 'debug',
-              source: 'driver',
-              kind: 'reasoning',
-              message: 'Antigravity reasoning summary captured',
-              data: {
-                summary: thinking.slice(0, MAX_REASONING_SUMMARY_CHARS),
-                truncated: thinking.length > MAX_REASONING_SUMMARY_CHARS,
-              },
+    if (row.type === 'PLANNER_RESPONSE') {
+      // agy writes no prose beside tool calls; its per-step `thinking` is the
+      // only mid-turn narration. Carried like Codex reasoning summaries: a
+      // bounded `diagnostic` of kind `reasoning`, never assistant output.
+      const thinking = row.thinking?.trim()
+      if (thinking) {
+        ctx.emit(
+          'diagnostic',
+          {
+            level: 'debug',
+            source: 'driver',
+            kind: 'reasoning',
+            message: 'Antigravity reasoning summary captured',
+            data: {
+              summary: thinking.slice(0, MAX_REASONING_SUMMARY_CHARS),
+              truncated: thinking.length > MAX_REASONING_SUMMARY_CHARS,
             },
-            { ...extra, itemId: `rsn_${ctx.invocationId}_${row.step}` }
-          )
-        }
-        if (row.content) {
-          const messageId = `msg_${ctx.invocationId}_${row.step}` as MessageId
-          ctx.emit(
-            'assistant.message.completed',
-            { messageId, content: [{ type: 'text', text: row.content }] },
-            { ...extra, itemId: messageId }
-          )
-          turn.finalOutput = row.content
-          turn.producedContent = true
-        }
-        if (row.inputTokens !== undefined || row.outputTokens !== undefined) {
-          const inputTokens = row.inputTokens ?? 0
-          const outputTokens = row.outputTokens ?? 0
-          const cacheReadTokens = row.cacheReadTokens ?? 0
-          ctx.emit(
-            'usage.updated',
-            {
-              usage: { inputTokens, outputTokens, cacheReadInputTokens: cacheReadTokens },
-              model:
-                row.model === undefined
-                  ? undefined
-                  : { id: row.model, source: 'provider-response' },
-              context: {
-                usedTokens: inputTokens + cacheReadTokens + outputTokens,
-                windowTokens: contextSize,
-              },
-            },
-            extra
-          )
-        }
+          },
+          { ...extra, itemId: `rsn_${ctx.invocationId}_${row.step}` }
+        )
       }
+      if (row.content) {
+        const messageId = `msg_${ctx.invocationId}_${row.step}` as MessageId
+        ctx.emit(
+          'assistant.message.completed',
+          { messageId, content: [{ type: 'text', text: row.content }] },
+          { ...extra, itemId: messageId }
+        )
+        turn.finalOutput = row.content
+        turn.producedContent = true
+      }
+      if (row.inputTokens !== undefined || row.outputTokens !== undefined) {
+        const inputTokens = row.inputTokens ?? 0
+        const outputTokens = row.outputTokens ?? 0
+        const cacheReadTokens = row.cacheReadTokens ?? 0
+        ctx.emit(
+          'usage.updated',
+          {
+            usage: { inputTokens, outputTokens, cacheReadInputTokens: cacheReadTokens },
+            model:
+              row.model === undefined ? undefined : { id: row.model, source: 'provider-response' },
+            context: {
+              usedTokens: inputTokens + cacheReadTokens + outputTokens,
+              windowTokens: contextSize,
+            },
+          },
+          extra
+        )
+      }
+    }
 
-      const tool = tools.get(row.step)
-      if (tool !== undefined) tool.row = row
-    })
+    const tool = tools.get(row.step)
+    if (tool !== undefined) tool.row = row
+  }
+
+  function drainTranscript(turn: Turn): void {
+    if (transcriptPath === undefined) return
+    transcript.drain(transcriptPath, firstStep, (row, provenance) =>
+      observeTranscriptRow(turn, row, provenance)
+    )
   }
 
   function settleTools(turn: Turn, extra: EmitExtra, atTerminal: boolean): void {
@@ -429,17 +435,47 @@ export function createAntigravityHookEvents(options: {
       wakeup.available(transcriptPath)
     }
     if (active === undefined && event === 'PreInvocation' && payload['invocationNum'] === 0) {
-      const prompt = getString(payload, 'lastUserInput')
-      const delivery = takePendingDelivery(prompt)
+      const initialNumSteps = getNumber(payload, 'initialNumSteps')
+      const openingStep =
+        initialNumSteps !== undefined && initialNumSteps > 0 ? initialNumSteps - 1 : undefined
+      const candidateFirstStep = openingStep ?? 0
+      const buffered: Array<{ row: TranscriptRow; provenance: EventProvenance | undefined }> = []
+      if (transcriptPath !== undefined) {
+        transcript.drain(transcriptPath, candidateFirstStep, (row, rowProvenance) => {
+          buffered.push({ row, provenance: rowProvenance })
+        })
+      }
+      // When a background task finishes and wakes agy, PreInvocation carries
+      // the previous turn's stale lastUserInput and initialNumSteps does not
+      // advance past the already-consumed steps (no new opening USER_EXPLICIT
+      // row is written). Attribute a pending delivery and expect an opening
+      // USER_EXPLICIT row only when this turn actually opened with a new user
+      // prompt.
+      const openingRow =
+        openingStep === undefined
+          ? undefined
+          : buffered.find((entry) => entry.row.step === openingStep)?.row
+      const hasOpeningUserPrompt =
+        initialNumSteps === undefined
+          ? true
+          : openingStep === undefined
+            ? false
+            : openingRow !== undefined
+              ? openingRow.type === 'USER_INPUT' && openingRow.source === 'USER_EXPLICIT'
+              : initialNumSteps > transcript.nextStep
+      const prompt = hasOpeningUserPrompt ? getString(payload, 'lastUserInput') : undefined
+      const delivery = hasOpeningUserPrompt ? takePendingDelivery(prompt) : undefined
       idle = false
-      firstStep = Math.max(0, (getNumber(payload, 'initialNumSteps') ?? 1) - 1)
+      firstStep = hasOpeningUserPrompt
+        ? candidateFirstStep
+        : Math.max(transcript.nextStep, initialNumSteps ?? 0)
       active = {
         id: delivery?.turnId ?? nextTurnId(),
         inputId: delivery?.inputId,
         latestHook: { event, startedAt },
         openedAt: startedAt,
         producedContent: false,
-        sawOpeningUserRow: false,
+        sawOpeningUserRow: !hasOpeningUserPrompt,
       }
       const extra = extraFor(event, active, provenance)
       ctx.emit(
@@ -466,6 +502,12 @@ export function createAntigravityHookEvents(options: {
         },
         extra
       )
+      const replayFromStep = hasOpeningUserPrompt ? candidateFirstStep : (initialNumSteps ?? 0)
+      for (const entry of buffered) {
+        if (entry.row.step >= replayFromStep) {
+          observeTranscriptRow(active, entry.row, entry.provenance)
+        }
+      }
     }
 
     const turn = active
