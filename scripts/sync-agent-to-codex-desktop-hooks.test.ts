@@ -181,7 +181,13 @@ describe('codex desktop command env injection', () => {
           laneRef: 'main',
         })
       )
-      for (const command of ['wrkc inbox', 'wrkp status', 'wrkq ls']) {
+      for (const command of [
+        'wrkc inbox',
+        'wrkp status',
+        'wrkq ls',
+        'for a in x y; do prae seat get "$a" & done; wait',
+        'seat="$(~/.local/bin/prae seat get x)"',
+      ]) {
         const { stdout } = runHook(overlay, overlay.preToolUse, {
           hook_event_name: 'PreToolUse',
           tool_name: 'Bash',
@@ -200,10 +206,10 @@ describe('codex desktop command env injection', () => {
         tool_name: 'Bash',
         session_id: NATIVE_THREAD_ID,
         cwd: sessionStart.cwd,
-        tool_input: { command: 'ls -la' },
+        tool_input: { command: 'ls -la hrc-runtime' },
       })
       expect(injectedCommand(other.stdout)).toBe(
-        "export ASP_HANDLE='stella@hrc-ios:primary-nova'\nls -la"
+        "export ASP_HANDLE='stella@hrc-ios:primary-nova'\nls -la hrc-runtime"
       )
       // Codex drops updatedInput that comes without permissionDecision allow.
       expect(JSON.parse(other.stdout).hookSpecificOutput.permissionDecision).toBe('allow')

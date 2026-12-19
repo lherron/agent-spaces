@@ -189,145 +189,14 @@ const DEFAULT_ASP_HOME = ${escapedAspHome}
 // here runs with no identity: a desktop conversation could read its mail
 // through a presentation but not answer it (contract \u00a74, "the current command
 // allowlist is incomplete").
-const PRAESIDIUM_COMMANDS = new Set([
-  'prae',
-  'asp',
-  'wrkq',
-  'wrkc',
-  'wrkf',
-  'wrkp',
-  'hrc',
-  'hrcchat',
-  'acp',
-])
+//
+// Matched as a whole word anywhere in the command, not only where a shell
+// would run it: a loop body, \`if … then\`, \`"$(prae …)"\` or \`timeout 5 prae\`
+// must not lose the identity. A mention that runs nothing costs a few exports.
+const PRAESIDIUM_COMMAND =
+  /(?:^|[^\\w.-])(?:prae|asp|wrkq|wrkc|wrkf|wrkp|hrc|hrcchat|acp)(?![\\w.\\/-])/u
 
-${HOOK_SHARED_PRELUDE}function splitShellSegments(command) {
-  const segments = []
-  let current = ''
-  let quote = undefined
-  let escaped = false
-
-  for (let i = 0; i < command.length; i += 1) {
-    const char = command[i]
-    const next = command[i + 1]
-    if (escaped) {
-      current += char
-      escaped = false
-      continue
-    }
-    if (char === '\\\\' && quote !== "'") {
-      current += char
-      escaped = true
-      continue
-    }
-    if (quote) {
-      current += char
-      if (char === quote) quote = undefined
-      continue
-    }
-    if (char === "'" || char === '"') {
-      current += char
-      quote = char
-      continue
-    }
-    if (char === '&' && next === '&') {
-      segments.push(current)
-      current = ''
-      i += 1
-      continue
-    }
-    if (char === '|' && next === '|') {
-      segments.push(current)
-      current = ''
-      i += 1
-      continue
-    }
-    if (char === ';' || char === '|' || char === '(' || char === ')' || char === '\\n') {
-      segments.push(current)
-      current = ''
-      continue
-    }
-    current += char
-  }
-  segments.push(current)
-  return segments
-}
-
-function tokenizeShellWords(segment) {
-  const words = []
-  let current = ''
-  let quote = undefined
-  let escaped = false
-
-  for (let i = 0; i < segment.length; i += 1) {
-    const char = segment[i]
-    if (escaped) {
-      current += char
-      escaped = false
-      continue
-    }
-    if (char === '\\\\' && quote !== "'") {
-      escaped = true
-      continue
-    }
-    if (quote) {
-      if (char === quote) {
-        quote = undefined
-      } else {
-        current += char
-      }
-      continue
-    }
-    if (char === "'" || char === '"') {
-      quote = char
-      continue
-    }
-    if (/\\s/u.test(char)) {
-      if (current.length > 0) {
-        words.push(current)
-        current = ''
-      }
-      continue
-    }
-    current += char
-  }
-  if (current.length > 0) words.push(current)
-  return words
-}
-
-function isAssignment(word) {
-  return /^[A-Za-z_][A-Za-z0-9_]*=/u.test(word)
-}
-
-function commandName(word) {
-  return basename(word)
-}
-
-function firstCommandWord(words) {
-  let index = 0
-  while (index < words.length && isAssignment(words[index])) index += 1
-  if (words[index] === 'command' || words[index] === 'exec') index += 1
-  if (words[index] === 'env') {
-    index += 1
-    while (index < words.length && (words[index].startsWith('-') || isAssignment(words[index]))) {
-      index += 1
-    }
-  }
-  return words[index]
-}
-
-function usesPraesidiumCommand(command) {
-  for (const segment of splitShellSegments(command)) {
-    const words = tokenizeShellWords(segment)
-    const first = firstCommandWord(words)
-    if (first && PRAESIDIUM_COMMANDS.has(commandName(first))) {
-      return true
-    }
-  }
-  return false
-}
-
-// Match HRC dispatch_env. Only the registration cache can name this seat.
+${HOOK_SHARED_PRELUDE}// Match HRC dispatch_env. Only the registration cache can name this seat.
 function registeredHandle(established) {
   const parts = /^agent:([^:]+):project:([^:]+):task:([^:]+)$/.exec(established?.scopeRef || '')
   if (!parts) return undefined
@@ -417,7 +286,7 @@ const command = input.tool_input?.command
 if (typeof command !== 'string' || command.trim().length === 0) process.exit(0)
 const established = readEstablishedScope(input.session_id)
 const handle = registeredHandle(established)
-if (!usesPraesidiumCommand(command)) {
+if (!PRAESIDIUM_COMMAND.test(command)) {
   // Scripts may launch clients indirectly. Supply only the logging hint,
   // without runtime credentials or project discovery. Codex refuses
   // updatedInput unless the output also says allow, and its allow only
