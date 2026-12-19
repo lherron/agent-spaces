@@ -749,10 +749,19 @@ export function inputSnapshotFrom(
   styled: HrcptyCapture
 ): TmuxPaneInputSnapshot {
   const { x: cursorX, y: cursorY } = plain.cursor
-  const line = plain.text.split('\n')[cursorY] ?? ''
+  const lines = plain.text.split('\n')
+  const line = lines[cursorY] ?? ''
   if (styled.layout === 'styled-rows') {
     const styledLine = styled.text.split('\n')[cursorY] ?? ''
-    return { line, styledLine, cursorX, cursorY, paneWidth: plain.cols, paneHeight: plain.rows }
+    return {
+      line,
+      styledLine,
+      lines,
+      cursorX,
+      cursorY,
+      paneWidth: plain.cols,
+      paneHeight: plain.rows,
+    }
   }
   const rows = styledRows(styled.text)
   const wanted = line.trimEnd()
@@ -765,7 +774,15 @@ export function inputSnapshotFrom(
       }
     }
   }
-  return { line, styledLine, cursorX, cursorY, paneWidth: plain.cols, paneHeight: plain.rows }
+  return {
+    line,
+    styledLine,
+    lines,
+    cursorX,
+    cursorY,
+    paneWidth: plain.cols,
+    paneHeight: plain.rows,
+  }
 }
 
 const CSI_SEQUENCE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g')

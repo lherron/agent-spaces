@@ -125,6 +125,7 @@ export function createAntigravityHrcptyDriver(
     kind: ANTIGRAVITY_DRIVER_KIND,
     version: '0.1.0',
     bracketMintingMode: 'harness-evidence',
+    cancelPendingOwnTurnOnForeignTurn: true,
     nativeSourceKind: 'provider-jsonl',
     evidenceAuthority: ANTIGRAVITY_CLI_HRCPTY_AUTHORITY,
     preemptMode: 'quiescence',
@@ -294,6 +295,7 @@ export function createAntigravityHrcptyDriver(
           if (turnId !== undefined && evidence === 'not_written') events?.clearDelivery(turnId)
           throw withDeliveryEvidence(error, evidence)
         }
+        if (turnId !== undefined) events?.markPasted(turnId)
         return { turnId }
       })
     },

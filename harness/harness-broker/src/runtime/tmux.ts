@@ -49,6 +49,8 @@ export type TmuxPaneInputSnapshot = {
   line: string
   /** The same row with tmux's SGR escape sequences retained. */
   styledLine: string
+  /** Plain viewport rows when the terminal host captured the full screen. */
+  lines?: readonly string[] | undefined
   cursorX: number
   cursorY: number
   paneWidth: number

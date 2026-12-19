@@ -24,7 +24,15 @@ import { ANTIGRAVITY_DRIVER_KIND } from './launch'
 
 type EmitExtra = NonNullable<Parameters<DriverContext['emit']>[2]>
 type Reply = Record<string, unknown>
-type Delivery = { text: string; inputId: InputId | undefined; turnId: TurnId }
+type Delivery = {
+  text: string
+  normalized: string
+  inputId: InputId | undefined
+  turnId: TurnId
+  pasted: boolean
+  sawWorking: boolean
+  settleTimer?: ReturnType<typeof setTimeout> | undefined
+}
 type Tool = {
   id: ToolCallId
   name: string
@@ -44,6 +52,24 @@ type Turn = {
 
 // Same bound as Codex reasoning summaries: forensics evidence, not a stream.
 const MAX_REASONING_SUMMARY_CHARS = 4_096
+// Bounded settle window after a paste confirms empty while agy stays idle
+// without opening a turn (for example, a local slash command like /usage).
+const DEFAULT_NO_TURN_SETTLE_MS = 5_000
+
+/**
+ * Normalize text the same way bracketed paste and agy's input box do:
+ * strip paste brackets, turn CR/CRLF into LF, expand tabs to four spaces, and
+ * trim outer whitespace. Used only for delivery attribution — the observed
+ * prompt text emitted in `turn.started` and `user.message` stays verbatim.
+ */
+export function normalizeAntigravityPrompt(text: string): string {
+  return text
+    .replaceAll('\x1b[200~', '')
+    .replaceAll('\x1b[201~', '')
+    .replace(/\r\n?/g, '\n')
+    .replaceAll('\t', '    ')
+    .trim()
+}
 
 const HOOKS = new Set([
   'SessionStart',
@@ -62,8 +88,10 @@ export function createAntigravityHookEvents(options: {
   onReady: (provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
+  noTurnSettleMs?: number | undefined
 }) {
   const { ctx, env } = options
+  const noTurnSettleMs = options.noTurnSettleMs ?? DEFAULT_NO_TURN_SETTLE_MS
   const transcript = createAntigravityTranscript(ctx, ANTIGRAVITY_DRIVER_KIND)
   // No hook fires between agy's final answer and its Stop hook, which can come
   // seconds later. Watching the transcript emits rows as agy writes them, so a
@@ -86,7 +114,7 @@ export function createAntigravityHookEvents(options: {
   let ready = false
   let closed = false
   let active: Turn | undefined
-  let pendingDelivery: Delivery | undefined
+  const pendingDeliveries: Delivery[] = []
   let transcriptPath: string | undefined
   let firstStep = 0
   let conversationId: string | undefined
@@ -105,6 +133,56 @@ export function createAntigravityHookEvents(options: {
 
   function nextTurnId(): TurnId {
     return `turn_${ctx.invocationId}_${++turnNumber}` as TurnId
+  }
+
+  function clearDeliveryTimer(delivery: Delivery): void {
+    if (delivery.settleTimer !== undefined) {
+      clearTimeout(delivery.settleTimer)
+      delivery.settleTimer = undefined
+    }
+  }
+
+  function clearAllDeliveryTimers(): void {
+    for (const delivery of pendingDeliveries) clearDeliveryTimer(delivery)
+  }
+
+  function takePendingDelivery(prompt: string | undefined): Delivery | undefined {
+    if (prompt === undefined) return undefined
+    const normalized = normalizeAntigravityPrompt(prompt)
+    if (normalized.length === 0) return undefined
+    const exactIndex = pendingDeliveries.findIndex((item) => item.normalized === normalized)
+    if (exactIndex >= 0) {
+      const [matched] = pendingDeliveries.splice(exactIndex, 1)
+      if (matched !== undefined) clearDeliveryTimer(matched)
+      return matched
+    }
+    const embedded = pendingDeliveries.filter(
+      (item) => item.normalized.length > 0 && normalized.includes(item.normalized)
+    )
+    if (embedded.length === 0) return undefined
+    const longest = Math.max(...embedded.map((item) => item.normalized.length))
+    const winner = embedded.find((item) => item.normalized.length === longest)
+    if (winner === undefined) return undefined
+    const index = pendingDeliveries.indexOf(winner)
+    if (index >= 0) pendingDeliveries.splice(index, 1)
+    clearDeliveryTimer(winner)
+    return winner
+  }
+
+  function settleUnopenedDelivery(delivery: Delivery): void {
+    delivery.settleTimer = undefined
+    if (closed || active !== undefined || !idle || delivery.sawWorking) return
+    const index = pendingDeliveries.indexOf(delivery)
+    if (index < 0) return
+    pendingDeliveries.splice(index, 1)
+    if (delivery.inputId !== undefined) {
+      ctx.emit(
+        'submission.lost',
+        { submissionId: delivery.inputId, reason: 'left-queue-unattributed' },
+        { inputId: delivery.inputId }
+      )
+      ctx.admissionStateChanged?.()
+    }
   }
 
   function extraFor(rawType: string, turn?: Turn, provenance?: EventProvenance): EmitExtra {
@@ -251,11 +329,28 @@ export function createAntigravityHookEvents(options: {
     const window = getNumber(asRecord(envelope.payload['context_window']), 'context_window_size')
     if (window !== undefined && window > 0) contextSize = window
     idle = envelope.payload['agent_state'] === 'idle'
+    if (!idle) {
+      for (const delivery of pendingDeliveries) {
+        if (!delivery.pasted) continue
+        delivery.sawWorking = true
+        clearDeliveryTimer(delivery)
+      }
+    }
     if (idle && !ready) {
       ready = true
       options.onReady(provenance)
     }
     if (turn === undefined) {
+      if (idle && !closed) {
+        for (const delivery of pendingDeliveries) {
+          if (delivery.pasted && !delivery.sawWorking && delivery.settleTimer === undefined) {
+            delivery.settleTimer = setTimeout(
+              () => settleUnopenedDelivery(delivery),
+              noTurnSettleMs
+            )
+          }
+        }
+      }
       interaction.flushMissedMail()
       return
     }
@@ -318,8 +413,8 @@ export function createAntigravityHookEvents(options: {
     }
     if (active === undefined && event === 'PreInvocation' && payload['invocationNum'] === 0) {
       const prompt = getString(payload, 'lastUserInput')
-      const delivery = pendingDelivery?.text === prompt ? pendingDelivery : undefined
-      if (delivery !== undefined) pendingDelivery = undefined
+      const delivery = takePendingDelivery(prompt)
+      clearAllDeliveryTimers()
       idle = false
       firstStep = Math.max(0, (getNumber(payload, 'initialNumSteps') ?? 1) - 1)
       active = {
@@ -434,15 +529,35 @@ export function createAntigravityHookEvents(options: {
     },
     prepareDelivery(text: string, inputId: InputId | undefined): TurnId {
       const turnId = nextTurnId()
-      pendingDelivery = { text, inputId, turnId }
+      pendingDeliveries.push({
+        text,
+        normalized: normalizeAntigravityPrompt(text),
+        inputId,
+        turnId,
+        pasted: false,
+        sawWorking: false,
+      })
       return turnId
     },
+    markPasted(turnId: TurnId): void {
+      const delivery = pendingDeliveries.find((item) => item.turnId === turnId)
+      if (delivery === undefined) return
+      delivery.pasted = true
+      if (closed || active !== undefined || !idle || delivery.sawWorking) return
+      if (delivery.settleTimer !== undefined) return
+      delivery.settleTimer = setTimeout(() => settleUnopenedDelivery(delivery), noTurnSettleMs)
+    },
     clearDelivery(turnId: TurnId): void {
-      if (pendingDelivery?.turnId === turnId) pendingDelivery = undefined
+      const index = pendingDeliveries.findIndex((item) => item.turnId === turnId)
+      if (index < 0) return
+      const [removed] = pendingDeliveries.splice(index, 1)
+      if (removed !== undefined) clearDeliveryTimer(removed)
     },
     holdSteer: interaction.holdSteer,
     close(): void {
       closed = true
+      clearAllDeliveryTimers()
+      pendingDeliveries.length = 0
       wakeup.close()
       interaction.close()
     },
