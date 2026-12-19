@@ -119,12 +119,20 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
   const terminals = createSubmissionTerminals({ emit })
   const delivery = createInvocationDelivery({ emit })
   const admission = createInvocationAdmission({ emit, authorizeSubmission, terminals })
-  const heldQueue = createHeldQueue({ emit, now, invocations, delivery, terminals })
+  const steerRetryIntervalMs = options.steerRetryIntervalMs ?? DEFAULT_STEER_RETRY_INTERVAL_MS
+  const heldQueue = createHeldQueue({
+    emit,
+    now,
+    invocations,
+    delivery,
+    terminals,
+    paneRetryIntervalMs: steerRetryIntervalMs,
+  })
   const steer = createSteerDelivery({
     emit,
     delivery,
     terminals,
-    steerRetryIntervalMs: options.steerRetryIntervalMs ?? DEFAULT_STEER_RETRY_INTERVAL_MS,
+    steerRetryIntervalMs,
   })
   const events = createInvocationEvents({ sequencer, onEvent, delivery, heldQueue, terminals })
   const { brokerProvenance, emitEvent, emitTerminal } = events

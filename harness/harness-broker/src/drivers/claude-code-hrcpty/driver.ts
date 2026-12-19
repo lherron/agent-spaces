@@ -281,6 +281,8 @@ export function createClaudeCodeHrcptyDriver(options: ClaudeCodeHrcptyDriverOpti
       inputReady = true
     }
     if (restoreDeadline !== undefined) {
+      // Ctrl-U belongs in the box, not in a menu covering it.
+      await pty.waitForInputBox(selectClaudeCodePaneInput)
       const deadline = restoreDeadline
       restoreDeadline = undefined
       await pty.clearRestoredInput(selectClaudeCodePaneInput, { restoreDeadline: deadline })

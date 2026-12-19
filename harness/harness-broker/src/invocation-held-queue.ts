@@ -13,7 +13,9 @@ import type {
   RetryableNotWrittenCarrier,
   SubmissionRecord,
 } from './invocation-model'
+import { reportPaneHold, steerClosed } from './invocation-steer-delivery'
 import type { SubmissionTerminals } from './invocation-submission-terminals'
+import { paneNotReadyBeforePaste } from './runtime/tmux'
 
 export interface HeldQueueDeps {
   emit: EmitFn
@@ -21,6 +23,8 @@ export interface HeldQueueDeps {
   invocations: Map<string, Invocation>
   delivery: Pick<InvocationDelivery, 'applyAndEmit'>
   terminals: Pick<SubmissionTerminals, 'rejectSubmission' | 'rejectAdmittedExecution'>
+  /** Delay before a body the pane refused before paste is tried again. */
+  paneRetryIntervalMs: number
 }
 
 export type HeldQueue = ReturnType<typeof createHeldQueue>
@@ -215,7 +219,7 @@ export function createHeldQueue(deps: HeldQueueDeps) {
   function reholdRetryableNotWritten(
     inv: Invocation,
     item: BrokerHeldSubmission,
-    error: RetryableNotWrittenCarrier
+    receipt?: unknown
   ): void {
     item.record.deliveryEvidence = 'not_written'
     inv.brokerQueue.unshift(item)
@@ -234,7 +238,7 @@ export function createHeldQueue(deps: HeldQueueDeps) {
       message: 'Driver proved the held submission was not written and remains retryable',
       data: {
         submissionId: item.record.submissionId,
-        ...(error.receipt === undefined ? {} : { receipt: error.receipt }),
+        ...(receipt === undefined ? {} : { receipt }),
       },
     })
   }
@@ -288,7 +292,16 @@ export function createHeldQueue(deps: HeldQueueDeps) {
     } catch (error) {
       const retryable = retryableNotWrittenOf(error)
       if (retryable !== undefined && hasDriverOwnedAdmissionFence(inv)) {
-        reholdRetryableNotWritten(inv, head, retryable)
+        reholdRetryableNotWritten(inv, head, retryable.receipt)
+        return
+      }
+      if (paneNotReadyBeforePaste(error) && !steerClosed(inv)) {
+        if (head.record.terminal) return
+        reportPaneHold(emit, inv, head.record)
+        reholdRetryableNotWritten(inv, head)
+        // The drain promise holds off the next attempt; teardown still finds
+        // the body in the queue.
+        await new Promise((resolve) => setTimeout(resolve, deps.paneRetryIntervalMs))
         return
       }
       rejectAdmittedExecution(inv, head.record, error)

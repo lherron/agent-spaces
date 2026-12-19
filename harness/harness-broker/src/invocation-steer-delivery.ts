@@ -12,7 +12,7 @@ import type {
   SubmissionRecord,
 } from './invocation-model'
 import type { SubmissionTerminals } from './invocation-submission-terminals'
-import { TmuxPaneNotQuiescentError } from './runtime/tmux'
+import { TmuxPaneNotQuiescentError, paneNotReadyBeforePaste } from './runtime/tmux'
 
 export interface SteerDeliveryDeps {
   emit: EmitFn
@@ -40,9 +40,21 @@ type SteerAttempt =
   | { kind: 'again' }
   | { kind: 'final'; error: unknown; evidence: DeliveryEvidence }
 
-/** A pane refusal raised before the first paste: nothing was written, so it can be retried. */
-function paneNotReadyBeforePaste(error: unknown): boolean {
-  return error instanceof TmuxPaneNotQuiescentError && error.phase === 'before_paste'
+/** Report once that a body waits for the harness's input box, so a long hold can be explained. */
+export function reportPaneHold(emit: EmitFn, inv: Invocation, record: SubmissionRecord): void {
+  if (record.paneHoldReported === true) return
+  record.paneHoldReported = true
+  emit(
+    inv,
+    'driver.notice',
+    {
+      code: 'INPUT_HELD_PANE_NOT_READY',
+      message:
+        'Input is held: the harness input box is not ready, for example because a menu is open in the console. Nothing was written; it is delivered when the box is back',
+      data: { submissionId: record.submissionId },
+    },
+    { inputId: record.submissionId as InputId }
+  )
 }
 
 /** Whether this driver lacks a steer door and so takes steers through its queue. */
@@ -62,7 +74,7 @@ function invocationClosed(inv: Invocation): boolean {
   return inv.terminalEmitted || (inv.state !== 'ready' && inv.state !== 'turn_active')
 }
 
-function steerClosed(inv: Invocation): boolean {
+export function steerClosed(inv: Invocation): boolean {
   return inv.terminalEmitted || STEER_CLOSED_STATES.has(inv.state)
 }
 
@@ -265,6 +277,7 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
             return
           }
           if (attempt.kind === 'retry') {
+            reportPaneHold(emit, inv, record)
             if (!progress.possiblyWritten) held.add(record)
             if (!(await waitForSteerRetry(inv))) {
               if (!record.terminal) {

@@ -63,8 +63,13 @@ export type TmuxPaneInputState = {
   empty: boolean
   /** Stable identity for the input state; equal empty states may land a steer. */
   fingerprint: string
-  /** The cursor row is the harness's own prompt row, whatever it holds. */
+  /**
+   * The harness's own prompt box is on screen, whatever it holds. `false` means
+   * a menu or another view covers it, or it is in shell mode.
+   */
   prompt?: boolean | undefined
+  /** The box is on screen in shell mode: a body pasted here would run as a command. */
+  shell?: boolean | undefined
 }
 
 export type TmuxPaneInputSelector = (snapshot: TmuxPaneInputSnapshot) => TmuxPaneInputState
@@ -123,6 +128,11 @@ export class TmuxPaneNotQuiescentError extends Error {
     this.name = 'TmuxPaneNotQuiescentError'
     this.phase = phase
   }
+}
+
+/** A pane refusal raised before the first paste: nothing was written, so it can be retried. */
+export function paneNotReadyBeforePaste(error: unknown): boolean {
+  return error instanceof TmuxPaneNotQuiescentError && error.phase === 'before_paste'
 }
 
 export type TmuxPaneInspection = {

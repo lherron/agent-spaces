@@ -93,6 +93,8 @@ export interface SubmissionRecord {
   /** Typed write evidence from the driver's most recent failed delivery. */
   deliveryEvidence?: DeliveryEvidence | undefined
   terminal: boolean
+  /** The pane refused this body before the paste and the hold has been reported. */
+  paneHoldReported?: boolean | undefined
   /**
    * Canonical form of the public submission request, so a repeat carrying a
    * caller-minted submissionId can be told apart from a conflicting reuse

@@ -391,6 +391,7 @@ export class HrcptyPtyController {
     } else {
       const snapshot = await this.captureInputSnapshot()
       before = snapshot === undefined ? undefined : options.selectInput(snapshot)
+      if (before?.prompt === false) throw new TmuxPaneNotQuiescentError('before_paste')
       await this.write(bracketedPaste(text))
     }
     return this.confirmPasteAndSubmit(text, before, options, intervalMs)
@@ -446,6 +447,7 @@ export class HrcptyPtyController {
     const pasted = await this.waitForInput(
       (input) =>
         !input.empty &&
+        !boxCovered(input) &&
         (beforeEmpty || text.length === 0 || input.fingerprint !== beforeFingerprint),
       options.selectInput,
       PASTE_RENDER_TIMEOUT_MS,
@@ -475,7 +477,8 @@ export class HrcptyPtyController {
   /**
    * Keystrokes own the window; a stale draft may be submitted after 30 s.
    * Resolves the `ifIdleMs` condition for the write, or `undefined` once the
-   * budget is spent: the write then goes in unconditionally.
+   * budget is spent: the write then goes in unconditionally. The caller checks
+   * that the box is on screen at all.
    */
   async awaitHumanWindow(
     selectInput: TmuxPaneInputSelector,
@@ -496,6 +499,13 @@ export class HrcptyPtyController {
     }
   }
 
+  /**
+   * Write once the human window allows it and the prompt box is on screen.
+   * Failing open is for a draft in that box. A menu would take the body, or its
+   * `\r`, as a choice, so a covered box is never written to: past the budget
+   * this refuses as `before_paste` and the broker holds the body and retries
+   * (T-16965).
+   */
   private async writeInHumanWindow(
     text: string,
     selectInput: TmuxPaneInputSelector
@@ -508,8 +518,12 @@ export class HrcptyPtyController {
       )
       const snapshot = await this.captureInputSnapshot()
       const before = snapshot === undefined ? undefined : selectInput(snapshot)
-      const result = await this.write(text, ifIdleMs)
-      if (result.written !== 0) return before
+      if (before?.prompt !== false) {
+        const result = await this.write(text, ifIdleMs)
+        if (result.written !== 0) return before
+      } else if (performance.now() >= deadline) {
+        throw new TmuxPaneNotQuiescentError('before_paste')
+      }
       await sleep(Math.min(HUMAN_WINDOW_POLL_MS, Math.max(0, deadline - performance.now())))
     }
   }
@@ -538,6 +552,17 @@ export class HrcptyPtyController {
     }
   }
 
+  /** Wait until no menu covers the prompt box; refuses as `before_paste` past the budget. */
+  async waitForInputBox(selectInput: TmuxPaneInputSelector): Promise<void> {
+    const box = await this.waitForInput(
+      (input) => input.prompt !== false,
+      selectInput,
+      this.humanWindowBudgetMs,
+      HUMAN_WINDOW_POLL_MS
+    )
+    if (box.last?.prompt === false) throw new TmuxPaneNotQuiescentError('before_paste')
+  }
+
   /**
    * §4.5's clearing step after an interrupt: Claude puts the interrupted prompt
    * back in the box, and the next paste would append to it. Wait (until
@@ -553,7 +578,7 @@ export class HrcptyPtyController {
     const intervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS
     const restoreWaitMs = Math.max(0, (options.restoreDeadline ?? Date.now()) - Date.now())
     const restored = await this.waitForInput(
-      (input) => !input.empty,
+      (input) => !input.empty && input.prompt !== false,
       selectInput,
       restoreWaitMs,
       intervalMs
@@ -567,6 +592,7 @@ export class HrcptyPtyController {
         CLEAR_CONFIRM_TIMEOUT_MS,
         intervalMs
       )
+      if (empty.last?.prompt === false) break
       if (!empty.matched) continue
       await sleep(CLEAR_SETTLE_MS)
       const settled = await this.captureInputSnapshot()
@@ -832,6 +858,11 @@ export function styledRows(text: string): string[] {
   const home = first.lastIndexOf('\x1b[H')
   rows[0] = home === -1 ? first : first.slice(home + 3)
   return rows
+}
+
+/** A menu or another view is on screen instead of the input box. */
+function boxCovered(input: ReturnType<TmuxPaneInputSelector>): boolean {
+  return input.prompt === false && input.shell !== true
 }
 
 function sleep(ms: number): Promise<void> {
