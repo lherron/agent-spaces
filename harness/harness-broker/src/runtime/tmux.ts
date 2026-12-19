@@ -51,6 +51,8 @@ export type TmuxPaneInputSnapshot = {
   styledLine: string
   /** Plain viewport rows when the terminal host captured the full screen. */
   lines?: readonly string[] | undefined
+  /** Terminal cursor visibility when reported by the host (hidden in modal menus). */
+  cursorVisible?: boolean | undefined
   cursorX: number
   cursorY: number
   paneWidth: number

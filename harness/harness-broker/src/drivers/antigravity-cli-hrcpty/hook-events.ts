@@ -29,9 +29,6 @@ type Delivery = {
   normalized: string
   inputId: InputId | undefined
   turnId: TurnId
-  pasted: boolean
-  sawWorking: boolean
-  settleTimer?: ReturnType<typeof setTimeout> | undefined
 }
 type Tool = {
   id: ToolCallId
@@ -46,15 +43,37 @@ type Turn = {
   openedAt: number
   finalOutput?: string
   producedContent: boolean
+  sawOpeningUserRow: boolean
   mailContinuation?: { text: string; firstStep: number } | undefined
   terminal?: 'completed' | 'interrupted'
 }
 
 // Same bound as Codex reasoning summaries: forensics evidence, not a stream.
 const MAX_REASONING_SUMMARY_CHARS = 4_096
-// Bounded settle window after a paste confirms empty while agy stays idle
-// without opening a turn (for example, a local slash command like /usage).
-const DEFAULT_NO_TURN_SETTLE_MS = 5_000
+// Short embedded deliveries (e.g. "hi", "ok") require non-word boundaries so
+// ordinary words ("which", "thinking", "sushi") never falsely settle them.
+const MIN_UNBOUNDED_SUBSTRING_LEN = 12
+const WORD_CHAR = /[\p{L}\p{N}_]/u
+
+function isWordChar(ch: string | undefined): boolean {
+  return ch !== undefined && WORD_CHAR.test(ch)
+}
+
+function matchesEmbeddedDelivery(haystack: string, needle: string): boolean {
+  if (needle.length === 0) return false
+  if (needle.length >= MIN_UNBOUNDED_SUBSTRING_LEN) return haystack.includes(needle)
+  let from = 0
+  for (;;) {
+    const at = haystack.indexOf(needle, from)
+    if (at < 0) return false
+    const before = at > 0 ? haystack[at - 1] : undefined
+    const after = at + needle.length < haystack.length ? haystack[at + needle.length] : undefined
+    const leftOk = !isWordChar(before) || !isWordChar(needle[0])
+    const rightOk = !isWordChar(after) || !isWordChar(needle[needle.length - 1])
+    if (leftOk && rightOk) return true
+    from = at + 1
+  }
+}
 
 /**
  * Normalize text the same way bracketed paste and agy's input box do:
@@ -88,10 +107,8 @@ export function createAntigravityHookEvents(options: {
   onReady: (provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
-  noTurnSettleMs?: number | undefined
 }) {
   const { ctx, env } = options
-  const noTurnSettleMs = options.noTurnSettleMs ?? DEFAULT_NO_TURN_SETTLE_MS
   const transcript = createAntigravityTranscript(ctx, ANTIGRAVITY_DRIVER_KIND)
   // No hook fires between agy's final answer and its Stop hook, which can come
   // seconds later. Watching the transcript emits rows as agy writes them, so a
@@ -135,54 +152,49 @@ export function createAntigravityHookEvents(options: {
     return `turn_${ctx.invocationId}_${++turnNumber}` as TurnId
   }
 
-  function clearDeliveryTimer(delivery: Delivery): void {
-    if (delivery.settleTimer !== undefined) {
-      clearTimeout(delivery.settleTimer)
-      delivery.settleTimer = undefined
-    }
-  }
-
-  function clearAllDeliveryTimers(): void {
-    for (const delivery of pendingDeliveries) clearDeliveryTimer(delivery)
-  }
-
   function takePendingDelivery(prompt: string | undefined): Delivery | undefined {
     if (prompt === undefined) return undefined
     const normalized = normalizeAntigravityPrompt(prompt)
     if (normalized.length === 0) return undefined
-    const exactIndex = pendingDeliveries.findIndex((item) => item.normalized === normalized)
-    if (exactIndex >= 0) {
-      const [matched] = pendingDeliveries.splice(exactIndex, 1)
-      if (matched !== undefined) clearDeliveryTimer(matched)
+    const exact = pendingDeliveries.filter((item) => item.normalized === normalized)
+    if (exact.length === 1) {
+      const matched = exact[0]
+      if (matched === undefined) return undefined
+      const index = pendingDeliveries.indexOf(matched)
+      if (index >= 0) pendingDeliveries.splice(index, 1)
       return matched
     }
-    const embedded = pendingDeliveries.filter(
-      (item) => item.normalized.length > 0 && normalized.includes(item.normalized)
+    if (exact.length > 1) {
+      ctx.emit('diagnostic', {
+        level: 'warn',
+        source: 'driver',
+        message:
+          'Antigravity prompt matches multiple identical pending deliveries; attribution left pending',
+        data: { matchKind: 'exact', candidateCount: exact.length },
+      })
+      return undefined
+    }
+    const embedded = pendingDeliveries.filter((item) =>
+      matchesEmbeddedDelivery(normalized, item.normalized)
     )
     if (embedded.length === 0) return undefined
     const longest = Math.max(...embedded.map((item) => item.normalized.length))
-    const winner = embedded.find((item) => item.normalized.length === longest)
+    const winners = embedded.filter((item) => item.normalized.length === longest)
+    if (winners.length !== 1) {
+      ctx.emit('diagnostic', {
+        level: 'warn',
+        source: 'driver',
+        message:
+          'Antigravity prompt matches multiple pending deliveries equally; attribution left pending',
+        data: { matchKind: 'contains', candidateCount: winners.length },
+      })
+      return undefined
+    }
+    const winner = winners[0]
     if (winner === undefined) return undefined
     const index = pendingDeliveries.indexOf(winner)
     if (index >= 0) pendingDeliveries.splice(index, 1)
-    clearDeliveryTimer(winner)
     return winner
-  }
-
-  function settleUnopenedDelivery(delivery: Delivery): void {
-    delivery.settleTimer = undefined
-    if (closed || active !== undefined || !idle || delivery.sawWorking) return
-    const index = pendingDeliveries.indexOf(delivery)
-    if (index < 0) return
-    pendingDeliveries.splice(index, 1)
-    if (delivery.inputId !== undefined) {
-      ctx.emit(
-        'submission.lost',
-        { submissionId: delivery.inputId, reason: 'left-queue-unattributed' },
-        { inputId: delivery.inputId }
-      )
-      ctx.admissionStateChanged?.()
-    }
   }
 
   function extraFor(rawType: string, turn?: Turn, provenance?: EventProvenance): EmitExtra {
@@ -200,7 +212,29 @@ export function createAntigravityHookEvents(options: {
       const extra = { ...extraFor(row.type, turn, provenance), sourceTime: row.time }
       const text = framedUserRequest(row.content)
       if (row.type === 'USER_INPUT' && row.source === 'USER_EXPLICIT' && text !== undefined) {
-        ctx.emit('user.message', { content: text, turnId: turn.id, inputId: turn.inputId }, extra)
+        if (!turn.sawOpeningUserRow) {
+          turn.sawOpeningUserRow = true
+          ctx.emit('user.message', { content: text, turnId: turn.id, inputId: turn.inputId }, extra)
+        } else {
+          // A paste queued during a running turn and merged via Alt+M arrives
+          // as a second USER_EXPLICIT row inside the same turn with no new
+          // PreInvocation; settle it as absorbed so it is credited and frees
+          // the pending slot.
+          const absorbed = takePendingDelivery(text)
+          const inputId = absorbed?.inputId
+          ctx.emit(
+            'user.message',
+            { content: text, turnId: turn.id, ...(inputId !== undefined ? { inputId } : {}) },
+            { ...extra, inputId }
+          )
+          if (inputId !== undefined) {
+            ctx.emit(
+              'submission.absorbed',
+              { submissionId: inputId, turnId: turn.id },
+              { ...extra, inputId }
+            )
+          }
+        }
       }
 
       interaction.observeRow(turn, row, extra)
@@ -329,28 +363,11 @@ export function createAntigravityHookEvents(options: {
     const window = getNumber(asRecord(envelope.payload['context_window']), 'context_window_size')
     if (window !== undefined && window > 0) contextSize = window
     idle = envelope.payload['agent_state'] === 'idle'
-    if (!idle) {
-      for (const delivery of pendingDeliveries) {
-        if (!delivery.pasted) continue
-        delivery.sawWorking = true
-        clearDeliveryTimer(delivery)
-      }
-    }
     if (idle && !ready) {
       ready = true
       options.onReady(provenance)
     }
     if (turn === undefined) {
-      if (idle && !closed) {
-        for (const delivery of pendingDeliveries) {
-          if (delivery.pasted && !delivery.sawWorking && delivery.settleTimer === undefined) {
-            delivery.settleTimer = setTimeout(
-              () => settleUnopenedDelivery(delivery),
-              noTurnSettleMs
-            )
-          }
-        }
-      }
       interaction.flushMissedMail()
       return
     }
@@ -414,7 +431,6 @@ export function createAntigravityHookEvents(options: {
     if (active === undefined && event === 'PreInvocation' && payload['invocationNum'] === 0) {
       const prompt = getString(payload, 'lastUserInput')
       const delivery = takePendingDelivery(prompt)
-      clearAllDeliveryTimers()
       idle = false
       firstStep = Math.max(0, (getNumber(payload, 'initialNumSteps') ?? 1) - 1)
       active = {
@@ -423,6 +439,7 @@ export function createAntigravityHookEvents(options: {
         latestHook: { event, startedAt },
         openedAt: startedAt,
         producedContent: false,
+        sawOpeningUserRow: false,
       }
       const extra = extraFor(event, active, provenance)
       ctx.emit(
@@ -534,29 +551,16 @@ export function createAntigravityHookEvents(options: {
         normalized: normalizeAntigravityPrompt(text),
         inputId,
         turnId,
-        pasted: false,
-        sawWorking: false,
       })
       return turnId
     },
-    markPasted(turnId: TurnId): void {
-      const delivery = pendingDeliveries.find((item) => item.turnId === turnId)
-      if (delivery === undefined) return
-      delivery.pasted = true
-      if (closed || active !== undefined || !idle || delivery.sawWorking) return
-      if (delivery.settleTimer !== undefined) return
-      delivery.settleTimer = setTimeout(() => settleUnopenedDelivery(delivery), noTurnSettleMs)
-    },
     clearDelivery(turnId: TurnId): void {
       const index = pendingDeliveries.findIndex((item) => item.turnId === turnId)
-      if (index < 0) return
-      const [removed] = pendingDeliveries.splice(index, 1)
-      if (removed !== undefined) clearDeliveryTimer(removed)
+      if (index >= 0) pendingDeliveries.splice(index, 1)
     },
     holdSteer: interaction.holdSteer,
     close(): void {
       closed = true
-      clearAllDeliveryTimers()
       pendingDeliveries.length = 0
       wakeup.close()
       interaction.close()

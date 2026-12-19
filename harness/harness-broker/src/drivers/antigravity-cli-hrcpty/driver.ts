@@ -295,7 +295,6 @@ export function createAntigravityHrcptyDriver(
           if (turnId !== undefined && evidence === 'not_written') events?.clearDelivery(turnId)
           throw withDeliveryEvidence(error, evidence)
         }
-        if (turnId !== undefined) events?.markPasted(turnId)
         return { turnId }
       })
     },

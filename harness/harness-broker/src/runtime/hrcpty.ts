@@ -748,7 +748,7 @@ export function inputSnapshotFrom(
   plain: HrcptyCapture,
   styled: HrcptyCapture
 ): TmuxPaneInputSnapshot {
-  const { x: cursorX, y: cursorY } = plain.cursor
+  const { x: cursorX, y: cursorY, visible: cursorVisible } = plain.cursor
   const lines = plain.text.split('\n')
   const line = lines[cursorY] ?? ''
   if (styled.layout === 'styled-rows') {
@@ -757,6 +757,7 @@ export function inputSnapshotFrom(
       line,
       styledLine,
       lines,
+      cursorVisible,
       cursorX,
       cursorY,
       paneWidth: plain.cols,
@@ -778,6 +779,7 @@ export function inputSnapshotFrom(
     line,
     styledLine,
     lines,
+    cursorVisible,
     cursorX,
     cursorY,
     paneWidth: plain.cols,
