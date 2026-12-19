@@ -142,8 +142,15 @@ struct Preparation {
     effective_environment_hash: String,
 }
 
-pub(super) fn classify(params: &J, release: &Release, phases: &mut Phases) -> Result<Plan, Fwd> {
-    classify_compile(params, release, phases).map_err(|error| match error {
+/// `rendered` is the placement's prompt when the caller has already resolved
+/// it, so its exec sections do not run again.
+pub(super) fn classify(
+    params: &J,
+    release: &Release,
+    phases: &mut Phases,
+    rendered: Option<Option<zones::Resolved>>,
+) -> Result<Plan, Fwd> {
+    classify_with(params, release, phases, rendered).map_err(|error| match error {
         CompileError::Forward(forward) => forward,
         // Inspection constructs its own compile request without tool policy.
         CompileError::ToolPolicy(_) => super::invalid_params(),
@@ -154,6 +161,15 @@ pub(super) fn classify_compile(
     params: &J,
     release: &Release,
     phases: &mut Phases,
+) -> Result<Plan, CompileError> {
+    classify_with(params, release, phases, None)
+}
+
+fn classify_with(
+    params: &J,
+    release: &Release,
+    phases: &mut Phases,
+    rendered: Option<Option<zones::Resolved>>,
 ) -> Result<Plan, CompileError> {
     let src = Sources::read(params)?;
     #[cfg(windows)]
@@ -352,8 +368,10 @@ pub(super) fn classify_compile(
     };
     phases.lap("plan-runtime");
 
-    let system_prompt =
-        system_prompt(&src, &scoped, &prep, &asp_home, explicit_asp_home.is_some())?;
+    let system_prompt = match rendered {
+        Some(resolved) => resolved,
+        None => system_prompt(&src, &scoped, &prep, &asp_home, explicit_asp_home.is_some())?,
+    };
     phases.lap("system-prompt");
 
     let launch = match defaults {

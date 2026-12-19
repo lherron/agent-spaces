@@ -43,6 +43,7 @@ fn truncate(content: &str, max: Option<usize>) -> String {
     format!("{kept}{MARKER}")
 }
 
+#[derive(Clone)]
 pub(in crate::compile) struct RenderedSection {
     pub zone: &'static str,
     pub ordinal: usize,
@@ -51,6 +52,7 @@ pub(in crate::compile) struct RenderedSection {
     pub raw_bytes: usize,
 }
 
+#[derive(Clone)]
 pub struct Resolved {
     pub(in crate::compile) rendered: Vec<RenderedSection>,
     pub prompt: Option<String>,
@@ -64,6 +66,7 @@ pub struct Resolved {
 
 /// `ResolvedTaskScopedSplit`: each zone joined without its task-scoped
 /// sections, and the task-scoped sections joined.
+#[derive(Clone)]
 pub struct TaskScoped {
     pub content: String,
     pub prompt: Option<String>,

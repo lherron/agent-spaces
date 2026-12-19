@@ -12,7 +12,8 @@ use crate::json::J;
 use crate::release::Release;
 
 /// `pinned` passes the evaluation context's compile context to the compile
-/// (a caller-supplied context); a placement inspection's compile uses its own.
+/// (a caller-supplied context); a placement inspection's compile uses its own
+/// and takes the prompt `first` already rendered.
 pub(super) fn evaluate(
     request: &J,
     evaluation_context: &J,
@@ -90,7 +91,8 @@ pub(super) fn prepare(
                 .clone(),
         );
     }
-    let mut plan = classify(&compile_params, release, phases)?;
+    let rendered = (!pinned).then(|| first.as_ref().map(|(resolved, _, _)| resolved.clone()));
+    let mut plan = classify(&compile_params, release, phases, rendered)?;
     plan.runtime_home_read_only = true;
     crate::compile::preflight::preflight(&plan)?;
     Ok(plan)

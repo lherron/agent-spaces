@@ -1,8 +1,8 @@
 //! `aspc.inspectRuntimePlacement` (agent-inspection.ts
 //! `inspectResolvedRuntimePlacement`): the placement's declaration, its
 //! harness gate and prepared execution context, one prompt report, the
-//! inspection seed, exactly one compile through the shared core, then a
-//! second prompt report from the same input for the reply.
+//! inspection seed, then one compile through the shared core. The compile and
+//! the reply both use that report, so each exec section runs once.
 use super::preparation::{
     Preparation, env_object, placement_from_declaration, placement_prompt, preparation,
 };
@@ -71,15 +71,12 @@ pub(super) fn inspect(params: &J, release: &Release, phases: &mut Phases) -> Res
     phases.lap("placement-context");
 
     // inspectAgentForContext: one prompt report, then exactly one compile.
-    let report = || {
-        placement_prompt(
-            &placement,
-            &prep,
-            task_context,
-            (&asp_home, agents_root_echo),
-        )
-    };
-    let first = report()?;
+    let first = placement_prompt(
+        &placement,
+        &prep,
+        task_context,
+        (&asp_home, agents_root_echo),
+    )?;
     phases.lap("system-prompt");
     let seed = Seed::new(&placement, &context, &prep, &harness, agents_root_echo)?;
     let inspection = match evaluate::evaluate(
@@ -94,8 +91,7 @@ pub(super) fn inspect(params: &J, release: &Release, phases: &mut Phases) -> Res
         Err(f) => return compile_refused(f, &seed.agent_root),
     };
 
-    // The reply's prompt: a second report from the same input.
-    let prompt = prompt_reply(report()?, &declaration);
+    let prompt = prompt_reply(first, &declaration);
     phases.lap("inspect");
     Ok(J::obj([
         ("schemaVersion", J::str(RESPONSE_VERSION)),
