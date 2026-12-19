@@ -45,7 +45,15 @@ export function defaultAspHome(): string {
   return scratchAspHome
 }
 
-/** Run the asp CLI; a nonzero exit is returned, not thrown. ASP_HOME defaults to {@link defaultAspHome}. */
+/**
+ * Run the asp CLI; a nonzero exit is returned, not thrown.
+ *
+ * Isolates both `ASP_HOME` (defaulting to {@link defaultAspHome}) and
+ * `ASP_AGENTS_ROOT` (defaulting to `<ASP_HOME>/agents`) unless the caller
+ * overrides them in `env`. Without an isolated `ASP_AGENTS_ROOT`, `getAgentsRoot`
+ * falls back to `$HOME/praesidium/var/agents`, causing `asp install` / `add` /
+ * `remove` tests to `git fetch` the host's live agents repo over SSH.
+ */
 export function runAsp(args: string[], env: Record<string, string> = {}, cwd?: string): AspResult {
   const aspHome = env['ASP_HOME'] ?? defaultAspHome()
   try {
@@ -53,7 +61,13 @@ export function runAsp(args: string[], env: Record<string, string> = {}, cwd?: s
       encoding: 'utf8',
       cwd,
       timeout: CLI_TEST_TIMEOUT_MS,
-      env: { ...process.env, ...env, ASP_HOME: aspHome, NO_COLOR: '1' },
+      env: {
+        ...process.env,
+        ASP_AGENTS_ROOT: join(aspHome, 'agents'),
+        ...env,
+        ASP_HOME: aspHome,
+        NO_COLOR: '1',
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
     return { stdout, stderr: '', exitCode: 0 }

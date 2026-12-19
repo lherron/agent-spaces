@@ -23,7 +23,12 @@ function asp(args: string[], cwd: string, aspHome: string) {
   const result = spawnSync('bun', ['run', ASP_CLI, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, ASP_HOME: aspHome, NO_COLOR: '1' },
+    env: {
+      ...process.env,
+      ASP_AGENTS_ROOT: join(aspHome, 'agents'),
+      ASP_HOME: aspHome,
+      NO_COLOR: '1',
+    },
   })
   return { exitCode: result.status, output: `${result.stdout}${result.stderr}` }
 }
