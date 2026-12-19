@@ -137,6 +137,14 @@ export function createClaudeTurnAttribution(options: {
 }): ClaudeTurnAttribution {
   const pending: PendingSubmission[] = []
   let activeTurnId: TurnId | undefined
+  /**
+   * The `parentUuid` of the `user` row that opened `activeTurnId`, when the
+   * transcript carried the field. On an early interrupt (before any assistant
+   * message or interrupt marker is written), Claude rewinds its conversation
+   * leaf to that same `parentUuid`, so the next turn's `user` row arrives as a
+   * sibling sharing it (T-16966).
+   */
+  let activeTurnParentUuid: { value: string | null } | undefined
   /** Turn opened by a drained queue row; further drained rows before it ends join it. */
   let drainedBatchTurnId: TurnId | undefined
   let submissionCounter = 0
@@ -232,6 +240,7 @@ export function createClaudeTurnAttribution(options: {
     const turnId = item.allocatedTurnId ?? (options.allocateTurnId() as TurnId)
     drop(item)
     activeTurnId = turnId
+    activeTurnParentUuid = undefined
     drainedBatchTurnId = undefined
     recentDisposedPrompt = rememberPromptHook ? observedContent : undefined
     recentDisposedPromptFromHook = rememberPromptHook && source === 'hook'
@@ -734,12 +743,16 @@ export function createClaudeTurnAttribution(options: {
 
     observePlainUser(content, raw, human = false): ClaudeAttributionAction[] {
       const actions = settleOutstandingRemovals(raw)
+      const rowParentUuid = readParentUuid(raw)
       if (recentDisposedPrompt !== undefined && samePromptText(content, recentDisposedPrompt)) {
         const disposedOnHookRecord = recentDisposedPromptFromHook
         recentDisposedPrompt = undefined
         recentDisposedPromptFromHook = false
         if (lateQueueRecord === 'bodyless') queueBodyless()
         lateQueueRecord = undefined
+        if (disposedOnHookRecord && activeTurnId !== undefined && rowParentUuid !== undefined) {
+          activeTurnParentUuid = rowParentUuid
+        }
         // The submission disposition was already minted (on the hook record for
         // the idle path, on the `queued_command` attachment for the absorbed
         // one). Only the idle path still owes a `user.message`, and THIS row is
@@ -751,6 +764,27 @@ export function createClaudeTurnAttribution(options: {
       }
       recentDisposedPrompt = undefined
       recentDisposedPromptFromHook = false
+      // An early interrupt (broker Ctrl-C or console Esc before any assistant
+      // output) writes no `[Request interrupted by user]` row and fires no
+      // Stop hook. Instead Claude rewinds its transcript leaf back to the
+      // aborted prompt's `parentUuid`, so the replacement turn's `user` row
+      // arrives as a sibling sharing that exact `parentUuid` (T-16966).
+      if (
+        activeTurnId !== undefined &&
+        activeTurnParentUuid !== undefined &&
+        rowParentUuid !== undefined &&
+        rowParentUuid.value === activeTurnParentUuid.value
+      ) {
+        const supersededTurnId = activeTurnId
+        const expectedIndex = expectedInterrupts.findIndex(
+          (expected) => expected.turnId === supersededTurnId
+        )
+        if (expectedIndex >= 0) expectedInterrupts.splice(expectedIndex, 1)
+        activeTurnId = undefined
+        activeTurnParentUuid = undefined
+        drainedBatchTurnId = undefined
+        actions.push({ kind: 'interrupted', turnId: supersededTurnId })
+      }
       const draining = pending.filter((item) => item.drainPending)
       let drained =
         draining.find((item) => !item.bodyUnknown && samePromptText(item.content, content)) ??
@@ -799,7 +833,10 @@ export function createClaudeTurnAttribution(options: {
           return actions
         } else {
           const executed = executeMany([drained], true, 'transcript', content)
-          if (activeTurnId !== undefined) drainedBatchTurnId = activeTurnId
+          if (activeTurnId !== undefined) {
+            drainedBatchTurnId = activeTurnId
+            activeTurnParentUuid = rowParentUuid
+          }
           actions.push(...executed)
           return actions
         }
@@ -824,6 +861,7 @@ export function createClaudeTurnAttribution(options: {
       } else {
         actions.push(execute(createPending(content), true, 'transcript', content))
       }
+      if (activeTurnId !== undefined) activeTurnParentUuid = rowParentUuid
       return actions
     },
 
@@ -835,6 +873,7 @@ export function createClaudeTurnAttribution(options: {
         if (expected.turnId === undefined) return actions
         if (activeTurnId === expected.turnId) {
           activeTurnId = undefined
+          activeTurnParentUuid = undefined
           drainedBatchTurnId = undefined
         }
         actions.push({ kind: 'interrupted', turnId: expected.turnId })
@@ -848,6 +887,7 @@ export function createClaudeTurnAttribution(options: {
       }
       const interrupted = activeTurnId
       activeTurnId = undefined
+      activeTurnParentUuid = undefined
       drainedBatchTurnId = undefined
       actions.push({ kind: 'interrupted', turnId: interrupted })
       return actions
@@ -912,6 +952,7 @@ export function createClaudeTurnAttribution(options: {
         }
         const turnId = hintedTurnId ?? (options.allocateTurnId() as TurnId)
         activeTurnId = turnId
+        activeTurnParentUuid = undefined
         actions.push({ kind: 'started', turnId })
         return actions
       }
@@ -949,6 +990,7 @@ export function createClaudeTurnAttribution(options: {
       // the next turn start proves that marker will not arrive at this boundary.
       settledInterruptTargets.length = 0
       activeTurnId = turnId
+      activeTurnParentUuid = undefined
       drainedBatchTurnId = undefined
       recentDisposedPrompt = undefined
     },
@@ -962,6 +1004,7 @@ export function createClaudeTurnAttribution(options: {
       }
       if (activeTurnId === turnId) {
         activeTurnId = undefined
+        activeTurnParentUuid = undefined
         drainedBatchTurnId = undefined
       }
       recentDisposedPrompt = undefined
@@ -976,11 +1019,19 @@ export function createClaudeTurnAttribution(options: {
         }
         actions.push(...cancelItem(item, 'teardown'))
       }
+      activeTurnParentUuid = undefined
       drainedBatchTurnId = undefined
       recentDisposedPrompt = undefined
       return actions
     },
   }
+}
+
+function readParentUuid(raw: unknown): { value: string | null } | undefined {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  if (!('parentUuid' in raw)) return undefined
+  const value = (raw as Record<string, unknown>)['parentUuid']
+  return typeof value === 'string' || value === null ? { value } : undefined
 }
 
 /** The text a queue row names; undefined when it carries none. */

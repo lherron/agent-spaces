@@ -91,7 +91,7 @@ export function createClaudeHookRecordHandler(
     // Transcript rows are their OWN raw records: this read commits and
     // normalizes each appended line before the hook's own normalization
     // continues, which is the true arrival order.
-    reader.handleHook(rawHook, envelope.turnId ?? attribution.activeTurnId)
+    reader.handleHook(rawHook, envelope.turnId)
     if (rawType === 'Stop' || rawType === 'SessionEnd') {
       // Claude writes a turn's closing `system` rows only AFTER the Stop
       // hooks return, so nothing in the transcript will end the held
@@ -245,10 +245,9 @@ export function createClaudeHookRecordHandler(
     if (lastAssistantMessage === undefined || lastAssistantMessage.trim().length === 0) return
     // No transcript file (a Claude that does not persist one): nothing to wait for.
     if (!reader.hasTranscript()) return
-    const turnId = envelope.turnId ?? attribution.activeTurnId
     const deadline = performance.now() + stopTranscriptWaitMs
     for (;;) {
-      reader.handleHook(rawHook, turnId)
+      reader.handleHook(rawHook, envelope.turnId)
       if (reader.hasTerminalProse() || performance.now() >= deadline) return
       await sleep(STOP_TRANSCRIPT_POLL_MS)
     }

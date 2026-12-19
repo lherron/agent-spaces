@@ -98,6 +98,9 @@ export const CLAUDE_KNOWN_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
   'turn_duration',
   'stop_hook_summary',
   'bridge_status',
+  // Claude 2.1.35x writes local command invocations (/rename, etc.) and their
+  // stdout as `system:local_command` rows. Cosmetic; ignored-known (T-16966).
+  'local_command',
 ])
 
 /**

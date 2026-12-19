@@ -768,8 +768,9 @@ export function createClaudeHookTranscriptReader(
    * normalized directly — the classification is identical, only the durable
    * journal and disposition are absent.
    */
-  const readRows = (turnIdText?: string | undefined): void => {
+  const readRows = (explicitTurnId?: string | undefined): void => {
     tailer.readNewLines((line, cursor) => {
+      const turnIdText = explicitTurnId ?? options.getCurrentTurnId()
       const capture = options.capture
       if (capture === undefined) {
         // No capture gate (isolated driver unit harness): the classification is
@@ -837,11 +838,11 @@ export function createClaudeHookTranscriptReader(
         return
       }
 
-      readRows(explicitTurnId ?? options.getCurrentTurnId())
+      readRows(explicitTurnId)
     },
 
     drain(): void {
-      readRows(options.getCurrentTurnId())
+      readRows()
     },
 
     flushTerminalAssistantMessage(): boolean {

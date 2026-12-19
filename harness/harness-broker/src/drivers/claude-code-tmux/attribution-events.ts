@@ -259,6 +259,15 @@ function classifyTranscriptUserEntry(
     // an operator prompt — routing it to the disposition mirror would warn
     // "a plain user row arrived while a turn is active" on every retry.
     if (content.startsWith(CLAUDE_STOP_HOOK_FEEDBACK_PREFIX)) return { kind: 'hook-feedback' }
+    // Claude marks harness-injected user rows (`isMeta: true`) that no operator
+    // submitted — e.g. the `<system-reminder>` written after `/rename` or
+    // image-dimension notes. Peer-injected prompts also carry `isMeta: true`
+    // alongside `turnOrigin: "peer"` and DO open a turn; non-turn meta rows
+    // have no `turnOrigin` and get no UserPromptSubmit or Stop, so routing one
+    // to the mirror opens a phantom turn that swallows the next send (T-16966).
+    if (entry['isMeta'] === true && typeof entry['turnOrigin'] !== 'string') {
+      return { kind: 'compaction', detail: 'meta user row' }
+    }
     return content.length > 0 ? { kind: 'prompt', content } : undefined
   }
   if (!Array.isArray(content)) return undefined
