@@ -1,4 +1,5 @@
 import type { InputId, TurnId } from 'spaces-harness-broker-protocol'
+import { normalizePastedPrompt } from '../prompt-normalize'
 
 /**
  * What an image-only message says: Claude's hook and queue rows carry an empty
@@ -221,7 +222,9 @@ export function createClaudeTurnAttribution(options: {
       ...base(item),
       content: observedContent,
       turnId,
-      ...(observedContent !== item.content ? { absorbedIntoHumanPrompt: true as const } : {}),
+      ...(!samePromptText(observedContent, item.content)
+        ? { absorbedIntoHumanPrompt: true as const }
+        : {}),
       // Defer the conversation fact to the echo row ONLY when an echo was
       // armed; otherwise this action is the only carrier there will be.
       mintsConversation: source === 'transcript' || !rememberPromptHook,
@@ -271,7 +274,7 @@ export function createClaudeTurnAttribution(options: {
     }
 
     const exactMatches = pending.filter(
-      (item) => eligible(item) && !item.bodyUnknown && item.content === content
+      (item) => eligible(item) && !item.bodyUnknown && samePromptText(item.content, content)
     )
     if (exactMatches.length > 0) return decide(exactMatches, 'exact', false)
 
@@ -281,15 +284,14 @@ export function createClaudeTurnAttribution(options: {
     // only a unique longest body is unambiguous.
     const embedded = pending.filter(
       (item) =>
-        eligible(item) &&
-        item.inputId !== undefined &&
-        item.content.length > 0 &&
-        content.includes(item.content)
+        eligible(item) && item.inputId !== undefined && containsPromptText(content, item.content)
     )
     if (embedded.length === 0) return undefined
-    const longestLength = Math.max(...embedded.map((item) => item.content.length))
+    const normalizedLength = (item: PendingSubmission): number =>
+      normalizePastedPrompt(item.content).length || item.content.length
+    const longestLength = Math.max(...embedded.map(normalizedLength))
     return decide(
-      embedded.filter((item) => item.content.length === longestLength),
+      embedded.filter((item) => normalizedLength(item) === longestLength),
       'contains',
       true
     )
@@ -310,8 +312,9 @@ export function createClaudeTurnAttribution(options: {
     actions: ClaudeAttributionAction[],
     raw: unknown
   ): PendingSubmission | undefined =>
-    pending.find((item) => eligible(item) && !item.bodyUnknown && item.content === content) ??
-    takeCandidate(promptCandidate(content, eligible), actions, raw)?.item
+    pending.find(
+      (item) => eligible(item) && !item.bodyUnknown && samePromptText(item.content, content)
+    ) ?? takeCandidate(promptCandidate(content, eligible), actions, raw)?.item
 
   /**
    * Give a content-less queue entry the text a later row named. When the
@@ -407,7 +410,12 @@ export function createClaudeTurnAttribution(options: {
       // prompt's own enqueue/dequeue rows. Those rows are a late record of the
       // active turn's prompt, not a new queued input; the user row stays its echo.
       if (awaitingEcho()) {
-        if (op === 'enqueue' && operation.content === recentDisposedPrompt) {
+        if (
+          op === 'enqueue' &&
+          recentDisposedPrompt !== undefined &&
+          typeof operation.content === 'string' &&
+          samePromptText(operation.content, recentDisposedPrompt)
+        ) {
           lateQueueRecord = 'named'
           return []
         }
@@ -465,7 +473,10 @@ export function createClaudeTurnAttribution(options: {
             ? nameBodyless(bodyless, content)
             : matched
         if (item === undefined) {
-          const absorbed = content === undefined ? -1 : absorbedBeforeRemove.indexOf(content)
+          const absorbed =
+            content === undefined
+              ? -1
+              : absorbedBeforeRemove.findIndex((entry) => samePromptText(entry, content))
           if (absorbed >= 0) {
             absorbedBeforeRemove.splice(absorbed, 1)
             return actions
@@ -503,7 +514,9 @@ export function createClaudeTurnAttribution(options: {
             ? []
             : pending.filter(
                 (item) =>
-                  !item.drainPending && (item.content === content || content.includes(item.content))
+                  !item.drainPending &&
+                  (samePromptText(item.content, content) ||
+                    containsPromptText(content, item.content))
               )
         const actions: ClaudeAttributionAction[] = []
         for (const item of matches) {
@@ -535,7 +548,9 @@ export function createClaudeTurnAttribution(options: {
         item =
           pending.find(
             (candidate) =>
-              !candidate.bodyUnknown && candidate.sawEnqueue && candidate.content === prompt
+              !candidate.bodyUnknown &&
+              candidate.sawEnqueue &&
+              samePromptText(candidate.content, prompt)
           ) ?? (bodyless === undefined ? undefined : nameBodyless(bodyless, prompt))
         if (item !== undefined) {
           absorbedBeforeRemove.push(prompt)
@@ -575,7 +590,7 @@ export function createClaudeTurnAttribution(options: {
 
     observePlainUser(content, raw, human = false): ClaudeAttributionAction[] {
       const actions = settleOutstandingRemovals(raw)
-      if (content === recentDisposedPrompt) {
+      if (recentDisposedPrompt !== undefined && samePromptText(content, recentDisposedPrompt)) {
         const disposedOnHookRecord = recentDisposedPromptFromHook
         recentDisposedPrompt = undefined
         recentDisposedPromptFromHook = false
@@ -594,7 +609,8 @@ export function createClaudeTurnAttribution(options: {
       recentDisposedPromptFromHook = false
       const draining = pending.filter((item) => item.drainPending)
       let drained =
-        draining.find((item) => !item.bodyUnknown && item.content === content) ?? draining[0]
+        draining.find((item) => !item.bodyUnknown && samePromptText(item.content, content)) ??
+        draining[0]
       if (drained?.bodyUnknown === true) {
         drained = nameBodyless(drained, content)
         // Claude can drain several messages into one turn (a resume does): the
@@ -681,7 +697,10 @@ export function createClaudeTurnAttribution(options: {
       // A second prompt's hook can arrive before the first one's user row. That
       // row is still owed, and it is the only record of the first prompt's text.
       if (!awaitingEcho()) {
-        const alreadyDisposed = content !== undefined && content === recentDisposedPrompt
+        const alreadyDisposed =
+          content !== undefined &&
+          recentDisposedPrompt !== undefined &&
+          samePromptText(content, recentDisposedPrompt)
         recentDisposedPrompt = undefined
         recentDisposedPromptFromHook = false
         if (alreadyDisposed) return []
@@ -785,15 +804,29 @@ function queueRowText(operation: ClaudeTranscriptQueueOperation): string | undef
   return operation.content === '' ? CLAUDE_IMAGE_ONLY_TEXT : operation.content
 }
 
+function samePromptText(left: string, right: string): boolean {
+  if (left === right) return true
+  const normalizedLeft = normalizePastedPrompt(left)
+  return normalizedLeft.length > 0 && normalizedLeft === normalizePastedPrompt(right)
+}
+
+function containsPromptText(haystack: string, needle: string): boolean {
+  if (needle.length === 0) return false
+  if (haystack.includes(needle)) return true
+  const normalizedNeedle = normalizePastedPrompt(needle)
+  return normalizedNeedle.length > 0 && normalizePastedPrompt(haystack).includes(normalizedNeedle)
+}
+
 /**
  * Whether a prompt holds words beyond the broker's own body. A delivery that
  * lands while someone is typing reaches Claude joined to their draft; the paste
  * wrapper and image markers are Claude's, not theirs.
  */
 function holdsMoreThan(prompt: string, body: string): boolean {
+  const normalizedPrompt = normalizePastedPrompt(prompt)
+  const normalizedBody = normalizePastedPrompt(body)
   return (
-    prompt
-      .replace(body, '')
+    (normalizedBody.length > 0 ? normalizedPrompt.replace(normalizedBody, '') : normalizedPrompt)
       .replace(/<\/?pasted_content[^>]*>|\[Image #\d+\]/g, '')
       .trim().length > 0
   )

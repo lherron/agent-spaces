@@ -19,6 +19,7 @@ import {
 import { createClaudeTranscriptWakeup } from '../claude-code-tmux/transcript-wakeup'
 import type { DriverContext } from '../driver'
 import { asRecord, getNumber, getString } from '../hook-json'
+import { normalizePastedPrompt } from '../prompt-normalize'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { ANTIGRAVITY_DRIVER_KIND } from './launch'
 
@@ -75,20 +76,7 @@ function matchesEmbeddedDelivery(haystack: string, needle: string): boolean {
   }
 }
 
-/**
- * Normalize text the same way bracketed paste and agy's input box do:
- * strip paste brackets, turn CR/CRLF into LF, expand tabs to four spaces, and
- * trim outer whitespace. Used only for delivery attribution — the observed
- * prompt text emitted in `turn.started` and `user.message` stays verbatim.
- */
-export function normalizeAntigravityPrompt(text: string): string {
-  return text
-    .replaceAll('\x1b[200~', '')
-    .replaceAll('\x1b[201~', '')
-    .replace(/\r\n?/g, '\n')
-    .replaceAll('\t', '    ')
-    .trim()
-}
+export { normalizePastedPrompt as normalizeAntigravityPrompt } from '../prompt-normalize'
 
 const HOOKS = new Set([
   'SessionStart',
@@ -154,7 +142,7 @@ export function createAntigravityHookEvents(options: {
 
   function takePendingDelivery(prompt: string | undefined): Delivery | undefined {
     if (prompt === undefined) return undefined
-    const normalized = normalizeAntigravityPrompt(prompt)
+    const normalized = normalizePastedPrompt(prompt)
     if (normalized.length === 0) return undefined
     const exact = pendingDeliveries.filter((item) => item.normalized === normalized)
     if (exact.length === 1) {
@@ -590,7 +578,7 @@ export function createAntigravityHookEvents(options: {
       const turnId = nextTurnId()
       pendingDeliveries.push({
         text,
-        normalized: normalizeAntigravityPrompt(text),
+        normalized: normalizePastedPrompt(text),
         inputId,
         turnId,
       })
