@@ -5,8 +5,79 @@ use super::{Ctx, EnvMap};
 use crate::compile::util::js_trim;
 use crate::json::J;
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+
+const MAX_BUFFER: usize = 1024 * 1024;
+/// How long a timed-out tree gets to exit after each signal.
+const KILL_GRACE: Duration = Duration::from_millis(250);
+
+/// The command and everything it starts: its process group on Unix, a job
+/// object on Windows, where killing Git's bash launcher leaves the real bash
+/// and its children running.
+struct Tree(
+    #[cfg(unix)] i32,
+    #[cfg(windows)] windows_sys::Win32::Foundation::HANDLE,
+);
+
+#[cfg(unix)]
+impl Tree {
+    fn of(child: &Child) -> Self {
+        Self(child.id() as i32)
+    }
+
+    fn terminate(&self, force: bool) {
+        let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
+        // SAFETY: signals only the group this child was started to lead.
+        unsafe { libc::kill(-self.0, signal) };
+    }
+}
+
+#[cfg(windows)]
+impl Tree {
+    /// A null job (creation or assignment refused) leaves only the child to kill.
+    fn of(child: &Child) -> Self {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
+        // SAFETY: an unnamed job with default security, and a live child handle.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if !job.is_null() {
+                AssignProcessToJobObject(job, child.as_raw_handle());
+            }
+            Self(job)
+        }
+    }
+
+    fn terminate(&self, _force: bool) {
+        if !self.0.is_null() {
+            // SAFETY: the job handle is open until drop.
+            unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1) };
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Tree {
+    /// Without kill-on-close, so what a finished command left running stays up.
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: closes the handle `of` opened, once.
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+        }
+    }
+}
+
+fn reader(mut stream: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = vec![];
+        let _ = (&mut stream)
+            .take(MAX_BUFFER as u64 + 1)
+            .read_to_end(&mut buf);
+        buf
+    })
+}
 
 /// Node's name for a signal, for the ones raspd words.
 #[cfg(unix)]
@@ -63,8 +134,7 @@ pub(super) type ExecResult = Result<String, Option<String>>;
 /// execFile raises (unbounded), or `None` where raspd has no wording for it.
 pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) -> ExecResult {
     #[cfg(unix)]
-    use std::os::unix::process::ExitStatusExt;
-    const MAX_BUFFER: usize = 1024 * 1024;
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     let timeout_ms = timeout.unwrap_or(5000.0);
     #[cfg(windows)]
     let mut cmd = Command::new(super::super::util::git_bash());
@@ -78,48 +148,58 @@ pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) 
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    cmd.process_group(0);
     let mut child = cmd.spawn().map_err(|_| None)?;
+    let tree = Tree::of(&child);
     let stdin = child.stdin.take();
-    let mut stdout = child.stdout.take().ok_or(None)?;
-    let mut stderr = child.stderr.take().ok_or(None)?;
-    let out_reader = std::thread::spawn(move || {
-        let mut buf = vec![];
-        let _ = (&mut stdout)
-            .take(MAX_BUFFER as u64 + 1)
-            .read_to_end(&mut buf);
-        buf
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut buf = vec![];
-        let _ = (&mut stderr)
-            .take(MAX_BUFFER as u64 + 1)
-            .read_to_end(&mut buf);
-        buf
-    });
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(0.0) as u64);
-    let mut timed_out = false;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() >= deadline && timeout_ms > 0.0 => {
-                // SIGTERM, as Node's timeout kill does.
-                #[cfg(windows)]
+    let out_reader = reader(child.stdout.take().ok_or(None)?);
+    let err_reader = reader(child.stderr.take().ok_or(None)?);
+    // execFile answers once the pipes close, which a descendant can hold open
+    // after bash is gone, so the deadline covers both.
+    let done = |child: &mut Child| match child.try_wait() {
+        Ok(Some(status)) if out_reader.is_finished() && err_reader.is_finished() => {
+            Some(Some(status))
+        }
+        Ok(_) => None,
+        Err(_) => Some(None),
+    };
+    let poll = |child: &mut Child, until: Option<Instant>| loop {
+        if let Some(status) = done(child) {
+            return Some(status);
+        }
+        if until.is_some_and(|until| Instant::now() >= until) {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    let deadline =
+        (timeout_ms > 0.0).then(|| Instant::now() + Duration::from_millis(timeout_ms as u64));
+    let finished = poll(&mut child, deadline);
+    let timed_out = finished.is_none();
+    let status = match finished {
+        Some(status) => status,
+        None => {
+            // SIGTERM, as Node's timeout kill does, to the whole tree.
+            tree.terminate(false);
+            if poll(&mut child, Some(Instant::now() + KILL_GRACE)).is_none() {
+                tree.terminate(true);
                 let _ = child.kill();
-                #[cfg(unix)]
-                unsafe {
-                    libc::kill(child.id() as i32, libc::SIGTERM)
-                };
-                timed_out = true;
-                break child.wait().ok();
+                poll(&mut child, Some(Instant::now() + KILL_GRACE));
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(2)),
-            Err(_) => break None,
+            None
         }
     };
     drop(stdin);
-    let out = out_reader.join().map_err(|_| None)?;
-    let err = err_reader.join().map_err(|_| None)?;
-    let status = status.ok_or(None)?;
+    // A process that left the tree can still hold a pipe: answer without it.
+    let collect = |reader: JoinHandle<Vec<u8>>| {
+        if timed_out && !reader.is_finished() {
+            return Ok(vec![]);
+        }
+        reader.join().map_err(|_| None)
+    };
+    let out = collect(out_reader)?;
+    let err = collect(err_reader)?;
     let stderr_text = String::from_utf8_lossy(&err).into_owned();
     // `stderr || error.message`; the message is `Command failed: <cmd>` (Bun
     // appends stderr to it only when there is some).
@@ -150,6 +230,7 @@ pub(super) fn run_exec(command: &str, timeout: Option<f64>, inputs: ExecInputs) 
     if timed_out {
         return Err(failure("unknown".into(), "SIGTERM", true));
     }
+    let status = status.ok_or(None)?;
     if let Some(code) = status.code() {
         if code != 0 {
             return Err(failure(code.to_string(), "none", false));
@@ -180,6 +261,7 @@ mod tests {
                 .as_deref(),
             Some("hi")
         );
+        let started = Instant::now();
         // Bun 1.3's execFile errors, as formatExecFailure words them (T-13048).
         let reason =
             |cmd: &str, ms: f64| run_exec(cmd, Some(ms), ExecInputs::new(&c)).err().flatten();
@@ -194,11 +276,13 @@ mod tests {
             Some("Exec failed; exit code: 3; signal: none; timeout: false; stderr: oops\n")
         );
         assert_eq!(
-            reason("sleep 2", 100.0).as_deref(),
+            reason("sleep 60; true", 100.0).as_deref(),
             Some(
-                "Exec failed; exit code: unknown; signal: SIGTERM; timeout: true; stderr: Command failed: bash -c sleep 2"
+                "Exec failed; exit code: unknown; signal: SIGTERM; timeout: true; stderr: Command failed: bash -c sleep 60; true"
             )
         );
+        // bash's child holds the pipes; the timeout must not wait for it.
+        assert!(started.elapsed() < Duration::from_secs(30));
         assert_eq!(
             reason("kill -9 $$", 5000.0).as_deref(),
             Some(
