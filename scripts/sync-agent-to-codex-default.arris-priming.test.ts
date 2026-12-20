@@ -87,21 +87,23 @@ describe.skipIf(process.env['ASP_LIVE_TESTS'] !== '1' || !agentsRootPresent)(
     })
 
     /**
-     * The bar is "no `wrkc say` COMMAND lines", not "the string never appears":
+     * The bar is "no `prae room say` COMMAND lines", not "the string never appears":
      * the mandated sentence names the command in order to forbid it, and the
      * shared `AGENT_MOTD.md` -- untouched on purpose, since it is what the
      * sentence overrides -- mentions it in prose. Both write it as inline code.
      * A command line does not: it is followed by an argument.
      */
-    test('leaves no wrkc say command line for the resident to run', () => {
-      const commandForm = /wrkc say(?!`)/g
+    test('leaves no room say command line for the resident to run', () => {
+      const commandForm = /(?:prae room|wrkc) say(?!`)/g
       const offenders = [...rendered.matchAll(commandForm)].map((match) =>
         rendered.slice(match.index, match.index + 60)
       )
       expect(offenders).toEqual([])
     })
 
-    test('drops the wrkq and wrkc guides, which are pages of shell recipes', () => {
+    test('drops the prae, wrkq and wrkc guides, which are pages of shell recipes', () => {
+      // The `prae describe` guides show commands on example records; prose names none.
+      expect(rendered.match(/prae [a-z ]+ (?:EN|T)-\d+/g) ?? []).toEqual([])
       // Recipe markers unique to the injected `wrkq info` / `wrkc info` output.
       expect(rendered).not.toContain('wrkq touch')
       expect(rendered).not.toContain('wrkc inbox')
