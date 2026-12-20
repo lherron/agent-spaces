@@ -300,7 +300,7 @@ describe('TmuxPaneController', () => {
     expect(selectPiTuiPaneInput({ ...base, cursorX: 0, line: '', styledLine: '' }).empty).toBe(true)
   })
 
-  test('a Claude box taller than a narrow terminal is still the input box', () => {
+  test('a named Claude box in a narrow terminal is still the input box', () => {
     const look = (rows: string[]) => {
       const cursorY = rows.length - 2
       const line = rows[cursorY] as string
@@ -325,6 +325,15 @@ describe('TmuxPaneController', () => {
       expect(input.prompt).toBe(true)
       expect(input.empty).toBe(false)
     }
+    // A name that nearly fills the border leaves few leading dashes, or none.
+    for (const top of [
+      ' clod-agent… ─',
+      '── clod-agent-spaces-narrow-check-idqr ─',
+      '─── clod-agent-spaces-narrow-check-idqr ─',
+    ]) {
+      expect(look([top, '❯ first', '  last', '─'.repeat(14)]).prompt).toBe(true)
+    }
+    expect(look(['  some text', '❯ first', '  last', '─'.repeat(14)]).prompt).toBe(false)
     // The last row repeats when the same text is pasted twice; the box above it does not.
     const border = '─'.repeat(40)
     const once = look([border, '❯ first', '  last', border])

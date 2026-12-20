@@ -64,6 +64,9 @@ const CLAUDE_SHELL_LINE = /^![ \u00a0]/u
 // the box (`─── ↑ 46 more ─────`, `─── ↓ 39 more ─────`). When both apply on a
 // narrow terminal, the name follows the count directly: `─── ↑ 5 more  name ─`.
 const CLAUDE_INPUT_DIVIDER = /^(?:─{10,}|─{3,} .+ ─+)$/u
+// The border above the draft. A long name in a narrow terminal takes the place
+// of the leading dashes: `── name ─`, ` name ─`.
+const CLAUDE_TOP_DIVIDER = /^(?:─{10,}|─* \S.* ─+)$/u
 const CLAUDE_SCROLLED_DIVIDER = /^─{3,} ↑ \d+ more\b/u
 
 /** `top` is the first row of the draft, or the border counting the rows above it. */
@@ -104,7 +107,7 @@ function claudeInputBox(snapshot: TmuxPaneInputSnapshot, line: string): ClaudeIn
       : CLAUDE_SHELL_LINE.test(`${row} `)
         ? 'shell'
         : undefined
-    if (kind !== undefined && y > 0 && CLAUDE_INPUT_DIVIDER.test((lines[y - 1] ?? '').trimEnd())) {
+    if (kind !== undefined && y > 0 && CLAUDE_TOP_DIVIDER.test((lines[y - 1] ?? '').trimEnd())) {
       return { kind, top: y }
     }
     if (!isClaudeContinuationRow(row)) return undefined
