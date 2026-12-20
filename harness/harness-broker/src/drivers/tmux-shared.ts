@@ -61,11 +61,13 @@ export const selectCodexCliPaneInput: TmuxPaneInputSelector = (snapshot) => {
 const CLAUDE_PROMPT_LINE = /^\s*❯[ \u00a0]/u
 const CLAUDE_SHELL_LINE = /^![ \u00a0]/u
 // Plain, or labelled: a named session (`───── name ─`) or a draft taller than
-// the box (`─── ↑ 46 more ─────`, `─── ↓ 39 more ─────`).
+// the box (`─── ↑ 46 more ─────`, `─── ↓ 39 more ─────`). When both apply on a
+// narrow terminal, the name follows the count directly: `─── ↑ 5 more  name ─`.
 const CLAUDE_INPUT_DIVIDER = /^(?:─{10,}|─{3,} .+ ─+)$/u
-const CLAUDE_SCROLLED_DIVIDER = /^─{3,} ↑ \d+ more ─/u
+const CLAUDE_SCROLLED_DIVIDER = /^─{3,} ↑ \d+ more\b/u
 
-type ClaudeInputBox = 'prompt' | 'shell' | undefined
+/** `top` is the first row of the draft, or the border counting the rows above it. */
+type ClaudeInputBox = { kind: 'prompt' | 'shell'; top: number } | undefined
 
 function isClaudeContinuationRow(row: string): boolean {
   return row === '' || row.startsWith('  ')
@@ -85,7 +87,7 @@ function claudeInputBox(snapshot: TmuxPaneInputSnapshot, line: string): ClaudeIn
   // Modal menus (/model, Rewind) hide the terminal cursor and draw indented
   // selection markers (`  ❯ 5. Haiku`); never treat them as the input box.
   if (snapshot.cursorVisible === false) return undefined
-  if (CLAUDE_PROMPT_LINE.test(line)) return 'prompt'
+  if (CLAUDE_PROMPT_LINE.test(line)) return { kind: 'prompt', top: snapshot.cursorY }
   const lines = snapshot.lines
   if (lines === undefined || !hasClaudeBottomDivider(lines, snapshot.cursorY)) return undefined
   // A multi-line or wrapped draft puts the cursor on an indented continuation
@@ -95,19 +97,15 @@ function claudeInputBox(snapshot: TmuxPaneInputSnapshot, line: string): ClaudeIn
     const row = (
       process.platform === 'win32' && /^\s*>/u.test(raw) ? raw.replace('>', '❯') : raw
     ).trimEnd()
-    if (CLAUDE_SCROLLED_DIVIDER.test(row)) return 'prompt'
+    if (CLAUDE_SCROLLED_DIVIDER.test(row)) return { kind: 'prompt', top: y }
     // trimEnd also drops the space after a bare marker.
-    const marker = CLAUDE_PROMPT_LINE.test(`${row} `)
+    const kind = CLAUDE_PROMPT_LINE.test(`${row} `)
       ? 'prompt'
       : CLAUDE_SHELL_LINE.test(`${row} `)
         ? 'shell'
         : undefined
-    if (
-      marker !== undefined &&
-      y > 0 &&
-      CLAUDE_INPUT_DIVIDER.test((lines[y - 1] ?? '').trimEnd())
-    ) {
-      return marker
+    if (kind !== undefined && y > 0 && CLAUDE_INPUT_DIVIDER.test((lines[y - 1] ?? '').trimEnd())) {
+      return { kind, top: y }
     }
     if (!isClaudeContinuationRow(row)) return undefined
   }
@@ -120,18 +118,22 @@ export const selectClaudeCodePaneInput: TmuxPaneInputSelector = (snapshot) => {
   const ascii = process.platform === 'win32' && /^\s*>/u.test(snapshot.line)
   const line = ascii ? snapshot.line.replace('>', '❯') : snapshot.line
   const box = claudeInputBox(snapshot, line)
-  const prompt = box === 'prompt'
+  const prompt = box?.kind === 'prompt'
   const markerIndex = snapshot.styledLine.indexOf(ascii ? '>' : '❯')
   const dimIndex = snapshot.styledLine.indexOf('\x1b[2m', Math.max(0, markerIndex))
   const afterPrompt = line.replace(/^\s*❯[ \u00a0]?/u, '')
   const dimTextOnly =
     snapshot.cursorX === 2 && markerIndex >= 0 && dimIndex > markerIndex && afterPrompt.length > 0
   const empty = prompt && snapshot.cursorX === 2 && (/^\s*❯[ \u00a0]*$/u.test(line) || dimTextOnly)
+  // The whole draft, not just the cursor's row: pasting a multi-line body twice
+  // leaves that row unchanged.
+  const above = snapshot.lines?.slice(box?.top ?? snapshot.cursorY, snapshot.cursorY) ?? []
+  const draft = [...above, snapshot.line].join('\n')
   return {
     empty,
-    fingerprint: empty ? 'claude-code:empty' : inputFingerprint(snapshot.line, snapshot.cursorX),
+    fingerprint: empty ? 'claude-code:empty' : inputFingerprint(draft, snapshot.cursorX),
     prompt,
-    ...(box === 'shell' ? { shell: true } : {}),
+    ...(box?.kind === 'shell' ? { shell: true } : {}),
   }
 }
 

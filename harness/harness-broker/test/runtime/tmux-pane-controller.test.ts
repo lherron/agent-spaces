@@ -300,6 +300,41 @@ describe('TmuxPaneController', () => {
     expect(selectPiTuiPaneInput({ ...base, cursorX: 0, line: '', styledLine: '' }).empty).toBe(true)
   })
 
+  test('a Claude box taller than a narrow terminal is still the input box', () => {
+    const look = (rows: string[]) => {
+      const cursorY = rows.length - 2
+      const line = rows[cursorY] as string
+      return selectClaudeCodePaneInput({
+        lines: rows,
+        line,
+        styledLine: line,
+        cursorX: line.length,
+        cursorY,
+        cursorVisible: true,
+        paneWidth: 40,
+        paneHeight: 41,
+      })
+    }
+    // Top borders as Claude 2.1.353 drew them at 20, 40 and 42 columns.
+    for (const top of [
+      '─── ↑ 40 more  cl… ─',
+      '─── ↑ 3 more  clod-loggia-T-16984-pq3f ─',
+      '─── ↑ 3 more ── clod-loggia-T-16984-pq3f ─',
+    ]) {
+      const input = look([top, '  word88 word89', '─'.repeat(40)])
+      expect(input.prompt).toBe(true)
+      expect(input.empty).toBe(false)
+    }
+    // The last row repeats when the same text is pasted twice; the box above it does not.
+    const border = '─'.repeat(40)
+    const once = look([border, '❯ first', '  last', border])
+    const twice = look([border, '❯ first', '  lastfirst', '  last', border])
+    expect(twice.fingerprint).not.toBe(once.fingerprint)
+    const scrolled = look(['─── ↑ 3 more ───', '  lastfirst', '  last', border])
+    const further = look(['─── ↑ 5 more ───', '  lastfirst', '  last', border])
+    expect(further.fingerprint).not.toBe(scrolled.fingerprint)
+  })
+
   test('pane operations issue only capability-safe tmux verbs', async () => {
     const { controller, calls } = createRecordingController()
 
