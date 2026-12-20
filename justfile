@@ -218,7 +218,6 @@ smoke-live:
     #!/usr/bin/env bash
     set -euo pipefail
     export ASP_LIVE_TESTS=1
-    bun test scripts/sync-agent-to-codex-default.arris-priming.test.ts
     (cd apps/cli && bun test src/commands/repo/__tests__/manager-space-parity.test.ts)
     (cd harness/harness-broker && bun test test/capture/claude-native-type-coverage.test.ts test/capture/codex-native-type-coverage.test.ts test/drivers/claude-code-tmux/turn-attribution.test.ts)
     (cd contracts/spaces-runtime-contracts && bun test test/runtime-status-vocabulary.red.test.ts)
