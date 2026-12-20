@@ -234,7 +234,11 @@ function createFixture(kind: string, agentName: string, repoRoot: string): Fixtu
   const provisioning =
     kind === 'antigravity-acp'
       ? '\n[provisioning]\nharness = "antigravity"\nmodel = "gemini-4-neon"\nyolo = true\n'
-      : ''
+      : kind.startsWith('claude-code')
+        ? // Every standing Claude seat bypasses permissions. Auto mode opens offers
+          // over the input box, which hold the send under test.
+          '\n[provisioning]\nyolo = true\n'
+        : ''
   writeFileSync(
     join(agentRoot, 'agent-profile.toml'),
     `version = 4\n\n[spaces]\nbase = []\n${provisioning}`,
@@ -497,7 +501,7 @@ async function allocatePaneLease(input: {
     input.sessionName,
     '-P',
     '-F',
-    '#{session_id}\\t#{window_id}\\t#{pane_id}\\t#{window_name}',
+    '#{session_id}\t#{window_id}\t#{pane_id}\t#{window_name}',
   ])
   const line = output
     .trim()
