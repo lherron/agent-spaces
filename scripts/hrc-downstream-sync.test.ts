@@ -250,15 +250,15 @@ test('push rejection fails visibly before owner notification and build', () => {
   expect(result.err).toContain(result.head)
   expect(result.events).not.toContain('build')
 })
-test('notification failure reports an already-pushed commit and fails before build', () => {
+test('notification failure names the pushed commit, warns and still builds', () => {
   const f = fixture('notify-failure')
   const result = exercise(f)
-  expect(result.exit).not.toBe(0)
+  expect(result.exit).toBe(0)
   expect(result.remote).toBe(result.head)
   expect(result.remote).not.toBe(f.initial)
   expect(result.err).toContain(result.head)
-  expect(result.err).toContain('notify')
-  expect(result.events).not.toContain('build')
+  expect(result.err).toContain('WARNING')
+  expect(result.events).toContain('build')
 })
 test('only captured lock SHA is pushed if HEAD advances in pre-push hook', () => {
   const f = fixture()

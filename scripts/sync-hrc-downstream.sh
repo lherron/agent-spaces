@@ -36,10 +36,17 @@ if [[ "$after" != "$before" ]]; then
   [[ "$subject" == 'chore: sync bun.lock ('* ]] || fail "pull commit $after is not a generated lock sync; refusing to push unrelated work."
   git push origin "$after:refs/heads/main" || fail "push failed for generated lock $after; it remains local. Ask the HRC owner to reconcile and push that exact commit; do not activate it."
   notice="ASP downstream sync pushed HRC $after (parent $before): $subject. Monitor HRC post-push-verify; this push may supersede an in-flight run. No HRC release selection/publication/activation was performed."
-  "$WRKC" say mable@hrc-runtime:primary --to mable@hrc-runtime:primary --fyi -m "$notice" || fail "already pushed HRC $after but could not notify its owner. Retry: wrkc say mable@hrc-runtime:primary --to mable@hrc-runtime:primary --fyi -m 'Monitor post-push-verify for $after; no activation performed.'"
-  git fetch origin main || fail "pushed HRC $after and notified its owner, but remote readback failed."
-  git merge-base --is-ancestor "$after" refs/remotes/origin/main || fail "cannot prove delivery of pushed HRC $after; ask the notified HRC owner to inspect origin/main."
-  printf 'hrc-sync: delivered lock %s and notified mable@hrc-runtime:primary; HRC CI/activation remain owner-gated.\n' "$after"
+  # The lock is already delivered, so a lost notice is no reason to abort the install. A shell
+  # outside a seat has no principal, and wrkc refuses it.
+  if "$WRKC" say mable@hrc-runtime:primary --to mable@hrc-runtime:primary --fyi -m "$notice"; then
+    notified='notified mable@hrc-runtime:primary'
+  else
+    notified='could not notify mable@hrc-runtime:primary'
+    printf "hrc-sync: WARNING: pushed HRC %s but could not notify its owner. From a seat, run: prae room say mable@hrc-runtime:primary --to mable@hrc-runtime:primary --fyi -m 'Monitor post-push-verify for %s; no activation performed.'\n" "$after" "$after" >&2
+  fi
+  git fetch origin main || fail "pushed HRC $after ($notified), but remote readback failed."
+  git merge-base --is-ancestor "$after" refs/remotes/origin/main || fail "cannot prove delivery of pushed HRC $after; ask the HRC owner to inspect origin/main."
+  printf 'hrc-sync: delivered lock %s; %s; HRC CI/activation remain owner-gated.\n' "$after" "$notified"
 else
   printf 'hrc-sync: unchanged HEAD and clean bun.lock; no new commit to deliver.\n'
 fi
