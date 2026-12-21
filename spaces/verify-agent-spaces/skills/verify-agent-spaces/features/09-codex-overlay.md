@@ -20,13 +20,13 @@ participant hooks to a Claude home (default `~/.claude`) so a Claude Desktop ses
   `skip-collision` with a warning.
 - Invariants: `projectId=praesidium`, `taskId=primary`, `runMode=query`; markerless skill collisions warn and
   skip; managed skills are overwritten only while their marker hash matches, so a local edit survives `--apply` (both
-  guards driven 2026-12-14, `T-16552/09-codex-overlay/drive.txt`); a previous agent's managed block and
+  guards driven 2026-12-21, `T-17076/09-codex-overlay/drive.txt`); a previous agent's managed block and
   skills are retired (planning `--agent clod` over a stella home lists `plan.retire.agents: ["stella"]` and stella's
   manifest, 2026-11-23). A profile with a retired key refuses the plan: a scratch `--agents-root` copy of stella with
   `claims_task = true` gives `Invalid agent-profile.toml: /claims_task: unknown property "claims_task"`, exit 1
   (T-14373; 2026-11-23, `T-14445/09-codex-overlay/drive.txt`).
 - The overlay drops a profile's `[priming_append_by_project] praesidium` text, although it pins that project (product gap
-  T-16555; no live profile has the table, 2026-12-14).
+  T-16555, open; no live profile has the table, 2026-12-21).
 - The overlay materializes with the in-process TS compiler, not raspd (`paths` usage rows in the scratch metrics root);
   it needs a new materializer before the TS compiler is deleted (ASP sole-compiler rulings, source).
 - `just overlay-codex [args]` is `--install-hooks --apply` against `~/.codex`, with any extra arguments forwarded
@@ -94,17 +94,21 @@ stat -f %m ~/.claude/settings.json ~/.codex/config.toml                         
   scratch `ASP_USAGE_METRICS_VAR_ROOT` (`avs env`) first.
 - The plan materializes the agent under `--asp-home` even without `--apply` (`codex-homes/praesidium_codex-default-
   <agent>/…`); a dry run is not write-free for ASP_HOME, only for the Codex home.
-- The skill count (22 for stella on 2026-11-16, 29 on 2026-11-30, 31 on 2026-12-07 and 2026-12-14) follows stella's content in `var/agents`, not
+- The skill count (22 for stella on 2026-11-16, 29 on 2026-11-30, 31 on 2026-12-07, 2026-12-14 and 2026-12-21) follows stella's content in `var/agents`, not
   the code; check "one directory per planned skill", not the number.
 - The two hook scripts and the agent's manifest live in `$X/.asp-agent-sync/`. The discovery hook reads
   `~/praesidium/var/aspd/service/active.json` when it runs and spawns that release's `harness-broker`, so an aspd
     activation changes the broker a desktop conversation joins without re-running the overlay (source,
-  `scripts/codex-default-overlay/constants.ts`; `ASPD_ACTIVE_JSON` overrides). On 2026-12-14 that is
-  `asp-ff5d3168e997-…/harness-broker` (executable; `release.json` releaseId matches), the launcher over
+  `scripts/codex-default-overlay/constants.ts`; `ASPD_ACTIVE_JSON` overrides). On 2026-12-21 that is
+  `asp-335d8f601e07-…/harness-broker` (executable; `release.json` releaseId matches), the launcher over
   `libexec/harness-broker`, not a `bin/` copy (feature 6).
-- **The PreToolUse hook injects `prae` (28cd0cd0).** It prefixes `prae`, `asp`, `wrkq`, `wrkc`, `wrkf`, `wrkp`, `hrc`,
-  `hrcchat` and `acp` commands with an `export` line carrying `ASP_AGENT_ID`, `ASP_HOME`, `ASP_PROJECT`, `ASP_TASK_ID`,
-  `ASP_SCOPE_REF` and the thread's `HRC_SESSION_REF`; `ls` is untouched (2026-12-14). It adds `HRC_RUNTIME_ID='<id>'` only
+- **The PreToolUse hook injects `prae` (28cd0cd0).** A command that names `prae`, `asp`, `wrkq`, `wrkc`, `wrkf`, `wrkp`,
+  `hrc`, `hrcchat` or `acp` as a whole word anywhere (a7753866: a loop body, `$(…)`, `timeout 5 prae`, even `echo hrc`;
+  not `hrc-runtime`) gets an `export` line carrying `ASP_AGENT_ID`, `ASP_HOME`, `ASP_PROJECT`, `ASP_TASK_ID`,
+  `ASP_SCOPE_REF`, the thread's `HRC_SESSION_REF` and, once registered, `ASP_HANDLE`. In a thread whose scope cache has a
+  `scopeRef`, every other Bash command (`ls`, `ls -la hrc-runtime`) gets `export ASP_HANDLE='<agent>@<project>:<task>'`
+  with `permissionDecision: "allow"` (108ddb80, 3982e0c4; Codex drops `updatedInput` without allow); with no cache those
+  are untouched (2026-12-21, `T-17076/09-codex-overlay/drive.txt`). It adds `HRC_RUNTIME_ID='<id>'` only
   while `$CODEX_HOME/hrc-desktop/<thread>/join.json` says `phase: "joined"` and the thread's scope cache exists. It reads `CODEX_HOME` and
   `HRC_DESKTOP_CACHE_DIR` (the per-thread scope cache, `<thread>.json`) when it runs, so point both at the scratch to
   drive it (2026-11-16, `T-13644/09-codex-overlay/drive.txt`).
@@ -116,12 +120,12 @@ stat -f %m ~/.claude/settings.json ~/.codex/config.toml                         
 The plan run leaves the Codex home empty; the apply run creates `AGENTS.md`, `config.toml` with `hooks = true` and
 three `hooks.state` entries, `hooks.json`, and one directory per planned skill; the replan reports `agents:
 unchanged` and every hooks action `unchanged`; `plan.priming.text` names stella; the PreToolUse hook exports
-`HRC_RUNTIME_ID` for `prae` only once the thread is joined. The Claude overlay on a scratch home reports `updated`
+`HRC_RUNTIME_ID` for `prae` only once the thread is joined, and `ASP_HANDLE` on any command only in a registered thread. The Claude overlay on a scratch home reports `updated`
 then `unchanged`, leaves 4 hook events with the user's own group first and the two hook files at 0600, its gated
 command and `join.sh` exit 0 without writing state, `--bogus` refuses, and `~/.claude/settings.json` keeps its mtime.
 
-Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
-`var/wrkq-artifacts/T-16552/09-codex-overlay/drive.txt` (`~/.codex` and `~/.claude/settings.json` mtimes unchanged
+Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076):
+`var/wrkq-artifacts/T-17076/09-codex-overlay/drive.txt` (`~/.codex` and `~/.claude/settings.json` mtimes unchanged
 across it; T-11380 reproduces; retired-key refusal and both skill guards driven; 31 skills; `overlay-claude` and its
 SessionStart hook on a scratch Claude home). Source only: `overlay-claude`'s changed-during-overlay
 guard, its Stop mail gate and ended-session sweep, and a real Claude Desktop join (needs a desktop session).

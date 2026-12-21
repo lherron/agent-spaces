@@ -33,8 +33,9 @@ What "installed" means here differs per surface, and that decides what a drive p
   its bin prefers `src/` (a stack trace from it names `agent-spaces/harness/harness-broker/src/…`). `aspc` is
   linked the same way.
 - **`aspd` runs an immutable release.** The system namespace `~/praesidium/var/aspd` serves one release under
-  `releases/<releaseId>` built from a commit (`serving.release.sourceCommit`), fronted by raspd on the public socket.
-  launchd execs re-signed copies of that release's daemons at `<ns>/bin/{aspd,raspd}` with `--release-root`, so tell
+  `releases/<releaseId>` built from a commit (`serving.release.sourceCommit`), with raspd alone on the public socket
+  (role `sole` since 2026-12-17; no Bun daemon runs). launchd execs a re-signed copy of that release's raspd at
+  `<ns>/bin/raspd` with `--release-root`, so tell
   deployed (`selectedRelease`), served (`serving.release`) and raspd's compiled-in code identity
   (`frontDoor.publicFrontDoor.sourceCommit`) apart ([aspd](features/06-aspd.md) Gotchas). It moves only when someone runs
   `just install` in the canonical checkout (any seat may; Lance ruling 2026-10-01). Standalone `aspd-activate`

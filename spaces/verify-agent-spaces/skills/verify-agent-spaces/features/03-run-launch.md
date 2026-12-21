@@ -37,7 +37,10 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
 - `antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) have no direct launch: `asp run <target> --harness antigravity-hrcpty --dry-run`
   refuses `unsupported_harness: Antigravity compilation requires raspd.` and `asp agent neon@…` (an Antigravity profile)
   refuses `Harness "antigravity-hrcpty" has no direct foreground process implementation; use hosted v2 compilation
-  instead.`, both exit 1. Only HRC/raspd launch agy (2026-12-07, `T-15950/03-run-launch/drive.txt`).
+  instead.`, both exit 1. Only HRC/raspd launch agy (2026-12-07, `T-15950/03-run-launch/drive.txt`); the second Antigravity
+  profile, `helios` (model `helium`), refuses the same way (2026-12-21, `T-17076/03-run-launch/drive.txt`).
+- Muse takes only `muse-spark-1.3` since a916d384: it is the default `--model`, and `muse-spark-1.3-contributor` and the
+  adapter's leftover `muse-spark-1.2` both refuse `Harness muse does not support model … from meta`, exit 1 (2026-12-21).
 - Since T-14373 (574b8301) `asp agent … resolve --json` carries no `claimsTask`, and a profile that still sets
   `claims_task` refuses `/claims_task: unknown property "claims_task"`, exit 1 (scratch `--agent-root` copy of cody). `[placement]
   launch = "self-brokered"` refuses too since 10693958: `/placement/launch: must be "participant-only" when set`
@@ -120,7 +123,7 @@ asp gui cody --print-command
   agent:cody` with `ASP_PROJECT` still `agent-spaces` from the project root. No literal `{{agentProjectScopeRef}}`
   survives in either (2026-11-23). `spec.env` carries the agent-scope contract's `AGENT_*` keys
   and no `SCRATCH`, which only HRC writes at birth (946d366c) (2026-11-16).
-- Set `ASP_HOME` to a writable scratch, or temp-dir creation fails with EPERM (`docs/closeout-evidence.md:76`).
+- Set `ASP_HOME` to a writable scratch, or temp-dir creation fails with EPERM (`docs/closeout-evidence.md#cli-dry-run-smoke`).
 
 ## Proven when
 
@@ -129,6 +132,6 @@ Each harness's dry-run prints `── command ──` with the bundle path under
 argv; the agent-harness refusal and the model refusal print their reasons with exit 1; `asp agent … --print-command`
 puts the prompt after the profile priming; `asp gui --print-command` names the scratch `CODEX_HOME`.
 
-Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
-`var/wrkq-artifacts/T-16552/03-run-launch/drive.txt` (every T-15950 leg rerun; T-11379, T-12329 and T-14446 reproduce; new:
+Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076; the T-16552 commands gave the same results):
+`var/wrkq-artifacts/T-17076/03-run-launch/drive.txt` (every T-15950 leg rerun; T-11379, T-12329 and T-14446 reproduce; new:
 families in the argv and project priming). Not driven: a real (non-dry-run) launch, which needs a model login and belongs to HRC's own verification.

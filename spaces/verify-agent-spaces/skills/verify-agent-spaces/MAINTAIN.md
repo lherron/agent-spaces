@@ -45,7 +45,11 @@ one after another. Write one note per feature: `<artifact_dir>/sources/NN.md`.
 
 ## 3. Reconcile
 
-Merge the source notes into a plan that drives every feature in as few setups as practical: one `avs scratch up
+Merge the source notes into a plan that drives every feature in as few setups as practical. The fastest base is the
+last pass's replayable command files (`<last task>/NN-*/cmds*.txt` and the helpers beside them): copy them with
+`cp -pR` (a plain read-and-write copy drops the helpers' exec bits and flattens `stage-timeout/` and `conform/`), repin
+the release ids and task names, and give the replay loop absolute drive paths, since it runs each command from the
+scratch project (T-17076). Then: one `avs scratch up
 --name <task>` serves features 1-3, 5 and 9; feature 6's isolated namespace and feature 7's clone live under the
 same scratch root; features 4, 6 (system half) and 8 need no scratch. List each feature's drive and the suspected
 drift and new behaviors it has to confirm or clear. Write it to `<artifact_dir>/plan.md`.

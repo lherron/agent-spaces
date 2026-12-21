@@ -27,7 +27,10 @@ only the old one (2026-12-14, `T-16552/01-composition/drive.txt`).
   (`drivers/execution/src/harness/antigravity.ts`), while `explain --harness antigravity-hrcpty` prints the usual
   report (2026-12-07, `T-15950/01-composition/drive.txt`, `03-run-launch/drive.txt`). `--model` also takes the
   version-free families `sol`, `astra`, `terra` and `luna` on codex (cdb37e3d); a family resolves only inside its own
-  provider, so claude refuses `does not support model terra from anthropic`, exit 1 (2026-12-14). Composed content ends with an
+  provider, so claude refuses `does not support model terra from anthropic`, exit 1 (2026-12-14). Antigravity's Google families are
+  `neon`, `hydrogen`, `carbon` and `helium` since 499a0e3e/30d65c18: on `--harness antigravity` a known family
+  (`helium`) reaches the raspd-only refusal, while a withdrawn one (`argon`) refuses first on the model
+  (`does not support model argon from google`), exit 1 both (2026-12-21, `T-17076/01-composition/drive.txt`). Composed content ends with an
   `Environment` section when a space sets env (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000 (from defaults)`).
 - Since aa3bb12d (T-12326) `explain` reads each locked space's `space.toml` for an optional `[path] exclude` list and
   prints the sorted union as `PATH exclude: …` under Composed content (the PATH filter itself is compile-side). `lint`
@@ -117,7 +120,7 @@ order with the defaults hooks and lists `avs-probe (from avs-demo)` under compos
 refuse with exit 2; `asp lint --json` on the canonical project exits 0 with its warnings array (4 W204 on
 2026-12-14, one per lock target that composes `console-defaults`).
 
-Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
-`var/wrkq-artifacts/T-16552/01-composition/drive.txt` (canonical lint 4 `W204`; `explain animata` refuses `Target not
+Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076; the T-16552 commands gave the same results):
+`var/wrkq-artifacts/T-17076/01-composition/drive.txt` (canonical lint 4 `W204`; `explain animata` refuses `Target not
 found in lock`; families accepted on codex, refused on claude; the legacy manifest alone, and beside a broken canonical
 one; the Antigravity `describe` refusal and the dependency-cycle refusal; shared-root `FETCH_HEAD` mtime unchanged).

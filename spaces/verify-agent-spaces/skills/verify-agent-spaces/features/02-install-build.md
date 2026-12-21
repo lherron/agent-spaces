@@ -140,8 +140,9 @@ project-space plugins); `gc --dry-run` deletes nothing and prints both locks und
 it, and `--scope-roots` keeps reachable homes and verifies archives before retiring unreachable ones. `upgrade` updates
 both targets. The add/remove legs keep the other target locked, leave the file unchanged on failure and keep its comments.
 
-Driven 2026-12-14 on scratch `t-16552` against checkout cbd5c5f0 (T-16552):
-`var/wrkq-artifacts/T-16552/02-install-build/drive.txt` (every T-15950 leg rerun; T-11377, T-12329 and T-13647
+Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076; the T-16552 commands gave the same results,
+helios's raspd-built Antigravity bundle composes the same five spaces as neon's, and a muse bundle bakes no model):
+`var/wrkq-artifacts/T-17076/02-install-build/drive.txt` (every T-15950 leg rerun; T-11377, T-12329 and T-13647
 reproduce; scope-root maintenance on planted homes retired the one old unreachable home, verified its archive and kept
 the reachable, young, open and ambiguous ones; the no-lock `build` fetched the agents clone, not the shared root; new: the
 legacy-manifest and default-model legs). Source only: the `add`/`remove`
