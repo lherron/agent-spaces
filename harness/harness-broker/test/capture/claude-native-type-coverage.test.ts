@@ -170,6 +170,8 @@ describe('claude native-type disposition coverage (archived T-07849 vocabulary)'
       credential_org: { organizationUuid: '00000000-0000-0000-0000-000000000000' },
       deferred_tools_record: { entries: [], toolInputCopies: [] },
       silent_turn_reminder: { text: 'x' },
+      critical_system_reminder: { onlyAsSystemMessage: true, slowTurn: true, content: 'x' },
+      read_truncation_notice: { banner: 'x' },
       edited_text_file: { filename: '/tmp/x', snippet: 'x' },
       file: { filename: '/tmp/x', content: {}, displayPath: 'x' },
       compact_file_reference: { filename: '/tmp/x', displayPath: 'x' },

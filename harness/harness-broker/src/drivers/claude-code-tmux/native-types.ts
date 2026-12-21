@@ -151,6 +151,12 @@ export const CLAUDE_IGNORED_ATTACHMENT_TYPES: ReadonlySet<string> = new Set([
   'credential_org',
   'deferred_tools_record',
   'silent_turn_reminder',
+  // Advice text the TUI injects for the model (pasted content, slow commands).
+  // Claude 2.1.354 writes it after slow tool calls.
+  'critical_system_reminder',
+  // Claude 2.1.354: tells the model a Read returned only part of a file. The
+  // call and its result are minted from the `tool_use` / `tool_result` blocks.
+  'read_truncation_notice',
   'edited_text_file',
   'file',
   'compact_file_reference',
