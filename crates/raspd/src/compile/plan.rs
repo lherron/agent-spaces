@@ -59,6 +59,7 @@ pub(super) enum Launch {
         seat_key: String,
         hooks: J,
         hook_bin_dir: String,
+        remote: bool,
     },
     Claude {
         defaults: ClaudeDefaults,
@@ -73,7 +74,7 @@ pub(super) enum Launch {
 
 /// Harness defaults resolved before bundle reads and binary detection.
 enum LaunchDefaults {
-    Antigravity,
+    Antigravity { remote: bool },
     Claude(ClaudeDefaults),
     Codex(CodexDefaults),
 }
@@ -231,7 +232,9 @@ fn classify_with(
             if !super::antigravity::bypass_enabled(&src.req, claude.yolo) {
                 return Err(fwd(crate::reason!("antigravity_permission_mode_unsupported")).into());
             }
-            LaunchDefaults::Antigravity
+            LaunchDefaults::Antigravity {
+                remote: claude.remote,
+            }
         }
         Harness::Claude => {
             if selection.tool_free && !provisioning::tool_free_claude_args(&claude.extra_args) {
@@ -375,7 +378,7 @@ fn classify_with(
     phases.lap("system-prompt");
 
     let launch = match defaults {
-        LaunchDefaults::Antigravity => Launch::Antigravity {
+        LaunchDefaults::Antigravity { remote } => Launch::Antigravity {
             path: launch_path,
             seat_key: super::antigravity::runtime_home::seat_key(&src.placement)
                 .unwrap_or_else(|| bundle_identity.clone()),
@@ -388,6 +391,7 @@ fn classify_with(
                     super::antigravity::DRIVER
                 },
             )?,
+            remote,
         },
         LaunchDefaults::Claude(defaults) => Launch::Claude {
             defaults,

@@ -25,6 +25,7 @@ import {
   matchEmbeddedPrompts,
   normalizePastedPrompt,
 } from '../prompt-normalize'
+import type { AntigravityTitleSync } from './conversation-title'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { ANTIGRAVITY_DRIVER_KIND } from './launch'
 
@@ -93,6 +94,7 @@ export function createAntigravityHookEvents(options: {
   ctx: DriverContext
   env: Record<string, string>
   callbackSocket: string
+  titleSync?: AntigravityTitleSync | undefined
   onReady: (provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
@@ -341,6 +343,9 @@ export function createAntigravityHookEvents(options: {
         },
         extra
       )
+      if (conversationId !== undefined) {
+        options.titleSync?.onTurnCompleted(conversationId)
+      }
       interaction.terminalMail(turn)
     } else {
       ctx.emit(
@@ -392,6 +397,7 @@ export function createAntigravityHookEvents(options: {
     const nextConversationId = getString(payload, 'conversationId')
     if (nextConversationId && conversationId !== nextConversationId) {
       conversationId = nextConversationId
+      options.titleSync?.onConversation(conversationId)
       ctx.emit(
         'continuation.updated',
         { provider: 'google', kind: 'conversation', key: conversationId },
@@ -609,6 +615,7 @@ export function createAntigravityHookEvents(options: {
     close(): void {
       closed = true
       pendingDeliveries.length = 0
+      options.titleSync?.close()
       wakeup.close()
       interaction.close()
     },

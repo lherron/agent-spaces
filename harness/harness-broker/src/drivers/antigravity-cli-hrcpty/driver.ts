@@ -21,6 +21,11 @@ import {
   listenForHookEnvelopes,
 } from '../hook-callback/listener'
 import { extractText } from '../tmux-shared'
+import {
+  CONVERSATION_TITLE_ENV,
+  createAntigravityTitleSync,
+  extractGeminiDir,
+} from './conversation-title'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { createAntigravityHookEvents } from './hook-events'
 import { selectAntigravityInput } from './input-box'
@@ -161,10 +166,23 @@ export function createAntigravityHrcptyDriver(
         })
         const launch = buildAntigravityLaunch(spec, ctx, callbackSocket, hello.size)
         const driver = { kind: ANTIGRAVITY_DRIVER_KIND }
+        const child: { pid?: number } = {}
+        const title =
+          launch.env[CONVERSATION_TITLE_ENV]?.trim() ||
+          launch.env['ASP_HANDLE']?.trim() ||
+          undefined
+        const titleSync = createAntigravityTitleSync({
+          geminiDir: extractGeminiDir(spec.process.args),
+          title,
+          getChildPid: () => child.pid,
+          onDiagnostic: (message) =>
+            ctx.emit('diagnostic', { level: 'debug', source: 'driver', message }),
+        })
         const hookEvents = createAntigravityHookEvents({
           ctx,
           env: launch.env,
           callbackSocket,
+          titleSync,
           onReady: (provenance) => {
             ctx.emit(
               'invocation.ready',
@@ -212,7 +230,6 @@ export function createAntigravityHrcptyDriver(
           },
           { driver }
         )
-        const child: { pid?: number } = {}
         let exitedEarly: { code: number | null; signal: number | null } | undefined
         const onChildExit = (code: number | null, signal: number | null): void => {
           if (stopping) return

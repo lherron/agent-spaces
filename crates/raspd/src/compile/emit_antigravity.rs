@@ -8,6 +8,7 @@ use super::finalize::finalize;
 use super::plan::{Launch, Plan};
 use super::{Fwd, fwd};
 use crate::json::J;
+use crate::reads::jspath::basename;
 use crate::release::Release;
 
 pub(super) fn emit(
@@ -20,7 +21,10 @@ pub(super) fn emit(
     path_prepend: Vec<String>,
 ) -> Result<J, Fwd> {
     let Launch::Antigravity {
-        path, hook_bin_dir, ..
+        path,
+        hook_bin_dir,
+        remote,
+        ..
     } = &plan.launch
     else {
         return Err(fwd(crate::reason!("launch_mismatch")));
@@ -45,6 +49,9 @@ pub(super) fn emit(
         ];
         if let Some(effort) = &plan.selection.reasoning_effort {
             args.extend(["--effort".into(), effort.clone()]);
+        }
+        if *remote {
+            args.push("--remote-control".into());
         }
         args
     };
@@ -98,6 +105,10 @@ pub(super) fn emit(
                 ("AGY_CLI_HIDE_ACCOUNT_INFO".into(), "true".into()),
                 (HOOK_BIN_DIR.into(), hook_bin_dir.clone()),
                 ("HARNESS_BROKER_SEAT_DIRECTORY".into(), plan.cwd.clone()),
+                (
+                    "HARNESS_BROKER_CONVERSATION_TITLE".into(),
+                    conversation_title(plan),
+                ),
             ])
             .collect(),
     );
@@ -147,6 +158,11 @@ pub(super) fn emit(
     }
 
     let mut warnings = plan.tool_warnings.clone();
+    if acp && *remote {
+        warnings.push(
+            "Antigravity remote control is only available for interactive sessions; ignoring remote = true for headless ACP.".into(),
+        );
+    }
     if plan
         .system_prompt
         .as_ref()
@@ -165,4 +181,27 @@ pub(super) fn emit(
         system_prompt_path,
         bundle_root,
     )
+}
+
+fn conversation_title(plan: &Plan) -> String {
+    let project = plan
+        .handle
+        .project_id
+        .clone()
+        .unwrap_or_else(|| basename(&plan.cwd));
+    let mut title = format!("{}@{project}", plan.agent_name);
+    if let Some(task) = plan.handle.task_id.as_deref().filter(|t| !t.is_empty()) {
+        title.push(':');
+        title.push_str(task);
+    }
+    if let Some(lane) = plan
+        .handle
+        .lane
+        .as_deref()
+        .filter(|l| !l.is_empty() && *l != "main")
+    {
+        title.push('/');
+        title.push_str(lane);
+    }
+    title
 }
