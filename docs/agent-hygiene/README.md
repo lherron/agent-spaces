@@ -22,8 +22,10 @@ prompt join marker: blank line, `---`, blank line.
 
 The report infers each section's source from its first line or position, so some
 file-backed sections appear as `artifact:section-<n>`. `AGENT_MOTD.md` is one: its
-heading is now `Praesidium cohort`, and it is listed as `artifact:section-1`. Use
-the section preview to identify these rows.
+heading is now `Praesidium cohort`, so it is listed as `artifact:section-1` when it
+comes first. Any unrecognized second section is listed as `SOUL.md`, including the
+MOTD for an agent whose own prompt comes first (daedalus). Use the section preview
+to identify these rows.
 
 Regime split:
 

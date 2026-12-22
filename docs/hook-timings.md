@@ -23,7 +23,7 @@ bun run hook:stats --since 7d
 bun run hook:stats --since 4w --json
 ```
 
-The report shows invocation counts, pass/failure/skip counts, p50, p95, maximum duration, and the slowest steps. A successful hook counts as skipped when the change only deletes files or is empty. Explicit hook bypasses such as `LEFTHOOK=0` do not execute and therefore cannot record telemetry.
+The report shows invocation counts, pass/failure/skip counts, p50, p95, maximum duration, and the slowest steps. A successful hook counts as skipped when a push only deletes remote refs or the change contains no files; a commit that only deletes files counts as passed. Explicit hook bypasses such as `LEFTHOOK=0` do not execute and therefore cannot record telemetry.
 
 Each completed hook run also starts a best-effort, detached `wrkp post agent-spaces --type hook.settled`. The fact uses the hook finish time and `hook:<run_id>` as its idempotency key. Step records stay local. If posting fails, the hook keeps its own exit status and the JSONL record remains available for replay.
 
