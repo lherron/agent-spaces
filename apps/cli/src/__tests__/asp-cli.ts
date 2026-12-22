@@ -53,6 +53,8 @@ export function defaultAspHome(): string {
  * overrides them in `env`. Without an isolated `ASP_AGENTS_ROOT`, `getAgentsRoot`
  * falls back to `$HOME/praesidium/var/agents`, causing `asp install` / `add` /
  * `remove` tests to `git fetch` the host's live agents repo over SSH.
+ * `ASP_DEFAULT_TASK` is cleared too: a satellite node's shell sets it, and a bare
+ * `alice@demo` would resolve to that node's seat instead of `primary`.
  */
 export function runAsp(args: string[], env: Record<string, string> = {}, cwd?: string): AspResult {
   const aspHome = env['ASP_HOME'] ?? defaultAspHome()
@@ -64,6 +66,7 @@ export function runAsp(args: string[], env: Record<string, string> = {}, cwd?: s
       env: {
         ...process.env,
         ASP_AGENTS_ROOT: join(aspHome, 'agents'),
+        ASP_DEFAULT_TASK: '',
         ...env,
         ASP_HOME: aspHome,
         NO_COLOR: '1',
