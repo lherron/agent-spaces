@@ -95,6 +95,7 @@ export function createAntigravityHookEvents(options: {
   env: Record<string, string>
   callbackSocket: string
   titleSync?: AntigravityTitleSync | undefined
+  onTurnSettled?: (() => void) | undefined
   onReady: (provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
@@ -346,6 +347,7 @@ export function createAntigravityHookEvents(options: {
       if (conversationId !== undefined) {
         options.titleSync?.onTurnCompleted(conversationId)
       }
+      options.onTurnSettled?.()
       interaction.terminalMail(turn)
     } else {
       ctx.emit(

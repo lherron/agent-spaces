@@ -50,9 +50,6 @@ pub(super) fn emit(
         if let Some(effort) = &plan.selection.reasoning_effort {
             args.extend(["--effort".into(), effort.clone()]);
         }
-        if *remote {
-            args.push("--remote-control".into());
-        }
         args
     };
     args.push("--dangerously-skip-permissions".into());
@@ -110,6 +107,7 @@ pub(super) fn emit(
                     conversation_title(plan),
                 ),
             ])
+            .chain((!acp && *remote).then(|| ("HARNESS_BROKER_REMOTE_CONTROL".into(), "1".into())))
             .collect(),
     );
     let mut process = process_spec(

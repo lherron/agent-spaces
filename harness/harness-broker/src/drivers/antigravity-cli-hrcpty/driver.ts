@@ -32,6 +32,8 @@ import { selectAntigravityInput } from './input-box'
 import { ANTIGRAVITY_DRIVER_KIND, buildAntigravityLaunch } from './launch'
 
 const DEFAULT_READY_TIMEOUT_MS = 30_000
+const REMOTE_CONTROL_ENV = 'HARNESS_BROKER_REMOTE_CONTROL'
+const REMOTE_CONTROL_FALLBACK_DELAY_MS = 20_000
 
 const CAPABILITIES: InvocationCapabilities = {
   admission: { classes: ['steer', 'queue', 'exclusive', 'preempt'] },
@@ -69,6 +71,7 @@ export function createAntigravityHrcptyDriver(
   // when HRC ends the lease. agy exiting on its own is reported here as the
   // invocation exiting, as the Claude paths do; a clean exit is a user quit.
   let childEvents: HrcptyEventSubscription | undefined
+  let remoteControlTimer: ReturnType<typeof setTimeout> | undefined
   let stopping = false
 
   function requireController(): HrcptyPtyController {
@@ -99,6 +102,10 @@ export function createAntigravityHrcptyDriver(
 
   async function dispose(): Promise<void> {
     stopping = true
+    if (remoteControlTimer !== undefined) {
+      clearTimeout(remoteControlTimer)
+      remoteControlTimer = undefined
+    }
     childEvents?.close()
     childEvents = undefined
     hooks?.close()
@@ -178,11 +185,44 @@ export function createAntigravityHrcptyDriver(
           onDiagnostic: (message) =>
             ctx.emit('diagnostic', { level: 'debug', source: 'driver', message }),
         })
+        const remoteControlEnabled = launch.env[REMOTE_CONTROL_ENV] === '1'
+        const hasInitialPrompt =
+          typeof spec.launch?.initialPrompt === 'string' && spec.launch.initialPrompt.length > 0
+        let remoteControlRequested = false
+        const enableRemoteControl = (): void => {
+          if (
+            !remoteControlEnabled ||
+            remoteControlRequested ||
+            stopping ||
+            controller === undefined
+          ) {
+            return
+          }
+          remoteControlRequested = true
+          if (remoteControlTimer !== undefined) {
+            clearTimeout(remoteControlTimer)
+            remoteControlTimer = undefined
+          }
+          void serializeDelivery(async () => {
+            if (stopping || controller === undefined) return
+            try {
+              await paste(requireController(), '/remote-control on')
+            } catch (error) {
+              if (stopping || controller === undefined) return
+              ctx.emit('diagnostic', {
+                level: 'warn',
+                source: 'driver',
+                message: `Could not enable Antigravity remote control: ${String(error)}`,
+              })
+            }
+          })
+        }
         const hookEvents = createAntigravityHookEvents({
           ctx,
           env: launch.env,
           callbackSocket,
           titleSync,
+          onTurnSettled: enableRemoteControl,
           onReady: (provenance) => {
             ctx.emit(
               'invocation.ready',
@@ -287,6 +327,17 @@ export function createAntigravityHrcptyDriver(
         )
         await startup.promise
         started = true
+        if (remoteControlEnabled) {
+          if (!hasInitialPrompt) {
+            enableRemoteControl()
+          } else {
+            remoteControlTimer = setTimeout(() => {
+              remoteControlTimer = undefined
+              if (hooks?.activeTurn === undefined) enableRemoteControl()
+            }, REMOTE_CONTROL_FALLBACK_DELAY_MS)
+            remoteControlTimer.unref?.()
+          }
+        }
         return { ok: true }
       } catch (error) {
         await dispose()
