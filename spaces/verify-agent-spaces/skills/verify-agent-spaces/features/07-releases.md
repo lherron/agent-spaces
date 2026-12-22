@@ -74,7 +74,7 @@ hrc-runtime follows. `just install` on the canonical checkout does both and acti
   1fb2805e each run builds `cardo-proof` into its workdir (52 s in all on 2026-12-14, 12 s on 2026-12-21 with `cardo-proof` cached). It starts its own raspd with `--kernel-root <workdir>/var --kernel-instance conformance` (`conformance/aspd/profile.py#AspdProfile.serve_argv`,
   `conformance/aspd/embed_profile.py#make_profile`), so it never touches the system kernel record. Output: `cardo=<rev> release=… protocol=3`, a
   `cardo-cli=<path> version=…` line naming the installed `cardo` CLI (`lattice-v1.40-4-g086cff6` on 2026-12-21, newer
-  than the 76a859b9 pin), the green count and the embed results (`record`, `standard_ops`, `surface`, `log` pass;
+  than the lattice-v1.40 pin of that day), the green count and the embed results (`record`, `standard_ops`, `surface`, `log` pass;
   `reload` n/a). A build of HEAD is green: `aspd: 9/9 green, 22 n/a`, exit 0 (2026-12-21). The 7/9 red of releases from
   1fc9bf92 on (T-15951) ended with 1fb2805e.
   **Grade a release from a clone at its own commit.** The suite comes from the checkout's cardo pin, so HEAD's suite read
@@ -150,7 +150,8 @@ env PATH=$HOME/.bun/bin:/usr/bin:/bin bun scripts/asp-release.ts build --output-
   GitHub `main` held that commit minutes later and `just install` activated it (10:04Z). Read that refusal as a clone
   artifact; `git checkout --detach origin/main` in the clone lists the 22 (`T-12323/07-releases/drive.txt`).
 
-- The cardo pin in `crates/Cargo.toml` moves often (76a859b9, lattice-v1.40 since 950cca92; v1.37 at b313daf5 before it;
+- The cardo pin in `crates/Cargo.toml` moves often (b167a182, lattice-v1.41 since 2026-12-21; v1.40 at 950cca92 before it. Cardo's history was
+  rewritten for v1.41, so older pins name commits that no longer exist;
   wire protocol 3.12 since 45728064). max3's `~/.cargo/git` had it on 2026-12-21; a pass after a new pin may find it missing and need ssh to GitHub for the first
   build. Check with `ls -d ~/.cargo/git/checkouts/cardo-*/<rev7>` before the build.
 - rbuild only mirrors a clone under `$HOME`; one under `/tmp` fails on build1 (`scripts/lib/scratch-release.ts#CLONE_ROOT`).

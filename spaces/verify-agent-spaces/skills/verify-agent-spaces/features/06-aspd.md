@@ -121,13 +121,13 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   `^{` before parsing (2026-11-16).
 - **Observation kernel (d6417322, cardo protocol 3).** raspd also serves a cardo kernel on `run/raspd-kernel.sock`
   and writes a registry record for mount `aspd` (pid, socket, `protocol {major: 3}`, cardo rev, graphs) at
-  `<kernel root>/run/cardo/kernels/aspd.json`, removed when raspd stops. The system namespace uses cardo's default root,
-  `~/praesidium/var`: record `~/praesidium/var/run/cardo/kernels/aspd.json` (pid = `raspdLaunchdPid`), log
+  `<kernel root>/run/cardo/kernels/aspd.json`, removed when raspd stops. The system namespace passes no root, so raspd
+  uses `CARDO_ROOT`, then `~/praesidium/var` (`crates/raspd/src/kernel.rs#default_root`; cardo's own default moved in lattice-v1.41): record `~/praesidium/var/run/cardo/kernels/aspd.json` (pid = `raspdLaunchdPid`), log
   `~/praesidium/var/logs/aspd/kernel.log`. Since 6012bc3a aspd-service starts every other namespace's raspd with
   `--kernel-root <ns>/kernel`, whatever `HOME` is (`scripts/aspd-service/raspd.ts#startRaspd`), so its record, log and
   graphs stay under `<ns>/kernel/{run,logs,state}` (2026-12-21, `T-17076/06-aspd/drive.txt`). The aspc listener serves
   independently of mount startup. On 2026-12-21 the system record named pid 17863 = `raspdLaunchdPid`, protocol 3.12, cardo
-  76a859b (lattice-v1.40, the HEAD pin). raspd holds `aspd.json.lock` beside the record while it serves
+  lattice-v1.40; the pin has been lattice-v1.41 (b167a18) since then. raspd holds `aspd.json.lock` beside the record while it serves
   (6c4c2ef9); the lock file stays after a stop. `just conform-aspd` grades the kernel on a built release (feature 7).
 - **Windows worker (51ef5e23..6012bc3a).** `just aspd-deploy-windows alphawin <sha>` (Mable primary) and `just
   aspd-status-windows alphawin` run `scripts/aspd-service/windows.sh` over ssh; any other host refuses `Expected alphawin`,

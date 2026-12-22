@@ -325,7 +325,7 @@ async fn serve(options: Options, log: Log) -> Result<(), String> {
     let kernel_observations = observations.clone();
     let kernel_args = cardo_app::parts::Args {
         socket: Some(options.kernel_socket.clone()),
-        root: options.kernel_root.clone(),
+        root: Some(options.kernel_root.unwrap_or_else(kernel::default_root)),
         instance: options.kernel_instance.clone(),
         ..Default::default()
     };

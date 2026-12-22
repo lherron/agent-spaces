@@ -9,13 +9,13 @@ publish = false
 
 [workspace.dependencies]
 # Every cardo crate names this one rev (cardo app guide §1): the commit of
-# cardo's tag lattice-v1.40. For local
+# cardo's tag lattice-v1.41. For local
 # work against a cardo checkout, patch it on the command line:
 #   cargo build --config 'patch."https://github.com/lherron/cardo".cardo-runtime.path="../../cardo/crates/cardo-runtime"' ...
-cardo-core = { git = "https://github.com/lherron/cardo", rev = "76a859b9abbeae4fbd6701f1645376fb7b40bec9" }
-cardo-app = { git = "https://github.com/lherron/cardo", rev = "76a859b9abbeae4fbd6701f1645376fb7b40bec9" }
-cardo-runtime = { git = "https://github.com/lherron/cardo", rev = "76a859b9abbeae4fbd6701f1645376fb7b40bec9" }
-cardo-local-tokio = { git = "https://github.com/lherron/cardo", rev = "76a859b9abbeae4fbd6701f1645376fb7b40bec9" }
+cardo-core = { git = "https://github.com/lherron/cardo", rev = "b167a1829d650f66256494430665357e56797aef" }
+cardo-app = { git = "https://github.com/lherron/cardo", rev = "b167a1829d650f66256494430665357e56797aef" }
+cardo-runtime = { git = "https://github.com/lherron/cardo", rev = "b167a1829d650f66256494430665357e56797aef" }
+cardo-local-tokio = { git = "https://github.com/lherron/cardo", rev = "b167a1829d650f66256494430665357e56797aef" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 indexmap = "2"

@@ -4,6 +4,7 @@
 use crate::compile::inspect::authority;
 use crate::json::J;
 use crate::logs::Log;
+use crate::reads::homedir;
 use aspd_domain::declarations::{
     self, CATALOG_INSPECTION, INSPECT_SELECTION, INSPECTION_TIMEOUT_SECS,
 };
@@ -16,6 +17,7 @@ use cardo_app::parts::{
 use cardo_core::{CoreRules, Format};
 use crossbeam_channel::{Sender, bounded};
 use serde_json::json;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -34,6 +36,16 @@ impl Kernel {
         self.served
             .join()
             .map_err(|_| "the kernel thread panicked".to_string())?
+    }
+}
+
+/// The kernel root when no `--kernel-root` is given: `CARDO_ROOT`, then
+/// `~/praesidium/var`, where every praesidium kernel registers. Cardo's own
+/// default is a per-user data directory nobody here reads.
+pub fn default_root() -> PathBuf {
+    match std::env::var_os("CARDO_ROOT") {
+        Some(root) if !root.is_empty() => root.into(),
+        _ => PathBuf::from(homedir()).join("praesidium/var"),
     }
 }
 

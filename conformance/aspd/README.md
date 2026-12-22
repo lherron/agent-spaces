@@ -37,7 +37,8 @@ surface, log, and reload (n/a with no directory).
 
 The kernel is the `aspd` app, protocol 3, with one rebuildable ingest-only `aspd`
 graph. `--kernel-root` and `--kernel-instance` mirror cardo's standard arguments;
-the unnamed instance at cardo's default root is the installed mount `aspd`.
+the unnamed instance at raspd's default root (`CARDO_ROOT`, then `~/praesidium/var`)
+is the installed mount `aspd`.
 `--kernel-socket` retains its existing default and launcher contract.
 
 `kernel.stop` refuses `stop_unsupported`: aspd's lifecycle belongs to its service
