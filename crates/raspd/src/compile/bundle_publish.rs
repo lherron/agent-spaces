@@ -222,7 +222,7 @@ pub fn publish_target(
                     sanitize_segment(input.target_name),
                     &fingerprint[..16]
                 ),
-            );
+            )?;
             let staging_output = join(&[&staging_root, input.target_name, harness_dir]);
             let _ = fs::remove_dir_all(&staging_root);
             let result = (|| {

@@ -27,7 +27,7 @@ pub fn stage_space(plan: &SpacePlan, asp_home: &str, harness: Harness) -> Result
     let dir = unique_staging_dir(
         asp_home,
         &format!("space-{}", sanitize_segment(&plan.input.key)),
-    );
+    )?;
     match harness {
         Harness::Antigravity => super::antigravity::plugins::stage_space(plan, &dir)?,
         Harness::Codex => super::codex::space::materialize_space(plan, &dir)?,
@@ -77,7 +77,7 @@ pub fn stage_agent_local(local: &AgentLocal, asp_home: &str) -> Result<Option<Ar
     let dir = unique_staging_dir(
         asp_home,
         &format!("agent-components-{}", sanitize_segment(&agent_name)),
-    );
+    )?;
     mkdirp(&join(&[&dir, ".claude-plugin"]))?;
     let plugin = J::obj([
         ("name", J::str(&plugin_name)),

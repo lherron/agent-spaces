@@ -92,8 +92,8 @@ mod tests {
     use crate::compile::util::random_uuid;
 
     #[test]
-    fn praesidium_block_replaces_in_place() {
-        let dir = std::env::temp_dir().join(format!("raspd-codex-{}", random_uuid()));
+    fn praesidium_block_replaces_in_place() -> Result<(), Fwd> {
+        let dir = std::env::temp_dir().join(format!("raspd-codex-{}", random_uuid()?));
         let home = dir.to_string_lossy().into_owned();
         fs::create_dir_all(&home).unwrap();
         fs::write(join(&[&home, "AGENTS.md"]), "head\n").unwrap();
@@ -113,5 +113,6 @@ mod tests {
             once
         );
         let _ = fs::remove_dir_all(&home);
+        Ok(())
     }
 }

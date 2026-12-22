@@ -13,13 +13,13 @@ use std::io;
 
 /// `uniqueStagingDir(paths, prefix)`: `<prefix>-<pid>-<uuid>`, which the
 /// sweep parses back (`staging_pid`).
-pub fn unique_staging_dir(asp_home: &str, prefix: &str) -> String {
-    join(&[
+pub fn unique_staging_dir(asp_home: &str, prefix: &str) -> Result<String, Fwd> {
+    Ok(join(&[
         asp_home,
         "tmp",
         ".staging",
-        &format!("{prefix}-{}-{}", std::process::id(), random_uuid()),
-    ])
+        &format!("{prefix}-{}-{}", std::process::id(), random_uuid()?),
+    ]))
 }
 
 /// `materializationLockPath(paths, key)`.

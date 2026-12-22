@@ -217,7 +217,7 @@ pub(super) fn materialize_and_emit(
         Launch::Claude { .. } => {
             let bundle = claude_bundle::load_bundle(&bundle_root)?;
             // Workspace trust for the launch cwd (warnings, never failures).
-            let mut warnings = workspace_trust(&plan.cwd);
+            let mut warnings = workspace_trust(&plan.cwd)?;
             // Agent tool runtime env (mkdirs under the agent's var/) and its warnings.
             let (tool_env, path_prepend) = agent_tool_env(&plan)?;
             warnings.extend(plan.tool_warnings.iter().cloned());
@@ -378,7 +378,7 @@ pub(super) fn atomic_write(path: &str, content: &str) -> Result<(), Fwd> {
         &format!(
             ".{}.{}.tmp",
             basename(path),
-            util::hex_bytes(&util::random_bytes::<6>())
+            util::hex_bytes(&util::random_bytes::<6>()?)
         ),
     ]);
     let result = (|| -> std::io::Result<()> {

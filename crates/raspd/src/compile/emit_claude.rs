@@ -48,7 +48,7 @@ pub(super) fn emit_claude(
     };
     let session_args: Vec<String> = match continuation_key {
         Some(k) if !k.is_empty() => vec!["--resume".into(), k.to_owned()],
-        _ => vec!["--session-id".into(), util::random_uuid()],
+        _ => vec!["--session-id".into(), util::random_uuid()?],
     };
     let tool_free = plan.selection.tool_free;
     let mut extra: Vec<String> = if tool_free {
@@ -80,7 +80,7 @@ pub(super) fn emit_claude(
         .flatten()
         .filter(|p| !p.is_empty())
         .collect();
-        let name = format!("{}-{}", parts.join("-"), remote_control_suffix());
+        let name = format!("{}-{}", parts.join("-"), remote_control_suffix()?);
         extra.extend([
             "--remote-control".into(),
             "--remote-control-session-name-prefix".into(),
@@ -242,8 +242,8 @@ pub(super) fn emit_claude(
 }
 
 /// The remote-control session name's suffix: four random base-36 digits.
-fn remote_control_suffix() -> String {
-    let b = util::random_bytes::<4>();
+fn remote_control_suffix() -> Result<String, Fwd> {
+    let b = util::random_bytes::<4>()?;
     let mut value = u32::from_be_bytes(b) % 36u32.pow(4);
     let mut digits = vec![];
     for _ in 0..4 {
@@ -251,5 +251,5 @@ fn remote_control_suffix() -> String {
         digits.push(if d < 10 { b'0' + d } else { b'a' + d - 10 } as char);
         value /= 36;
     }
-    digits.iter().rev().collect()
+    Ok(digits.iter().rev().collect())
 }

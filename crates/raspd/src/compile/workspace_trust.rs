@@ -1,13 +1,18 @@
 //! `ensureClaudeWorkspaceTrust(cwd)`: seed `hasTrustDialogAccepted` for the
 //! launch cwd (and its real path) in the Claude config, retrying a write a
-//! concurrent writer clobbered. Its outcome is warnings, never a failure.
-use super::util;
+//! concurrent writer clobbered. Only entropy acquisition is fatal.
+use super::{Fwd, util};
 use crate::json::J;
 use crate::reads::Env;
 use crate::reads::jspath::{dirname, join};
 
+enum TrustError {
+    Warning(String),
+    Entropy(Fwd),
+}
+
 /// `ensureClaudeWorkspaceTrust(cwd)`: the warnings it reports.
-pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
+pub(super) fn workspace_trust(cwd: &str) -> Result<Vec<String>, Fwd> {
     let env = Env::process();
     let config = match env
         .get("CLAUDE_CONFIG_DIR")
@@ -56,8 +61,8 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
         }
     };
     for attempt in 1..=3 {
-        let outcome = (|| -> Result<bool, String> {
-            let mut state = read(&config)?;
+        let outcome = (|| -> Result<bool, TrustError> {
+            let mut state = read(&config).map_err(TrustError::Warning)?;
             let missing: Vec<&String> = keys.iter().filter(|k| !trusted(&state, k)).collect();
             if missing.is_empty() {
                 return Ok(true);
@@ -88,7 +93,7 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
                 &format!(
                     ".claude.json.asp-trust-{}-{}.tmp",
                     std::process::id(),
-                    util::hex_bytes(&util::random_bytes::<4>())
+                    util::hex_bytes(&util::random_bytes::<4>().map_err(TrustError::Entropy)?)
                 ),
             ]);
             let written = (|| -> std::io::Result<()> {
@@ -102,9 +107,9 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
             })();
             if let Err(e) = written {
                 let _ = std::fs::remove_file(&tmp);
-                return Err(e.to_string());
+                return Err(TrustError::Warning(e.to_string()));
             }
-            let verify = read(&config)?;
+            let verify = read(&config).map_err(TrustError::Warning)?;
             let lost: Vec<&String> = keys.iter().filter(|k| !trusted(&verify, k)).collect();
             if lost.is_empty() {
                 return Ok(true);
@@ -116,9 +121,10 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
             Ok(false)
         })();
         match outcome {
-            Ok(true) => return warnings,
+            Ok(true) => return Ok(warnings),
             Ok(false) => {}
-            Err(reason) => warnings.push(format!(
+            Err(TrustError::Entropy(error)) => return Err(error),
+            Err(TrustError::Warning(reason)) => warnings.push(format!(
                 "Workspace-trust seeding failed for {cwd} (attempt {attempt}/3): {reason}"
             )),
         }
@@ -129,5 +135,5 @@ pub(super) fn workspace_trust(cwd: &str) -> Vec<String> {
     warnings.push(format!(
         "Workspace trust for {cwd} could not be recorded in {config}; an interactive Claude launch may block on the trust prompt"
     ));
-    warnings
+    Ok(warnings)
 }

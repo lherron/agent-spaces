@@ -1,6 +1,7 @@
 //! JavaScript semantics the compile path depends on: UTF-16 string lengths
 //! and slices, `String.prototype.trim`, the canonical hasher with its
 //! `omit-ephemeral` policy, path-segment sanitizing, and `crypto.randomUUID`.
+use super::Fwd;
 use crate::json::{J, js_number, write_str};
 use sha2::{Digest, Sha256};
 
@@ -178,15 +179,15 @@ pub fn hash(value: &J, omit_ephemeral: bool) -> String {
 }
 
 #[cfg(target_os = "macos")]
-pub fn random_bytes<const N: usize>() -> [u8; N] {
+pub fn random_bytes<const N: usize>() -> Result<[u8; N], Fwd> {
     let mut buf = [0u8; N];
     // SAFETY: arc4random_buf fills exactly `N` bytes of a valid buffer.
     unsafe { libc::arc4random_buf(buf.as_mut_ptr().cast(), N) };
-    buf
+    Ok(buf)
 }
 
 #[cfg(target_os = "linux")]
-pub fn random_bytes<const N: usize>() -> [u8; N] {
+pub fn random_bytes<const N: usize>() -> Result<[u8; N], Fwd> {
     let mut buf = [0u8; N];
     let mut filled = 0;
     while filled < N {
@@ -198,19 +199,28 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
             if error.kind() == std::io::ErrorKind::Interrupted {
                 continue;
             }
-            panic!("getrandom: {error}");
+            return Err(super::fs_tree::io_fwd(error));
         }
-        assert!(count > 0, "getrandom returned zero bytes");
+        if count == 0 {
+            return Err(super::fs_tree::io_fwd(std::io::Error::other(
+                "getrandom returned zero bytes",
+            )));
+        }
         filled += count as usize;
     }
-    buf
+    Ok(buf)
 }
 
 #[cfg(windows)]
-pub fn random_bytes<const N: usize>() -> [u8; N] {
+pub fn random_bytes<const N: usize>() -> Result<[u8; N], Fwd> {
     let mut buf = [0; N];
-    getrandom::fill(&mut buf).expect("Windows system RNG");
-    buf
+    getrandom::fill(&mut buf).map_err(|error| {
+        super::fwd_at(
+            crate::reason!("materialize_io"),
+            format!("Windows system RNG failed: {error}"),
+        )
+    })?;
+    Ok(buf)
 }
 #[cfg(windows)]
 fn procargs_env() -> Option<std::collections::BTreeMap<String, String>> {
@@ -219,19 +229,19 @@ fn procargs_env() -> Option<std::collections::BTreeMap<String, String>> {
 }
 
 /// `crypto.randomUUID()`: a lowercase RFC 4122 version-4 UUID.
-pub fn random_uuid() -> String {
-    let mut b = random_bytes::<16>();
+pub fn random_uuid() -> Result<String, Fwd> {
+    let mut b = random_bytes::<16>()?;
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: Vec<String> = b.iter().map(|x| format!("{x:02x}")).collect();
-    format!(
+    Ok(format!(
         "{}-{}-{}-{}-{}",
         h[0..4].concat(),
         h[4..6].concat(),
         h[6..8].concat(),
         h[8..10].concat(),
         h[10..16].concat()
-    )
+    ))
 }
 
 pub fn hex_bytes(bytes: &[u8]) -> String {

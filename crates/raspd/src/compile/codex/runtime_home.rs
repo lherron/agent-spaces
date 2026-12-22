@@ -141,8 +141,8 @@ fn sync_managed_dir(template: &str, home: &str, rel: &str, key: &str) -> Result<
     }
     let versions = join(&[home, MANAGED_VERSIONS, rel]);
     let version = join(&[&versions, key]);
-    let staging = join(&[&versions, &format!(".{key}.{}.staging", random_uuid())]);
-    let pending = join(&[home, &format!(".{rel}.{}.pending", random_uuid())]);
+    let staging = join(&[&versions, &format!(".{key}.{}.staging", random_uuid()?)]);
+    let pending = join(&[home, &format!(".{rel}.{}.pending", random_uuid()?)]);
     mkdirp(&versions)?;
     let result = (|| {
         if !exists(&version) {
@@ -166,7 +166,7 @@ fn sync_managed_dir(template: &str, home: &str, rel: &str, key: &str) -> Result<
             match fs::symlink_metadata(&dest) {
                 Ok(m) if m.file_type().is_symlink() => fs::rename(&pending, &dest).map_err(io_fwd),
                 Ok(_) => {
-                    let legacy = join(&[&versions, &format!(".legacy-{rel}-{}", random_uuid())]);
+                    let legacy = join(&[&versions, &format!(".legacy-{rel}-{}", random_uuid()?)]);
                     fs::rename(&dest, &legacy).map_err(io_fwd)?;
                     fs::rename(&pending, &dest).map_err(io_fwd)
                 }
@@ -288,7 +288,7 @@ pub fn prepare_runtime_home(h: &Home) -> Result<(String, Option<usize>), Fwd> {
                 if exists(&target)
                     && fs::read_link(&dest).ok().as_deref() != Some(std::path::Path::new(&target))
                 {
-                    let pending = join(&[&home, &format!(".auth-{}.pending", random_uuid())]);
+                    let pending = join(&[&home, &format!(".auth-{}.pending", random_uuid()?)]);
                     super::bundle::link_auth(&target, &pending)?;
                     if let Err(e) = fs::rename(&pending, &dest) {
                         let _ = fs::remove_file(&pending);
