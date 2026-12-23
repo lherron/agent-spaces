@@ -223,12 +223,12 @@ export function createAntigravityHrcptyDriver(
           callbackSocket,
           titleSync,
           onTurnSettled: enableRemoteControl,
-          onReady: (provenance) => {
+          onReady: (rawType, provenance) => {
             ctx.emit(
               'invocation.ready',
               { state: 'ready' },
               {
-                driver: { ...driver, rawType: 'StatusLine' },
+                driver: { ...driver, rawType },
                 provenance,
               }
             )
@@ -320,7 +320,7 @@ export function createAntigravityHrcptyDriver(
           () =>
             startup.reject(
               new Error(
-                'Antigravity did not report an idle status line before the startup deadline'
+                'Antigravity neither reported idle nor opened a turn before the startup deadline'
               )
             ),
           spec.process.limits?.startupTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS

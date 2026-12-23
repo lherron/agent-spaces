@@ -96,7 +96,7 @@ export function createAntigravityHookEvents(options: {
   callbackSocket: string
   titleSync?: AntigravityTitleSync | undefined
   onTurnSettled?: (() => void) | undefined
-  onReady: (provenance?: EventProvenance) => void
+  onReady: (rawType: string, provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
 }) {
@@ -359,6 +359,12 @@ export function createAntigravityHookEvents(options: {
     settleSteer()
   }
 
+  function markReady(rawType: string, provenance?: EventProvenance): void {
+    if (ready) return
+    ready = true
+    options.onReady(rawType, provenance)
+  }
+
   function observeStatus(envelope: AntigravityHookEnvelope, provenance?: EventProvenance): void {
     const turn = active
     if (
@@ -371,10 +377,7 @@ export function createAntigravityHookEvents(options: {
     const window = getNumber(asRecord(envelope.payload['context_window']), 'context_window_size')
     if (window !== undefined && window > 0) contextSize = window
     idle = envelope.payload['agent_state'] === 'idle'
-    if (idle && !ready) {
-      ready = true
-      options.onReady(provenance)
-    }
+    if (idle) markReady('StatusLine', provenance)
     if (turn === undefined) {
       interaction.flushMissedMail()
       return
@@ -482,6 +485,9 @@ export function createAntigravityHookEvents(options: {
         sawOpeningUserRow: !hasOpeningUserPrompt,
       }
       const extra = extraFor(event, active, provenance)
+      // With a launch prompt agy can go from `authenticating` straight to
+      // `working` and never report idle. An open turn proves it is ready too.
+      markReady(event, provenance)
       ctx.emit(
         'turn.started',
         {
