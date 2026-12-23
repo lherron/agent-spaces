@@ -38,13 +38,17 @@ export function createClaudeTranscriptWakeup(
   const transcriptWatch: TranscriptWatch =
     options.watch ?? ((path, watchOptions, listener) => watch(path, watchOptions, listener))
   let watcher: FSWatcher | undefined
+  const catchUps: ReturnType<typeof setTimeout>[] = []
   let transcriptPath: string | undefined
   let recoveryUsed = false
   let lostReason: string | undefined
 
   function close(): void {
-    watcher?.close()
+    const previous = watcher
     watcher = undefined
+    for (const timer of catchUps) clearTimeout(timer)
+    catchUps.length = 0
+    previous?.close()
   }
 
   function degrade(path: string, error: unknown): void {
@@ -59,12 +63,20 @@ export function createClaudeTranscriptWakeup(
       return watcher !== undefined
     }
     try {
-      const armed = transcriptWatch(path, { persistent: false }, options.onChange)
+      const changed = () => {
+        if (watcher === armed) options.onChange()
+      }
+      const armed = transcriptWatch(path, { persistent: false }, changed)
       watcher = armed
+      // Bun on macOS can miss writes just after watch returns, even at 1s
+      // under load. Drain early for latency, then twice more for slow arms.
+      // After startup only native events and hooks drive reads.
+      for (const delay of [250, 1000, 3000]) {
+        catchUps.push(setTimeout(changed, delay).unref())
+      }
       armed.on('error', (error) => {
         if (watcher !== armed || transcriptPath !== path) return
-        armed.close()
-        watcher = undefined
+        close()
         if (recoveryUsed) {
           degrade(path, error)
           return
