@@ -53,11 +53,12 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   (`resolveSigningIdentity` in `scripts/aspd-service/daemon-launch.ts`). A stable identity keeps macOS TCC grants
   across releases; an ad hoc cdhash changes every build and re-prompts. max3, hrcdev and mini were re-signed this way
   on 2026-12-01.
-- **Release retention at activation (T-15378).** Activation preserves every installed release path in
-  `<ns>/releases`, including the previous selection and older releases that frozen archive readers can still need.
-  The activation result and `activations.ndjson` record the installed directory inventory in `retention.kept`.
-  The legacy `removed`, `inUse` and `failed` arrays are empty on a successful inventory. Reclamation is a separate
-  operation. Release builds still prune their separate output root.
+- **Release reclamation after activation.** Once `activate` has printed its result, it asks the HRC beside the
+  namespace (`<root>/run/hrc/hrc.sock` for `<root>/aspd`) which releases HRC still needs, then removes the rest.
+  Kept: active, rollback, newest three, any a process names or holds open, any HRC lists. `activations.ndjson` gets a
+  `releases.reclaimed` line with `kept`, `removed`, `inUse` and `failed`, or `releases.reclaim-skipped` with the
+  reason, and stderr warns. The activation succeeds either way. A scratch namespace has no HRC beside it, so it keeps
+  everything and logs the skip. Release builds still prune their separate output root.
 - `aspd-status <ns>`: `namespace`, `socketPath`, `supervisor` (with `enabled`: null on launchd, the unit's
   `is-enabled` on systemd), `supervisorPid` (dfa8e838) and `launchdPid` (launchd or unsupervised only; omitted on
   systemd, where `frontDoor` reports `raspdSupervisor`/`raspdSupervisorPid`) (all null when unsupervised),
@@ -168,7 +169,7 @@ jq '{pid,socket,state}' ~/praesidium/var/run/cardo/kernels/aspd.json    # pid ==
 NS=<scratch>/aspd-ns   # run every scratch verb through a wrapper that sets HOME=<scratch>/khome (Gotchas)
 just install-asp-release ~/praesidium/var/aspd/releases/<sole-capable id> $NS/releases   # and a pre-sole one (no raspd.sole/v1)
 just aspd-init $NS; just aspd-status $NS                  # serving unavailable, selectedRelease null
-just aspd-activate $NS <sole-capable id>                   # role direct, executableMode fixed, retention
+just aspd-activate $NS <sole-capable id>                   # role direct, executableMode fixed
 just aspd-sole-enable $NS                                  # refuses: namespace is direct
 just aspd-front-door-enable $NS; just aspd-front-door-status $NS   # fronted, 13 native
 jq '{pid,socket}' $NS/kernel/run/cardo/kernels/aspd.json    # the scratch raspd's own record; none under khome
@@ -181,7 +182,7 @@ just aspd-front-door-disable $NS                           # refuses while sole
 just aspd-front-door-enable $NS; just aspd-front-door-disable $NS  # from sole -> fronted -> direct
 just install-asp-release $LEGACY $NS/releases                # a pre-c9f35e8f release; see Gotchas for where one survives
 just aspd-activate $NS <legacy id>                         # executableMode legacy-release; one legacy-fallback line
-just aspd-activate $NS <fixed id>                          # retention.kept inventories all installed releases
+just aspd-activate $NS <fixed id>                          # a releases.reclaim-skipped line: no HRC beside a scratch ns
 just aspd-stop $NS; just aspd-status $NS                   # runningProcess null, unavailable
 aspd-service worker-policy $NS                             # v1, overrides []; a bad file refuses, exit 1, nothing written
 # mount lock: while $NS is fronted, start a second raspd by hand on its kernel root
@@ -259,9 +260,9 @@ inherits no seat variables and signs ad hoc; `T-17076/06-aspd/svc.sh` is that wr
   release … does not contain raspd`), so the "sole-enable refuses on a pre-sole release" leg is out of reach: a build from
   before a7bc2bf7 has no `--kernel-root` (d6417322 added it), so its raspd should exit on the flag aspd-service now passes
   (source).
-- To distinguish preservation from the old pruning rule, repeat activation with at least one installed release
-  older than the newest three and absent from the previous selection and live processes. Compare the full installed
-  directory inventory. Use the original frozen reader for any archived-evidence qualification.
+- To exercise reclamation, put a private HRC at `<root>/run/hrc` and at least two installed releases older than the
+  newest three beside it: one that HRC lists for an archived runtime and one it does not. Only the second may go, and
+  the first must still run `evidence-read`.
 - A scratch activation in fixed mode writes and signs `<ns>/bin/*` inside the scratch, with no system write
   (2026-11-02, `T-12323/06-aspd/drive.txt`, when it signed ad hoc). It looks for the signing keychain under
   `$HOME`, so with the khome wrapper it signs ad hoc (`signingIdentity: "-"`, 2026-12-07); with the real `HOME` it

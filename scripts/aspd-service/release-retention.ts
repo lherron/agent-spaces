@@ -1,18 +1,21 @@
 /**
- * Bounded retention for sealed release build outputs. Installed releases are
- * preserved at activation because archived invocations can still need them.
+ * Bounded retention for release dirs, both build outputs and installed ones.
  *
  * Kept: the active release, the rollback (`previousReleaseId`), the newest
  * {@link RETAINED_RECENT_RELEASES} by release timestamp, and every release a
- * running process still runs from.
+ * running process still runs from. An installed release is also kept while HRC
+ * needs it: a finished seat's own release can be the only reader of evidence
+ * HRC has not read yet, and no process shows that (T-15402).
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, chmodSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
+import { type ActiveSelection, namespacePaths, readJson } from './namespace.ts'
 import { windowsProcesses } from './windows-process.ts'
 
 export const RETAINED_RECENT_RELEASES = 3
+const HRC_TIMEOUT_MS = 10_000
 
 const RELEASE_ID = /^asp-[0-9a-f]{12}-(\d{8}T\d{6}Z)-[0-9a-f]{6}$/
 
@@ -57,6 +60,72 @@ function runningCommands(): string[] {
   return ps.stdout.split('\n')
 }
 
+/** Paths this user's processes hold open: a process can use a release its argv never names. */
+function openFiles(): string[] {
+  if (process.platform === 'win32') return []
+  const args = ['-nP', '-u', String(process.getuid?.()), '-Fn']
+  const lsof = spawnSync('lsof', args, {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    timeout: 60_000,
+  })
+  // lsof exits 1 over any file it cannot stat, so its output decides.
+  if (lsof.error || !lsof.stdout) throw new Error(`lsof failed: ${lsof.error ?? lsof.stderr}`)
+  return lsof.stdout.split('\n')
+}
+
+/** Every release HRC still needs on this node. Throws on anything but a complete answer. */
+async function releasesHrcNeeds(socketPath: string): Promise<string[]> {
+  const response = await fetch('http://hrc/v1/broker-releases', {
+    unix: socketPath,
+    signal: AbortSignal.timeout(HRC_TIMEOUT_MS),
+  }).catch((error: unknown) => {
+    throw new Error(`HRC did not answer on ${socketPath}: ${String(error)}`)
+  })
+  if (response.status !== 200) throw new Error(`HRC answered ${response.status}`)
+  const { releases } = (await response.json()) as { releases?: { releaseId?: unknown }[] }
+  if (!Array.isArray(releases)) throw new Error('HRC answered without a release list')
+  return releases.map((entry) => {
+    if (typeof entry?.releaseId !== 'string') throw new Error('HRC listed an entry with no id')
+    return entry.releaseId
+  })
+}
+
+/**
+ * The step after a finished activation: remove installed releases nobody
+ * needs. HRC is the one beside this namespace (`<root>/aspd` and
+ * `<root>/run/hrc`), so an isolated namespace has none and keeps everything.
+ * Without a complete answer nothing is removed. Never throws: the activation
+ * already succeeded.
+ */
+export async function reclaimReleases(nsInput: string): Promise<void> {
+  const p = namespacePaths(nsInput)
+  const record = (line: Record<string, unknown>) =>
+    appendFileSync(p.activations, `${JSON.stringify({ at: new Date().toISOString(), ...line })}\n`)
+  try {
+    const needed = await releasesHrcNeeds(join(dirname(p.ns), 'run', 'hrc', 'hrc.sock'))
+    const active = readJson<ActiveSelection>(p.active)
+    if (active === undefined) throw new Error('no active release')
+    const result = pruneReleases(
+      p.releases,
+      { activeReleaseId: active.releaseId, previousReleaseId: active.previousReleaseId },
+      { needed, commands: [...runningCommands(), ...openFiles()] }
+    )
+    record({ event: 'releases.reclaimed', ...result })
+    for (const { releaseId, error } of result.failed) {
+      process.stderr.write(`[aspd-service] WARNING: could not remove ${releaseId}: ${error}\n`)
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    process.stderr.write(`[aspd-service] WARNING: old releases kept: ${reason}\n`)
+    try {
+      record({ event: 'releases.reclaim-skipped', reason })
+    } catch {
+      // The warning above already says it.
+    }
+  }
+}
+
 /** Release dirs are installed read-only; unlinking their entries needs write on each dir. */
 function makeWritable(dir: string): void {
   chmodSync(dir, 0o755)
@@ -68,7 +137,7 @@ function makeWritable(dir: string): void {
 export function pruneReleases(
   releasesDir: string,
   selection: { activeReleaseId: string; previousReleaseId?: string | null | undefined },
-  options: { commands?: string[]; keepRecent?: number } = {}
+  options: { commands?: string[]; keepRecent?: number; needed?: string[] } = {}
 ): ReleasePruneResult {
   const releases = readdirSync(releasesDir)
     .filter((name) => RELEASE_ID.test(name) && statSync(join(releasesDir, name)).isDirectory())
@@ -80,6 +149,7 @@ export function pruneReleases(
     ...(selection.previousReleaseId ? [selection.previousReleaseId] : []),
     ...releases.slice(0, options.keepRecent ?? RETAINED_RECENT_RELEASES),
     ...inUse,
+    ...(options.needed ?? []),
   ])
   const result: ReleasePruneResult = { kept: [], removed: [], inUse: [...inUse], failed: [] }
   for (const releaseId of releases) {

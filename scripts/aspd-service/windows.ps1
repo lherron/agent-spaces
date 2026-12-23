@@ -205,8 +205,10 @@ function Select-Release($Path) {
 }
 
 function Remove-OldReleases($Previous) {
-    # Keep the rollback, newest three, selection and any image or command
-    # referring to an older release. Never traverse a directory junction.
+    # Keep the rollback, newest three, selection, any image or command
+    # referring to an older release, and every release HRC still needs. Without
+    # a complete answer from HRC, throw and remove nothing.
+    # Never traverse a directory junction.
     $selected = (Get-Item -LiteralPath $current).LinkTarget
     if (!$selected) { throw 'Missing selection' }
     $releases = Get-ChildItem -Directory "$ns\releases" |
@@ -215,8 +217,17 @@ function Remove-OldReleases($Previous) {
     if (!$releases) { return }
     $processes = Get-CimInstance Win32_Process -Property ExecutablePath,CommandLine
     if (!$processes) { throw 'Empty process scan' }
+    $hrcSocket = Join-Path (Split-Path $ns) 'run\hrc\hrc.sock'
+    $answer = curl.exe -sS -f -m 10 --unix-socket $hrcSocket http://hrc/v1/broker-releases
+    if ($LASTEXITCODE) { throw 'HRC did not say which releases it needs' }
+    $answer = "$answer" | ConvertFrom-Json -AsHashtable
+    if ($answer -isnot [hashtable] -or $answer['releases'] -isnot [array]) { throw 'HRC answered without a release list' }
+    $needed = @($answer['releases'] | ForEach-Object {
+        if ($_ -isnot [hashtable] -or $_['releaseId'] -isnot [string]) { throw 'HRC listed an entry with no id' }
+        $_['releaseId']
+    })
     foreach ($dir in $releases) {
-        if ($dir.FullName -eq $selected -or $dir.Name -eq $Previous) { continue }
+        if ($dir.FullName -eq $selected -or $dir.Name -eq $Previous -or $dir.Name -in $needed) { continue }
         if ($processes | Where-Object {
             $_.ExecutablePath -like "*$($dir.Name)*" -or $_.CommandLine -like "*$($dir.Name)*"
         }) { continue }

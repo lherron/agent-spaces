@@ -30,8 +30,13 @@ named in a running process's command line. The scan covers both the configured
 root and its real path. A failed reference or
 directory scan skips pruning. Hidden in-progress staging directories are untouched.
 Retention results or scan errors go to stderr; stdout remains the release inspection.
-ASP activation preserves all installed release directories, including releases
-that archived invocations still reference for evidence recovery.
+After a finished activation, a separate step removes installed releases nobody
+needs. It keeps the active release, the rollback, the newest three, every release
+a running process names or holds open, and every release HRC lists at
+`GET /v1/broker-releases`: a finished seat's own release can be the only reader of
+evidence HRC has not read yet. The step asks the HRC beside the namespace
+(`<root>/run/hrc/hrc.sock` for `<root>/aspd`). Without a complete answer it removes
+nothing, warns, and the activation still counts.
 The native `raspd` build requires Cargo and its locked dependencies.
 On Apple silicon, an available `rbuild` sends the native build to build1 and pulls
 the macOS binary back; it falls back locally when build1 is unavailable. Without
@@ -95,7 +100,8 @@ Windows runs raspd alone as `libexec\aspd.exe`. Build and inspection verify
 its embedded source commit and digest. See `executables.aspd.implementation`
 and `payloadSha256` in release.json. The Bun broker serves Claude HRCPTY
 and Codex app-server workers. HRC launches `libexec\harness-broker.exe`
-with the supplied argument prefix. Windows omits automatic pruning. NTFS marks
+with the supplied argument prefix. A Windows deploy applies the same rule from `windows.ps1`, except for open files,
+which Windows itself refuses to delete. NTFS marks
 files read-only, so protect the output directory with the user's normal ACLs.
 
 ## Canonical install and package publication

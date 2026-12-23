@@ -142,8 +142,8 @@ env PATH=$HOME/.bun/bin:/usr/bin:/bin bun scripts/asp-release.ts build --output-
   there.
 - `inspect-asp-release` reports `aspc-facade` and `raspd` with `embeddedIdentity: false`; `aspd`, `harness-broker`,
   `agent-harness` and `harness-broker-experimental` carry an embedded identity (2026-12-07).
-- **Installed releases accumulate.** Activation no longer prunes `var/aspd/releases` (4268d112, feature 6), so each
-  `just install` adds one: 51 releases, 19 GB on 2026-12-21 (30, 11 GB a week earlier). Reclaiming them is an operator decision.
+- **Installed releases are reclaimed after activation** (feature 6), and only when HRC answers
+  `GET /v1/broker-releases`. On a node whose HRC predates that route each `just install` still adds one, about 0.4 GB.
 - **In a scratch clone, `origin/main` is the checkout's local `main` branch**, not GitHub's. When the canonical
   checkout sits on another branch (`prae-rev1` for P-00919 on 2026-11-02) its local `main` lags, so a clone at its HEAD
   refuses `Canonical publication source <sha> is not contained by freshly fetched origin/main`, exit 1, even though

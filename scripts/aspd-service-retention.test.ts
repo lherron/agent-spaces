@@ -1,9 +1,9 @@
 /**
- * Release retention at activation (R-00600): every install adds a ~270 MB
- * read-only release dir, so activation prunes old ones. It must keep the
- * active release, the rollback, every release a live process still runs from
- * (seats keep their broker and hook binaries from the release they started on),
- * and the newest few.
+ * Release retention (R-00600, T-15402). `pruneReleases` keeps the active
+ * release, the rollback, the newest few and every release a live process runs
+ * from. `reclaimReleases`, the step after an activation, also keeps what HRC
+ * says it needs: a finished seat's old release can be the only reader of its
+ * unread evidence, and no process shows that.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
@@ -11,19 +11,23 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pruneReleases } from './aspd-service/release-retention.ts'
+import { initNamespace } from './aspd-service/namespace.ts'
+import { pruneReleases, reclaimReleases } from './aspd-service/release-retention.ts'
 
 const dirs: string[] = []
 const children: { kill(): void }[] = []
+const servers: { stop(force: boolean): unknown }[] = []
 
 afterEach(() => {
   for (const child of children.splice(0)) child.kill()
+  for (const server of servers.splice(0)) server.stop(true)
   for (const dir of dirs.splice(0)) {
     chmodTree(dir)
     rmSync(dir, { recursive: true, force: true })
@@ -107,5 +111,91 @@ describe('aspd release retention', () => {
     expect(readdirSync(releases).sort()).toEqual(
       ['README', 'scratch', IDS[2], IDS[3], IDS[4]].sort()
     )
+  })
+})
+
+/** `<root>/aspd` beside `<root>/run/hrc/hrc.sock`, as on a node. */
+function installedNamespace(hrc?: () => Response) {
+  // A Unix socket path must stay short; macOS's per-user tmpdir is already long.
+  const root = mkdtempSync('/tmp/asp-reclaim-')
+  dirs.push(root)
+  const ns = join(root, 'aspd')
+  initNamespace(ns)
+  const releases = join(ns, 'releases')
+  for (const id of IDS) installRelease(releases, id)
+  writeFileSync(
+    join(ns, 'service', 'active.json'),
+    JSON.stringify({ releaseId: IDS[6], previousReleaseId: IDS[3] })
+  )
+  if (hrc !== undefined) {
+    mkdirSync(join(root, 'run', 'hrc'), { recursive: true })
+    servers.push(
+      Bun.serve({
+        unix: join(root, 'run', 'hrc', 'hrc.sock'),
+        fetch: (request) =>
+          new URL(request.url).pathname === '/v1/broker-releases'
+            ? hrc()
+            : new Response('wrong route', { status: 404 }),
+      })
+    )
+  }
+  const log = () =>
+    readFileSync(join(ns, 'service', 'activations.ndjson'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+  return { ns, releases, log, installed: () => readdirSync(releases).sort() }
+}
+
+const needs = (...ids: (string | undefined)[]) =>
+  Response.json({
+    nodeId: 'test',
+    observedAt: '2026-12-23T15:37:38.000Z',
+    releases: ids.map((releaseId) => ({ releaseId, reasons: { projection_halted: 1 } })),
+  })
+
+describe('release reclamation after activation', () => {
+  test('keeps a finished seat release HRC still needs and removes one nobody needs', async () => {
+    const { ns, log, installed } = installedNamespace(() => needs(IDS[0], 'asp-already-gone'))
+    await reclaimReleases(ns)
+    // HRC (1) + rollback (4) + newest three (6, 7, 8), with 7 active.
+    expect(installed()).toEqual([IDS[0], IDS[3], IDS[5], IDS[6], IDS[7]].sort())
+    expect(log().at(-1)).toMatchObject({
+      event: 'releases.reclaimed',
+      removed: [IDS[4], IDS[2], IDS[1]],
+      failed: [],
+    })
+  })
+
+  test('an empty list is an answer', async () => {
+    const { ns, installed } = installedNamespace(() => needs())
+    await reclaimReleases(ns)
+    expect(installed()).toEqual([IDS[3], IDS[5], IDS[6], IDS[7]].sort())
+  })
+
+  test('keeps a release a process only holds open', async () => {
+    const { ns, releases, installed } = installedNamespace(() => needs())
+    const child = Bun.spawn(['/bin/sleep', '30'], {
+      stdin: Bun.file(join(releases, IDS[1] as string, 'release.json')),
+    })
+    children.push(child)
+    await Bun.sleep(100)
+    await reclaimReleases(ns)
+    expect(installed()).toContain(IDS[1] as string)
+    expect(installed()).not.toContain(IDS[0] as string)
+  })
+
+  test.each<[string, (() => Response) | undefined]>([
+    ['HRC is not there', undefined],
+    ['HRC predates the read', () => new Response('not found', { status: 404 })],
+    ['HRC cannot read a row', () => Response.json({ releases: [] }, { status: 500 })],
+    ['the answer has no list', () => Response.json({ nodeId: 'test' })],
+    ['an entry has no release id', () => Response.json({ releases: [{ reasons: {} }] })],
+    ['the answer is not JSON', () => new Response('ok')],
+  ])('removes nothing and does not throw when %s', async (_name, hrc) => {
+    const { ns, log, installed } = installedNamespace(hrc)
+    await reclaimReleases(ns)
+    expect(installed()).toEqual([...IDS].sort())
+    expect(log().at(-1)).toMatchObject({ event: 'releases.reclaim-skipped' })
   })
 })
