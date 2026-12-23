@@ -1,18 +1,35 @@
 import { expect, test } from 'bun:test'
+import type {
+  InvocationEvent,
+  InvocationEventEnvelope,
+  InvocationEventFor,
+  InvocationEventType,
+} from 'spaces-harness-broker-protocol'
 import { createAntigravityHookEvents } from '../src/drivers/antigravity-cli-hrcpty/hook-events'
 import { ANTIGRAVITY_HOOK_GENERATION } from '../src/drivers/antigravity-shared/hook-env'
-import type { DriverContext } from '../src/drivers/driver'
+import { invocationIdFrom } from './ids'
 
 function fixture() {
   const seen: string[] = []
   const callbackSocket = '/nonexistent/hook.sock'
+  const invocationId = invocationIdFrom('inv-ready')
+  let seq = 0
+
+  function emitEvent<K extends InvocationEventType>(
+    event: InvocationEventFor<K>
+  ): InvocationEventEnvelope<K>
+  function emitEvent(event: InvocationEvent): InvocationEventEnvelope {
+    seen.push(event.type)
+    return { invocationId, seq: ++seq, time: new Date(0).toISOString(), ...event }
+  }
+
   const events = createAntigravityHookEvents({
     ctx: {
-      invocationId: 'inv-ready',
-      emit: (type: string) => {
-        seen.push(type)
-      },
-    } as unknown as DriverContext,
+      invocationId,
+      clientCapabilities: {},
+      emit: (type, payload) => emitEvent({ type, payload }),
+      emitEvent,
+    },
     env: { HARNESS_BROKER_RUNTIME_ID: 'rt-ready' },
     callbackSocket,
     onReady: (rawType) => {
@@ -25,14 +42,14 @@ function fixture() {
   const hook = (event: string, payload: Record<string, unknown>) => {
     startedAt += 300
     return events.accept({
-      invocationId: 'inv-ready',
+      invocationId,
       runtimeId: 'rt-ready',
       generation: ANTIGRAVITY_HOOK_GENERATION,
       callbackSocket,
       startedAt,
       event,
       payload,
-    } as never)
+    })
   }
   const brackets = () => seen.filter((type) => /^(ready:|turn\.started)/.test(type))
   return { events, hook, brackets }
