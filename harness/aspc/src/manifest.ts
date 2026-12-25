@@ -89,11 +89,6 @@ function normalizeBytes(raw: string, roots: NormalizationRoots): string {
   // VALUE moves between throwaway homes even after the paths above are tokenized.
   // They are mechanics material, not content: normalize them to a stable token.
   out = out.replace(/[0-9a-f]{32,64}/g, '«HASH»')
-  // A Codex home's managed directory versions carry that fingerprint shortened.
-  out = out.replace(
-    /(\.asp-managed-directory-versions\/[^/]+\/)[0-9a-f]{12}(?![0-9a-f])/g,
-    '$1«HASH»'
-  )
   return out
 }
 

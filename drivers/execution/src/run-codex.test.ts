@@ -217,7 +217,7 @@ describe('prepareCodexRuntimeHome', () => {
     expect(config).toContain(`[hooks.state.${JSON.stringify(guardKey)}]`)
   })
 
-  test('publishes concurrent symlinked managed skills as complete versions', async () => {
+  test('syncs managed skills into one ordinary directory for concurrent callers', async () => {
     const root = await createTempDir('run-runtime-concurrent-managed-dir-')
     const aspHome = join(root, 'asp-home')
     const projectPath = join(root, 'agent-spaces')
@@ -235,8 +235,7 @@ describe('prepareCodexRuntimeHome', () => {
     await symlink(linkedSkill, join(templateHome, 'skills', 'explainer'))
 
     // Every caller uses the same stable agent@project home but a different
-    // prompt fingerprint, reproducing the T-08580 collision shape. A managed
-    // directory must be a complete published version throughout; its linked
+    // prompt fingerprint, reproducing the T-08580 collision shape. Its linked
     // entry is deliberately the same kind of symlink as the escaped EEXIST.
     const worker = `
       const { prepareCodexRuntimeHome } = await import(process.env.T08580_RUN_CODEX)
@@ -280,7 +279,7 @@ describe('prepareCodexRuntimeHome', () => {
       expect(await process.exited, await new Response(process.stderr).text()).toBe(0)
     }
 
-    expect((await lstat(join(runtimeHome, 'skills'))).isSymbolicLink()).toBe(true)
+    expect((await lstat(join(runtimeHome, 'skills'))).isDirectory()).toBe(true)
     expect((await lstat(join(runtimeHome, 'skills', 'explainer'))).isSymbolicLink()).toBe(true)
     expect(await readFile(join(runtimeHome, 'skills', 'explainer', 'SKILL.md'), 'utf-8')).toBe(
       'linked skill\n'

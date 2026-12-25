@@ -13,6 +13,7 @@ pub mod bundle;
 pub mod config;
 pub mod discovery;
 pub(in crate::compile) mod hooks;
+mod managed_dir;
 pub mod runtime_home;
 pub mod space;
 

@@ -2,24 +2,23 @@
 //! `<ASP_HOME>/codex-homes/<project>_<target>`, synced from the bundle's
 //! `codex.home` template under `.asp-runtime.lock` unless its
 //! `.asp-runtime.json` fingerprint already matches. Managed files are
-//! copied, managed directories become symlinks to immutable versions, and
+//! copied, managed directories are updated in place (managed_dir.rs), and
 //! hooks, hook trust, project trust and the praesidium context are applied.
 #[cfg(windows)]
 use super::super::fs_tree::symlink;
 use super::agents::{apply_praesidium, praesidium_block};
 use super::hooks::{hrc_hooks_config, merge_hooks, trust_config_toml};
+use super::managed_dir;
 use crate::compile::fs_tree::{
-    copy_dir, copy_file, io_fwd, mkdirp, read_json, read_text, rm_rf, write, write_json,
+    copy_file, io_fwd, mkdirp, read_json, read_text, rm_rf, write, write_json,
 };
 use crate::compile::lockfile::{self, MATERIALIZATION};
-use crate::compile::util::{canonicalize, random_uuid, sanitize_segment, sha256_hex};
+#[cfg(windows)]
+use crate::compile::util::random_uuid;
+use crate::compile::util::{canonicalize, sanitize_segment, sha256_hex};
 use crate::compile::{Fwd, lock_fwd};
 use crate::json::{J, quoted};
-#[cfg(unix)]
-use crate::reads::jspath::relative;
 use crate::reads::jspath::{exists, join, resolve};
-#[cfg(windows)]
-mod junction;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
@@ -45,11 +44,6 @@ const MANAGED_FILES: [&str; 7] = [
     "space-hooks.json",
 ];
 const MANAGED_DIRS: [&str; 3] = ["skills", "prompts", "space-hooks"];
-const MANAGED_VERSIONS: &str = ".asp-managed-directory-versions";
-/// A version directory is named by this many characters of the fingerprint:
-/// Codex shows the resolved path in its skill catalog and the model retypes
-/// it, so it stays short. `.asp-runtime.json` keeps the whole fingerprint.
-const VERSION_KEY_LEN: usize = 12;
 
 /// What `prepareCodexRuntimeHome(bundle, runOptions)` reads.
 pub struct Home<'a> {
@@ -82,7 +76,8 @@ pub fn home_path(asp_home: &str, project_id: &str, target_name: &str) -> String 
 fn runtime_fingerprint(h: &Home, block: Option<&str>, config_hash: Option<&str>) -> String {
     let template = join(&[h.bundle_root, "codex.home"]);
     let mut material = J::obj([
-        ("schemaVersion", J::Num(1.0)),
+        // Moves when a home must be synced again although its inputs are the same.
+        ("schemaVersion", J::Num(2.0)),
         ("templateHome", J::str(resolve(&[&template]))),
         ("bundleRoot", J::str(resolve(&[h.bundle_root]))),
         ("targetName", J::str(h.target_name)),
@@ -134,61 +129,6 @@ fn sync_managed_file(template: &str, home: &str, rel: &str) -> Result<(), Fwd> {
     copy_file(&src, &dest)
 }
 
-/// `rel` as a relative symlink to its version `key`, copied once; a real
-/// directory left by an older home is moved aside as a legacy version.
-fn sync_managed_dir(template: &str, home: &str, rel: &str, key: &str) -> Result<(), Fwd> {
-    let src = join(&[template, rel]);
-    let dest = join(&[home, rel]);
-    let present = exists(&src);
-    if !present && (cfg!(unix) || !exists(&dest)) {
-        return rm_rf(&dest);
-    }
-    let versions = join(&[home, MANAGED_VERSIONS, rel]);
-    let version = join(&[&versions, key]);
-    let staging = join(&[&versions, &format!(".{key}.{}.staging", random_uuid()?)]);
-    let pending = join(&[home, &format!(".{rel}.{}.pending", random_uuid()?)]);
-    mkdirp(&versions)?;
-    let result = (|| {
-        if !exists(&version) {
-            fs::create_dir(&staging).map_err(io_fwd)?;
-            if present {
-                copy_dir(&src, &staging, false)?;
-            }
-            if let Err(e) = fs::rename(&staging, &version)
-                && !(e.kind() == std::io::ErrorKind::AlreadyExists && exists(&version))
-            {
-                return Err(io_fwd(e));
-            }
-        }
-        #[cfg(windows)]
-        {
-            junction::publish(&dest, &pending, &version).map_err(io_fwd)
-        }
-        #[cfg(unix)]
-        {
-            symlink(relative(home, &version), &pending).map_err(io_fwd)?;
-            match fs::symlink_metadata(&dest) {
-                Ok(m) if m.file_type().is_symlink() => fs::rename(&pending, &dest).map_err(io_fwd),
-                Ok(_) => {
-                    let legacy = join(&[&versions, &format!(".legacy-{rel}-{}", random_uuid()?)]);
-                    fs::rename(&dest, &legacy).map_err(io_fwd)?;
-                    fs::rename(&pending, &dest).map_err(io_fwd)
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    fs::rename(&pending, &dest).map_err(io_fwd)
-                }
-                Err(e) => Err(io_fwd(e)),
-            }
-        }
-    })();
-    let _ = rm_rf(&staging);
-    #[cfg(unix)]
-    let _ = fs::remove_file(&pending);
-    #[cfg(windows)]
-    let _ = fs::remove_dir(&pending);
-    result
-}
-
 /// `ensureCodexProjectTrust(configToml, projectPath)`.
 fn ensure_project_trust(toml: &str, project_path: &str) -> String {
     let key = format!("[projects.{}]", quoted(&resolve(&[project_path])));
@@ -235,7 +175,7 @@ fn sync_home(
         sync_managed_file(template, home, rel)?;
     }
     for rel in MANAGED_DIRS {
-        sync_managed_dir(template, home, rel, &fingerprint[..VERSION_KEY_LEN])?;
+        managed_dir::sync(template, home, rel)?;
     }
     let config_path = join(&[home, "config.toml"]);
     let hooks_path = join(&[home, "hooks.json"]);

@@ -18,7 +18,6 @@ import {
   type HarnessAdapter,
   type HarnessRunOptions,
   PathResolver,
-  copyDir,
   getAspHome,
   getProjectAgentScopePath,
   sanitizeProjectAgentScopeSegment,
@@ -37,6 +36,7 @@ import {
 } from 'spaces-harness-codex'
 import { createCanonicalHasher } from 'spaces-runtime-contracts'
 
+import { syncManagedDir } from './codex-managed-dir.js'
 import { moveDirWithCopyFallback, pathExists } from './run/util.js'
 
 function isWithinPath(path: string, parent: string): boolean {
@@ -110,7 +110,8 @@ export function computeCodexRuntimeFingerprint(input: {
   return createHash('sha256')
     .update(
       stableJson({
-        schemaVersion: 1,
+        // Moves when a home must be synced again although its inputs are the same.
+        schemaVersion: 2,
         templateHome: resolve(input.templateHome),
         bundleRoot: resolve(input.bundleRoot),
         targetName: input.targetName,
@@ -280,21 +281,6 @@ const MANAGED_FILES = [
 /** Managed directory entries synced from the codex.home template into the runtime home. */
 const MANAGED_DIRS = ['skills', 'prompts', 'space-hooks'] as const
 
-/**
- * Managed directory contents are staged here, outside of the path Codex
- * traverses. `skills` and `prompts` themselves are atomically replaced
- * symlinks to a complete staged tree. This keeps a concurrent reader from
- * observing the old entry-by-entry copy that caused T-08580's EEXIST race.
- */
-const MANAGED_DIRECTORY_VERSIONS = '.asp-managed-directory-versions'
-
-/**
- * A version directory is named by this many characters of the fingerprint:
- * Codex shows the resolved path in its skill catalog and the model retypes it,
- * so it stays short. `.asp-runtime.json` keeps the whole fingerprint.
- */
-const VERSION_KEY_LENGTH = 12
-
 // An immutable template can predate login. Check the live target even on a cache hit.
 async function linkWindowsAuth(runtimeHome: string): Promise<void> {
   const target = join(homedir(), '.codex', 'auth.json')
@@ -335,98 +321,6 @@ async function syncManagedFile(
   }
 
   await copyFile(srcPath, destPath)
-}
-
-async function syncManagedDir(
-  templateHome: string,
-  runtimeHome: string,
-  relativePath: string,
-  versionKey: string
-): Promise<void> {
-  const srcPath = join(templateHome, relativePath)
-  const destPath = join(runtimeHome, relativePath)
-
-  if (!(await pathExists(srcPath))) {
-    if (process.platform === 'win32' && (await pathExists(destPath)))
-      throw new Error('Cannot remove a live Codex junction with Bun aspd. Use raspd.')
-    await rm(destPath, { recursive: true, force: true })
-    return
-  }
-
-  const versionsDir = join(runtimeHome, MANAGED_DIRECTORY_VERSIONS, relativePath)
-  const versionPath = join(versionsDir, versionKey)
-  const stagingPath = join(versionsDir, `.${versionKey}.${randomUUID()}.staging`)
-  const pendingLink = join(runtimeHome, `.${relativePath}.${randomUUID()}.pending`)
-
-  await mkdir(versionsDir, { recursive: true })
-  try {
-    // A complete version is immutable after publication. This can be shared by
-    // callers that prepare the same runtime home and fingerprint concurrently.
-    if (!(await pathExists(versionPath))) {
-      await mkdir(stagingPath)
-      await copyDir(srcPath, stagingPath, { useHardlinks: false })
-      try {
-        await rename(stagingPath, versionPath)
-      } catch (error) {
-        // EEXIST here is only acceptable when another writer has already
-        // published the exact immutable version. It is not ignored: any other
-        // error, or a missing winner, remains a preparation failure.
-        if (!(isAlreadyPublished(error) && (await pathExists(versionPath)))) throw error
-      }
-    }
-
-    if (process.platform === 'win32') {
-      // Win32 rename cannot replace an existing junction. Never unlink a live directory.
-      const current = await readlink(destPath).catch((e: NodeJS.ErrnoException) => {
-        if (e.code !== 'ENOENT') throw e
-      })
-      if (typeof current === 'string' && current === versionPath) return
-      if (current) throw new Error('Cannot switch a live Codex junction with Bun aspd. Use raspd.')
-      await symlink(versionPath, pendingLink, 'junction')
-      await rename(pendingLink, destPath)
-      return
-    }
-    await symlink(relative(runtimeHome, versionPath), pendingLink)
-    await replaceManagedDirectoryLink(destPath, pendingLink, versionsDir, relativePath)
-  } finally {
-    await rm(stagingPath, { recursive: true, force: true })
-    await rm(pendingLink, { force: true, recursive: process.platform === 'win32' })
-  }
-}
-
-function isAlreadyPublished(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'EEXIST'
-}
-
-async function replaceManagedDirectoryLink(
-  destPath: string,
-  pendingLink: string,
-  versionsDir: string,
-  relativePath: string
-): Promise<void> {
-  try {
-    const destination = await lstat(destPath)
-    if (destination.isSymbolicLink()) {
-      // POSIX rename replaces a symlink atomically, so readers get either a
-      // complete old version or a complete new version, never copied entries.
-      await rename(pendingLink, destPath)
-      return
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-      await rename(pendingLink, destPath)
-      return
-    }
-    throw error
-  }
-
-  // One migration is needed for homes written by older releases, where the
-  // managed path is a real directory. Keep that complete legacy tree rather
-  // than deleting it beneath a live Codex child; all later publications use
-  // the atomic symlink replacement above.
-  const legacyPath = join(versionsDir, `.legacy-${relativePath}-${randomUUID()}`)
-  await rename(destPath, legacyPath)
-  await rename(pendingLink, destPath)
 }
 
 export async function prepareCodexRuntimeHome(
@@ -473,17 +367,15 @@ export async function prepareCodexRuntimeHome(
         return
       }
 
+      // Incomplete until the metadata below is written: a sync that dies partway
+      // leaves a home no fingerprint matches, and the next one runs in full.
+      await rm(join(runtimeHome, CODEX_RUNTIME_METADATA_FILE), { force: true })
       for (const relativePath of MANAGED_FILES) {
         if (process.platform === 'win32' && relativePath === 'auth.json') continue
         await syncManagedFile(templateHome, runtimeHome, relativePath)
       }
       for (const relativePath of MANAGED_DIRS) {
-        await syncManagedDir(
-          templateHome,
-          runtimeHome,
-          relativePath,
-          fingerprint.slice(0, VERSION_KEY_LENGTH)
-        )
+        await syncManagedDir(templateHome, runtimeHome, relativePath)
       }
 
       const configPath = join(runtimeHome, 'config.toml')
