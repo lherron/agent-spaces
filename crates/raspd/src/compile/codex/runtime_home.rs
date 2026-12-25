@@ -46,6 +46,10 @@ const MANAGED_FILES: [&str; 7] = [
 ];
 const MANAGED_DIRS: [&str; 3] = ["skills", "prompts", "space-hooks"];
 const MANAGED_VERSIONS: &str = ".asp-managed-directory-versions";
+/// A version directory is named by this many characters of the fingerprint:
+/// Codex shows the resolved path in its skill catalog and the model retypes
+/// it, so it stays short. `.asp-runtime.json` keeps the whole fingerprint.
+const VERSION_KEY_LEN: usize = 12;
 
 /// What `prepareCodexRuntimeHome(bundle, runOptions)` reads.
 pub struct Home<'a> {
@@ -231,7 +235,7 @@ fn sync_home(
         sync_managed_file(template, home, rel)?;
     }
     for rel in MANAGED_DIRS {
-        sync_managed_dir(template, home, rel, fingerprint)?;
+        sync_managed_dir(template, home, rel, &fingerprint[..VERSION_KEY_LEN])?;
     }
     let config_path = join(&[home, "config.toml"]);
     let hooks_path = join(&[home, "hooks.json"]);

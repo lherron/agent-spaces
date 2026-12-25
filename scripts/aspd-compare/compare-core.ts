@@ -45,6 +45,11 @@ export type Fingerprints = Map<string, string>
 
 const MANAGED_KINDS = ['prompts', 'skills'] as const
 
+const MANAGED_VERSION = /(\.asp-managed-directory-versions\/[^/]+\/)([0-9a-f]{12})(?![0-9a-f])/g
+
+/** A managed directory version is named by the fingerprint's first characters (run-codex.ts). */
+const versionKey = (fingerprint: string) => fingerprint.slice(0, 12)
+
 type CodexPlan = {
   execution?: {
     recipeId?: string
@@ -117,7 +122,7 @@ export function verifyFingerprints(
       violations.push(`${home}: fingerprint not re-derived by a compile`)
     register(fingerprint, 'codex-runtime-fingerprint')
     for (const kind of MANAGED_KINDS) {
-      const expected = `.asp-managed-directory-versions/${kind}/${fingerprint}`
+      const expected = `.asp-managed-directory-versions/${kind}/${versionKey(fingerprint)}`
       const link = join(codexHomes, home, kind)
       const target = lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()
         ? readlinkSync(link)
@@ -145,13 +150,19 @@ export function verifyFingerprints(
 /**
  * Stage-relative manifest: mode + sha256 of content, or the symlink target.
  * When masking, measured tree masks apply to content and registered
- * fingerprints are tokenized in paths, link targets and content.
+ * fingerprints are tokenized in paths, link targets and content, a version
+ * directory's shortened name as the fingerprint it stands for.
  */
 export function treeManifest(root: string, fingerprints: Fingerprints): Record<string, TreeEntry> {
   const tokenize = (text: string) => {
     let out = text
     if (masking)
-      for (const [value, token] of fingerprints) out = out.replaceAll(value, `«${token}»`)
+      for (const [value, token] of fingerprints)
+        out = out
+          .replaceAll(value, `«${token}»`)
+          .replace(MANAGED_VERSION, (path, dir, key) =>
+            key === versionKey(value) ? `${dir}«${token}»` : path
+          )
     return out
   }
   const out: Record<string, TreeEntry> = {}

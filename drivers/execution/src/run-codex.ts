@@ -288,6 +288,13 @@ const MANAGED_DIRS = ['skills', 'prompts', 'space-hooks'] as const
  */
 const MANAGED_DIRECTORY_VERSIONS = '.asp-managed-directory-versions'
 
+/**
+ * A version directory is named by this many characters of the fingerprint:
+ * Codex shows the resolved path in its skill catalog and the model retypes it,
+ * so it stays short. `.asp-runtime.json` keeps the whole fingerprint.
+ */
+const VERSION_KEY_LENGTH = 12
+
 // An immutable template can predate login. Check the live target even on a cache hit.
 async function linkWindowsAuth(runtimeHome: string): Promise<void> {
   const target = join(homedir(), '.codex', 'auth.json')
@@ -471,7 +478,12 @@ export async function prepareCodexRuntimeHome(
         await syncManagedFile(templateHome, runtimeHome, relativePath)
       }
       for (const relativePath of MANAGED_DIRS) {
-        await syncManagedDir(templateHome, runtimeHome, relativePath, fingerprint)
+        await syncManagedDir(
+          templateHome,
+          runtimeHome,
+          relativePath,
+          fingerprint.slice(0, VERSION_KEY_LENGTH)
+        )
       }
 
       const configPath = join(runtimeHome, 'config.toml')
