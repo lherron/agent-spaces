@@ -17,7 +17,7 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   plus an `env` block when a composed space sets one (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` from `defaults`, 2026-12-07). A space whose
   `[harness] supports` omits the harness is skipped silently (`defaults` supports claude and agent-harness only, so
   a codex or muse bundle of `demo` holds `avs-probe` alone). Each bundle's `.asp-materialized.json` names the
-  `materializerVersion` (`target-materializer-v8-claude-no-suggestions-recap` on 2026-10-29); a version bump
+  `materializerVersion` (`target-materializer-v9-codex-skill-descriptions` on 2026-12-25); a version bump
   rematerializes every bundle once. Install prunes old bundle versions itself (keeps 3, 15 min).
 - `--harness` accepts eight ids (`--help` still lists four): `claude-hrcpty` and `codex-hrcpty` lay out
   `<bundle>/<target>/claude-hrcpty|codex-hrcpty/` with the base adapter's content, but the `[harness] supports`

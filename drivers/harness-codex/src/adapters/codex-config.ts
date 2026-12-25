@@ -1,6 +1,6 @@
 /**
  * Codex config.toml assembly: dotted-key override merging and base-config
- * construction (model defaults, MCP servers, status line, hooks feature flag).
+ * construction (model defaults, MCP servers, status line, feature flags).
  */
 import type { McpConfig } from 'spaces-config'
 import { resolveModelFamily } from 'spaces-runtime-contracts'
@@ -44,7 +44,12 @@ function mergeCodexConfig(
   return merged
 }
 
-function ensureHooksFeature(config: Record<string, unknown>): Record<string, unknown> {
+/**
+ * Seats need hooks, and a skill's description to tell when it applies: Codex
+ * 0.177 and later lists skills by name and path only unless told otherwise.
+ * An older Codex ignores the unknown key. A profile can still set it.
+ */
+function ensureSeatFeatures(config: Record<string, unknown>): Record<string, unknown> {
   const features =
     config['features'] &&
     typeof config['features'] === 'object' &&
@@ -53,6 +58,7 @@ function ensureHooksFeature(config: Record<string, unknown>): Record<string, unk
       : {}
 
   features['hooks'] = true
+  features['omit_skill_descriptions'] ??= false
   return {
     ...config,
     features,
@@ -95,5 +101,5 @@ export function buildCodexConfig(
     base['mcp_servers'] = mcpServers
   }
 
-  return ensureHooksFeature(mergeCodexConfig(base, overrides))
+  return ensureSeatFeatures(mergeCodexConfig(base, overrides))
 }

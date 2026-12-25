@@ -21,7 +21,7 @@ use std::os::unix::fs::MetadataExt;
 /// (the T-11825 defect Bun keeps until the D0 window closes), so the bundle
 /// fingerprint, manifest and space support check name `agent-harness`.
 pub const DEFAULT_HARNESS: &str = "agent-harness";
-pub const TARGET_MATERIALIZER_VERSION: &str = "target-materializer-v8-claude-no-suggestions-recap";
+pub const TARGET_MATERIALIZER_VERSION: &str = "target-materializer-v9-codex-skill-descriptions";
 
 pub struct TargetInput<'a> {
     pub harness_id: &'a str,

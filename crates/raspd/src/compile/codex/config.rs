@@ -1,7 +1,8 @@
 //! config.toml (codex-config.ts): raspd's defaults, the spaces' MCP servers,
 //! the spaces' `[codex.config]` and the target's codex options as dotted
-//! overrides, `features.hooks` forced on, rendered through a canonical JSON
-//! round trip and the iarna stringifier.
+//! overrides, `features.hooks` forced on and `omit_skill_descriptions` off
+//! unless a profile sets it, rendered through a canonical JSON round trip and
+//! the iarna stringifier.
 use crate::compile::selection::{Harness, resolve_model_family};
 use crate::compile::space_plan::SpacePlan;
 use crate::compile::util::canonicalize;
@@ -103,6 +104,11 @@ pub(super) fn codex_config(servers: &[(String, J)], overrides: &[J]) -> Result<J
         _ => J::Obj(vec![]),
     };
     features.set("hooks", J::Bool(true));
+    // Codex 0.177 and later lists skills by name and path only by default, and
+    // a seat then cannot tell when one applies. An older Codex ignores the key.
+    if features.get("omit_skill_descriptions").is_none() {
+        features.set("omit_skill_descriptions", J::Bool(false));
+    }
     base.set("features", features);
     Ok(base)
 }

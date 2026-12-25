@@ -188,6 +188,42 @@ describe('CodexAdapter', () => {
       })
     })
 
+    // Asks the installed Codex, whose defaults decide this: 0.177 began listing
+    // skills by name and path only, and a seat then cannot tell when one applies.
+    test.skipIf(Bun.which('codex') === null)(
+      'renders each skill description in the prompt of the installed Codex',
+      async () => {
+        await writeFile(
+          join(artifact1Dir, 'skills', 'shared', 'SKILL.md'),
+          '---\nname: shared\ndescription: Use when sorting tidepool specimens.\n---\n'
+        )
+        // A profile's own features table must not drop the setting.
+        await writeFile(
+          join(artifact1Dir, 'codex.config.json'),
+          JSON.stringify({ features: { web_search_request: false } })
+        )
+        const input = composeTargetInput('test-target', [
+          codexArtifact('space1@abc', artifact1Dir, '1.0.0'),
+        ])
+        await adapter.composeTarget(input, outputDir, { clean: true })
+
+        const codex = Bun.spawn(['codex', 'debug', 'prompt-input', 'hi'], {
+          cwd: tmpDir,
+          env: { ...process.env, CODEX_HOME: join(outputDir, 'codex.home') },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        const [prompt, stderr] = await Promise.all([
+          new Response(codex.stdout).text(),
+          new Response(codex.stderr).text(),
+        ])
+        expect(await codex.exited, stderr).toBe(0)
+        expect(prompt).toContain('shared/SKILL.md')
+        expect(prompt).toContain('Use when sorting tidepool specimens.')
+      },
+      30_000
+    )
+
     test('pins the default codex model when the target does not specify one', async () => {
       const input = composeTargetInput('test-target', [
         codexArtifact('space1@abc', artifact1Dir, '1.0.0'),
