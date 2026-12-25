@@ -110,9 +110,9 @@
           ]
         },
         "release": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z"
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z"
         }
       }
     },
@@ -128,8 +128,8 @@
             "name": "agent-spaces",
             "version": "0.1.1"
           },
-          "compileId": "compile_94d2d3db98a52780ca8bc2a1a587067e",
-          "createdAt": "2026-11-28T07:57:40.388Z",
+          "compileId": "compile_1ab341322e2ac37d2047f75505ddcd86",
+          "createdAt": "2026-12-25T16:05:07.815Z",
           "agent": {
             "id": "p-tss-emoji"
           },
@@ -212,10 +212,10 @@
             },
             "presentationFulfillment": "intrinsic",
             "profile": {
-              "profileId": "profile_38a5c5e0c816e846065d9a56227163df",
-              "profileHash": "f854b65b42a2b337f71ad73827455f8dbb2ca124046df16971a6c653718ae5d1",
-              "compatibilityHash": "239b56f988847a26bda75e4bbe7a5ab5b0517b3346c0294e332d849cebfdc5b0",
-              "startRequestHash": "c0a36aaa8bf4c128ecee30c7699997a7fd9ee09b854bae9c30060d61929a0af7"
+              "profileId": "profile_198cd6557b4af65e574e568e8067188b",
+              "profileHash": "d72a1693bbcdb2e67433d307091ef3610c8ec11a46b760a6977b4c0e66158201",
+              "compatibilityHash": "4c6cd7a42d9d0e417646d74cd698f53f3651ff1b65c4392c7acbf00df08ab171",
+              "startRequestHash": "5283b512f8c69af001111e2bc66ae21114212d109de46eac427b60609476b48b"
             },
             "dispatchRequest": {
               "startRequest": {
@@ -234,9 +234,9 @@
                     "command": "/private/tmp/raspd-sole-native/bin/claude",
                     "args": [
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/plugins/000-pm-dev",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/plugins/000-pm-dev",
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/plugins/001-p-tss-emoji-agent",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/plugins/001-p-tss-emoji-agent",
                       "--model",
                       "opus[1m]",
                       "--disallowedTools",
@@ -244,18 +244,18 @@
                       "--setting-sources",
                       "",
                       "--settings",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/settings.json",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/settings.json",
                       "--system-prompt",
                       "# p-tss-emoji\n\nProbe agent.\n\n\n---\n\nx\ud83d[truncated]",
                       "--chrome",
                       "--session-id",
-                      "ef02348a-0272-4b81-8801-173474844413",
+                      "8b1cfa2b-c5a0-4054-815b-4c0aac392d32",
                       "--",
                       "probe priming\n\npathmark prompt"
                     ],
                     "cwd": "/private/tmp/raspd-sole-native/stage/project",
                     "lockedEnv": {
-                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude",
+                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude",
                       "ASP_PRIMING_PROMPT": "probe priming\n\npathmark prompt",
                       "AGENTCHAT_ID": "p-tss-emoji",
                       "ASP_PROJECT": "project",
@@ -284,7 +284,7 @@
                     "terminalHost": "tmux"
                   },
                   "launch": {
-                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/.asp-runtime-artifacts/system-prompts/05/05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971/system-prompt.md",
+                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/.asp-runtime-artifacts/system-prompts/05/05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971/system-prompt.md",
                     "systemPromptMode": "replace",
                     "initialPrompt": "probe priming\n\npathmark prompt"
                   },
@@ -314,8 +314,8 @@
             }
           },
           "artifacts": {
-            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude",
-            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/.asp-runtime-artifacts/system-prompts/05/05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971/system-prompt.md",
+            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude",
+            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/.asp-runtime-artifacts/system-prompts/05/05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971/system-prompt.md",
             "bundleIdentity": "bundle:30a3f8c891f75d54"
           },
           "lockedEnv": {
@@ -337,19 +337,19 @@
             ]
           },
           "diagnostics": [],
-          "planHash": "d11b85626c191fff93618d63467dd023cfbb401028cf6af79648035ac230dee0"
+          "planHash": "1e30c37ccce716d298dfa877cedb73a54a4266b12afae4c642dd56b3a64faa5f"
         },
         "sessionMetadata": {},
         "diagnostics": [],
-        "effectiveEnvironmentHash": "5f531220d2c3960425321c242285ff2569e286bea75ebabd66aa027d983b2110",
+        "effectiveEnvironmentHash": "1ec95d655674a24d6969d09213d16ec4d7d9c3ad960205f15adf4b8703fb2567",
         "executionRelease": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z",
-          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685",
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z",
+          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3",
           "worker": {
             "protocol": "harness-broker/0.2",
-            "executable": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685/harness-broker",
+            "executable": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3/harness-broker",
             "hostedDrivers": [
               "claude-code-hrcpty",
               "claude-code-tmux",
@@ -372,18 +372,23 @@
     "agents/p-tss-emoji/agent-profile.toml": "file 644 26d88263cab95e8ee6cfb664d5b3f98fdd99f5211316bfa0827165ba919b888c",
     "agents/p-tss-emoji/context-template.toml": "file 644 cf4b5149a686aa32cf1cd326fc65bf8e67cb179caad567df0fa1826931456bc1",
     "agents/p-tss-emoji/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/.asp-materialized.json": "file 644 1e84ce82526011ba5e5f15193228fdae45cf2c89da843039c06a120cfe20e45e",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/.asp-runtime-artifacts/system-prompts/05/05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971/system-prompt.md": "file 644 05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/plugins/000-pm-dev/.claude-plugin/plugin.json": "file 644 cc29571f2acf0e63c77592aeb613885f7e77090fd391fc94bfc55fe88d8dff0a",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/plugins/000-pm-dev/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/plugins/001-p-tss-emoji-agent/.claude-plugin/plugin.json": "file 644 81ea775cdbf3640ff040c01d4daf33367ef10eb540ad43ff1990cb2f236f14df",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/plugins/001-p-tss-emoji-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/settings.json": "file 644 955d3ad2aecc9e9bd00dabf9a8dceb665063e704c82dbf252f40793372a8a532",
-    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/9198972dde2a1a8e9ced4adfff8ba59e746655ff891887cd9a274f6c89e31ea1/p-tss-emoji/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/.asp-materialized.json": "file 644 a6e50e83d64e31ef6edf3ba1755c6693aaea3fdf36b9377d763a918614ff9128",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/.asp-runtime-artifacts/system-prompts/05/05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971/system-prompt.md": "file 644 05a2e7d380b5cfcdd3598778fbf0de34f6a7b7bfb26f5264fe14a07242387971",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/plugins/000-pm-dev/.claude-plugin/plugin.json": "file 644 cc29571f2acf0e63c77592aeb613885f7e77090fd391fc94bfc55fe88d8dff0a",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/plugins/000-pm-dev/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/plugins/001-p-tss-emoji-agent/.claude-plugin/plugin.json": "file 644 81ea775cdbf3640ff040c01d4daf33367ef10eb540ad43ff1990cb2f236f14df",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/plugins/001-p-tss-emoji-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/settings.json": "file 644 07baed7d1bd757ff2ab49afbdb192148482f986b1053556c23a3425c406806f4",
+    "asp-home/codex-homes/project_p-tss-emoji/bundles/.versions/a6148e8c0e4cf79244fb29a2da0c70e492ecc190a104550b8fe3c2614c119a16/p-tss-emoji/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
     "asp-home/global-lock.json": "file 644 c687c3725ba33aab99cef4dcc827e4329b6ebf2d9b86b450996b8971ccc30e62",
     "asp-home/tmp/locks/bundle-scope-a5af962afeb05b9a0225c60660b527d6.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "asp-home/tmp/locks/lock-file-db691e722abd598e7db0504c74c48714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "claude-home/.claude.json": "file 600 71f065e607109d098f3f1a7228ea1b05ed2f5649bc977154d707f7efd3414a5b"
   },
-  "violations": []
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+    "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+    "builtAt": "2026-12-25T16:04:18.473Z"
+  }
 }

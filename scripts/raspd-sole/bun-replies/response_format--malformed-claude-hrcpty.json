@@ -113,9 +113,9 @@
           ]
         },
         "release": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z"
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z"
         }
       }
     },
@@ -131,8 +131,8 @@
             "name": "agent-spaces",
             "version": "0.1.1"
           },
-          "compileId": "compile_8994f730c497403fabbb85dd4c88c2bc",
-          "createdAt": "2026-11-28T07:57:43.853Z",
+          "compileId": "compile_c26228e4899529e8874e4b6fa1e3d379",
+          "createdAt": "2026-12-25T16:05:09.166Z",
           "agent": {
             "id": "pathmark-dev"
           },
@@ -220,10 +220,10 @@
             },
             "presentationFulfillment": "intrinsic",
             "profile": {
-              "profileId": "profile_e997be9a3b13c6c8ffc1559e7ea99d64",
-              "profileHash": "b44ac2de9b1bc52ae2e176d412c1c133b87fedaf974af59c601e7622ecbdd124",
-              "compatibilityHash": "d4951d055dfe0b17ed45b6da2a2c0c17b1a15dcb4cc56850d83a38402fab1c28",
-              "startRequestHash": "0381dff873ed46fde06b19e48db330778c88f97ace79421cb90a1f036a56d10f"
+              "profileId": "profile_6940832b0af63af140731b20d080be78",
+              "profileHash": "614d90e0da9f6eb397a2089fa66606209f45708e4b40dafc9b0a07332704dcaa",
+              "compatibilityHash": "c5b177bcc20dab8a28c3bc7eb7049d881c02d4244d43e0d457d2bd5e345db8df",
+              "startRequestHash": "81a0e02f88c7d2c303a5a418327b17ac5e2ac4750c0ec8b2b211888754b887ea"
             },
             "dispatchRequest": {
               "startRequest": {
@@ -242,11 +242,11 @@
                     "command": "/private/tmp/raspd-sole-native/bin/claude",
                     "args": [
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/000-pm-dev",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/000-pm-dev",
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/001-pm-claude-only",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/001-pm-claude-only",
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/002-pathmark-dev-agent",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/002-pathmark-dev-agent",
                       "--model",
                       "opus[1m]",
                       "--disallowedTools",
@@ -254,18 +254,18 @@
                       "--setting-sources",
                       "",
                       "--settings",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/settings.json",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/settings.json",
                       "--system-prompt",
                       "# Pathmark\n\nFixture agent for path markers.\n",
                       "--chrome",
                       "--session-id",
-                      "33e438fd-9fb2-4c01-8939-ea265e3ab112",
+                      "3e426327-fddf-4bba-b7a3-756c0a900ab2",
                       "--",
                       "pathmark priming for pathmark-dev\n\npathmark prompt"
                     ],
                     "cwd": "/private/tmp/raspd-sole-native/stage/project",
                     "lockedEnv": {
-                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude",
+                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude",
                       "ASP_PRIMING_PROMPT": "pathmark priming for pathmark-dev\n\npathmark prompt",
                       "AGENTCHAT_ID": "pathmark-dev",
                       "ASP_PROJECT": "project",
@@ -294,7 +294,7 @@
                     "terminalHost": "hrcpty"
                   },
                   "launch": {
-                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/.asp-runtime-artifacts/system-prompts/18/186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3/system-prompt.md",
+                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/.asp-runtime-artifacts/system-prompts/18/186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3/system-prompt.md",
                     "systemPromptMode": "replace",
                     "initialPrompt": "pathmark priming for pathmark-dev\n\npathmark prompt"
                   },
@@ -324,8 +324,8 @@
             }
           },
           "artifacts": {
-            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude",
-            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/.asp-runtime-artifacts/system-prompts/18/186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3/system-prompt.md",
+            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude",
+            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/.asp-runtime-artifacts/system-prompts/18/186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3/system-prompt.md",
             "bundleIdentity": "bundle:6be341ad89a13a62"
           },
           "lockedEnv": {
@@ -347,19 +347,19 @@
             ]
           },
           "diagnostics": [],
-          "planHash": "e1f5a1f77177f9b56b41e1ac56a88621aec6e0a564cf2e7b03cbd5faf7c99020"
+          "planHash": "26b6eb78b86a8598e9aa4f40626fea5810029ad281b52ce4b5637e6e8fbd8633"
         },
         "sessionMetadata": {},
         "diagnostics": [],
-        "effectiveEnvironmentHash": "a45d2d60d2cb80fce850294e7461d445c710e19b7d571b4b44c46e268a25d8bf",
+        "effectiveEnvironmentHash": "a71cd7a0e75609b40ec2e855892f4f1382aa1a6efd6a257f2a97017c57ba7346",
         "executionRelease": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z",
-          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685",
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z",
+          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3",
           "worker": {
             "protocol": "harness-broker/0.2",
-            "executable": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685/harness-broker",
+            "executable": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3/harness-broker",
             "hostedDrivers": [
               "claude-code-hrcpty",
               "claude-code-tmux",
@@ -378,20 +378,25 @@
     }
   ],
   "tree": {
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/.asp-materialized.json": "file 644 cea65927f68e73c53e068f915c3493db9dc3d1ca91908959b7fecd4119b4fca6",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/.asp-runtime-artifacts/system-prompts/18/186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3/system-prompt.md": "file 644 186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/000-pm-dev/.claude-plugin/plugin.json": "file 644 cc29571f2acf0e63c77592aeb613885f7e77090fd391fc94bfc55fe88d8dff0a",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/000-pm-dev/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/001-pm-claude-only/.claude-plugin/plugin.json": "file 644 73fd1315c880156a2ccea22e5986c6816d5935700b8920c4697ed902ad03d375",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/001-pm-claude-only/skills/pm-claude-only-skill/SKILL.md": "file 644 610052ac7b9f2d475697a14f84fd7dc26b0ef881bca9cf6ee8a1a79b0776c5d7",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/002-pathmark-dev-agent/.claude-plugin/plugin.json": "file 644 26ad88cd5a2c0f97c5645236cbe49ce330395d5adc442c1ece0988687a98503a",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/plugins/002-pathmark-dev-agent/skills/pathmark-skill/SKILL.md": "file 644 e452d1d420938c62dae14f77e9ee708f36451a47ae65ff6fdb95f9db2efa566f",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/settings.json": "file 644 d392a8e8198f6e2eda0a7853dd7978e7ef46a57690c08e143dc520762925d2ed",
-    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/84ca83e5b4c2a9e178d06e29658379b4a3b3ee8762ecb677b9755daefc741ed8/pathmark-dev/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/.asp-materialized.json": "file 644 6c33eb875198252d827701ddd3d0d9ecd30ddaef3156c51fb82291bcf8c6dac0",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/.asp-runtime-artifacts/system-prompts/18/186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3/system-prompt.md": "file 644 186e3cd8cdb52ed2452b94beff624d79d4ee1d1289d81bb9d2649d2827fa11e3",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/000-pm-dev/.claude-plugin/plugin.json": "file 644 cc29571f2acf0e63c77592aeb613885f7e77090fd391fc94bfc55fe88d8dff0a",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/000-pm-dev/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/001-pm-claude-only/.claude-plugin/plugin.json": "file 644 73fd1315c880156a2ccea22e5986c6816d5935700b8920c4697ed902ad03d375",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/001-pm-claude-only/skills/pm-claude-only-skill/SKILL.md": "file 644 610052ac7b9f2d475697a14f84fd7dc26b0ef881bca9cf6ee8a1a79b0776c5d7",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/002-pathmark-dev-agent/.claude-plugin/plugin.json": "file 644 26ad88cd5a2c0f97c5645236cbe49ce330395d5adc442c1ece0988687a98503a",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/plugins/002-pathmark-dev-agent/skills/pathmark-skill/SKILL.md": "file 644 e452d1d420938c62dae14f77e9ee708f36451a47ae65ff6fdb95f9db2efa566f",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/settings.json": "file 644 99776b9d8580efbed820eff0260ef69fd4671be34a14ef849e6690610b8caf62",
+    "asp-home/codex-homes/project_pathmark-dev/bundles/.versions/08d51679d43a68a251245049df3fc275a11e9377f4c7f3fc9201aa35b995736b/pathmark-dev/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
     "asp-home/global-lock.json": "file 644 c1f4f413cac21993757ead2fb3a227ba571beb295ecfa09e2847abb6d1b07f98",
     "asp-home/tmp/locks/bundle-scope-421cc0a6125d94e406e6d0225733b714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "asp-home/tmp/locks/lock-file-db691e722abd598e7db0504c74c48714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "claude-home/.claude.json": "file 600 71f065e607109d098f3f1a7228ea1b05ed2f5649bc977154d707f7efd3414a5b"
   },
-  "violations": []
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+    "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+    "builtAt": "2026-12-25T16:04:18.473Z"
+  }
 }

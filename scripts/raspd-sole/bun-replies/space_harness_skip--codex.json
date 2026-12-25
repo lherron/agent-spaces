@@ -110,9 +110,9 @@
           ]
         },
         "release": {
-          "releaseId": "asp-2c135c59708d-20261210T162309Z-5320cd",
-          "sourceCommit": "2c135c59708d7ea01bb94872457d52e21d2d7db8",
-          "builtAt": "2026-12-10T16:23:09.868Z"
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z"
         }
       }
     },
@@ -129,7 +129,7 @@
             "version": "0.1.1"
           },
           "compileId": "compile_9a3f83714bb94bfc5e169f7ef53bdbaa",
-          "createdAt": "2026-12-10T16:23:42.121Z",
+          "createdAt": "2026-12-25T16:05:07.442Z",
           "agent": {
             "id": "p-e-shc-agent"
           },
@@ -316,8 +316,8 @@
             }
           },
           "artifacts": {
-            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex",
-            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/.asp-runtime-artifacts/system-prompts/b3/b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4/system-prompt.md",
+            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex",
+            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/.asp-runtime-artifacts/system-prompts/b3/b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4/system-prompt.md",
             "bundleIdentity": "bundle:d7a7f83d065fbaa3"
           },
           "lockedEnv": {
@@ -338,19 +338,19 @@
             ]
           },
           "diagnostics": [],
-          "planHash": "7860dbb20909a8ac897fbd08be5de50a296b0f84e4fc97f3d491fad3ce7068ef"
+          "planHash": "b53fd6eeee12b6162043080f6315afae367bd710a53dc904b4786b7c8547ed60"
         },
         "sessionMetadata": {},
         "diagnostics": [],
-        "effectiveEnvironmentHash": "25e94dd1c237df77e32bc4afd4cdc8327240e88d800a9504a0b1ac6efbe35c51",
+        "effectiveEnvironmentHash": "2aa98d59c9505d4b20085ada109ebea024673043d0c542e5202863a9843aef5c",
         "executionRelease": {
-          "releaseId": "asp-2c135c59708d-20261210T162309Z-5320cd",
-          "sourceCommit": "2c135c59708d7ea01bb94872457d52e21d2d7db8",
-          "builtAt": "2026-12-10T16:23:09.868Z",
-          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-2c135c59708d-20261210T162309Z-5320cd",
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z",
+          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3",
           "worker": {
             "protocol": "harness-broker/0.2",
-            "executable": "/private/tmp/raspd-sole-native/releases/asp-2c135c59708d-20261210T162309Z-5320cd/harness-broker",
+            "executable": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3/harness-broker",
             "hostedDrivers": [
               "claude-code-hrcpty",
               "claude-code-tmux",
@@ -379,15 +379,15 @@
     "asp-home/codex-homes/project_p-e-shc-agent/.asp-runtime.json": "file 644 11ccc4ce429d13bcb84bbfa055d57213f115551055c46efe6acece2dc7783087",
     "asp-home/codex-homes/project_p-e-shc-agent/.asp-runtime.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "asp-home/codex-homes/project_p-e-shc-agent/AGENTS.md": "file 644 69964a6e79fabc8498b6c5780abf5dbb5cab275ae7ae3155b46ae1025910e775",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/.asp-materialized.json": "file 644 ad69a61ec36bf0632c454680ebd17676885eef92d1e13e98f94e2f0b14c69f75",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/.asp-runtime-artifacts/system-prompts/b3/b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4/system-prompt.md": "file 644 b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/AGENTS.md": "file 644 01709ea1758950761ee4bc5b3b7a4af98553d7f295ce6d142d9763390397f8d0",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/config.toml": "file 644 d4b353a0d7c091f06f06d7fc5bf4625837551a032e28248b8be63f058834f3c4",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/hooks.json": "file 644 8d40e6d8709afcc0d1ac7051713487481f88d2ed5a2edb3c0d79df7d2109ea6f",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/manifest.json": "file 644 3c18ec605dc52ef81f6a77e1c465c608e44b2517acbb0d60771beb9a0eabe3b2",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
-    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/5539a87e6ff6b432e311c9619d93759db6143abdaccac6d40dcf7d9b5951765f/p-e-shc-agent/codex/codex.home/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/project_p-e-shc-agent/config.toml": "file 644 5b3f67fd0207399d7658c8402453fdd1757ec5a9e97cd5a3436af64715655efb",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/.asp-materialized.json": "file 644 e9d05d203d704af68c4bd92144e6db761a74900b8ddcb51797199121bcac5e72",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/.asp-runtime-artifacts/system-prompts/b3/b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4/system-prompt.md": "file 644 b37bbadfa37f8658974017e79c26bfd5bf4f7f10cdc02a0d2e92e7e6720a74f4",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/codex.home/AGENTS.md": "file 644 01709ea1758950761ee4bc5b3b7a4af98553d7f295ce6d142d9763390397f8d0",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/codex.home/config.toml": "file 644 9a3491ea3f05f55e1c7bb938732264d97a436336da02683ed4d699204729ce29",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/codex.home/hooks.json": "file 644 8d40e6d8709afcc0d1ac7051713487481f88d2ed5a2edb3c0d79df7d2109ea6f",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/codex.home/manifest.json": "file 644 3c18ec605dc52ef81f6a77e1c465c608e44b2517acbb0d60771beb9a0eabe3b2",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/codex.home/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
+    "asp-home/codex-homes/project_p-e-shc-agent/bundles/.versions/83bdd9484defe5a4c5b4fa3e26cbf05c04d34abcf50d06b77a7641d642acca91/p-e-shc-agent/codex/codex.home/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
+    "asp-home/codex-homes/project_p-e-shc-agent/config.toml": "file 644 b0e9da2bc9e11c242260bca7346aa3fa8aa674aaacb6504fbb84abdff02e3c77",
     "asp-home/codex-homes/project_p-e-shc-agent/hooks.json": "file 644 8d40e6d8709afcc0d1ac7051713487481f88d2ed5a2edb3c0d79df7d2109ea6f",
     "asp-home/codex-homes/project_p-e-shc-agent/manifest.json": "file 644 3c18ec605dc52ef81f6a77e1c465c608e44b2517acbb0d60771beb9a0eabe3b2",
     "asp-home/codex-homes/project_p-e-shc-agent/prompts": "symlink -> .asp-managed-directory-versions/prompts/«derived:codex-runtime-fingerprint#1»",
@@ -398,8 +398,8 @@
   },
   "violations": [],
   "oracle": {
-    "releaseId": "asp-2c135c59708d-20261210T162309Z-5320cd",
-    "sourceCommit": "2c135c59708d7ea01bb94872457d52e21d2d7db8",
-    "builtAt": "2026-12-10T16:23:09.868Z"
+    "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+    "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+    "builtAt": "2026-12-25T16:04:18.473Z"
   }
 }

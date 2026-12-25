@@ -110,9 +110,9 @@
           ]
         },
         "release": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z"
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z"
         }
       }
     },
@@ -128,8 +128,8 @@
             "name": "agent-spaces",
             "version": "0.1.1"
           },
-          "compileId": "compile_42799444cb541f58f3711708daf3e0c8",
-          "createdAt": "2026-11-28T07:57:40.310Z",
+          "compileId": "compile_822d9b4c056b56898084dca8814dc361",
+          "createdAt": "2026-12-25T16:05:07.746Z",
           "agent": {
             "id": "p-e-tutf-agent"
           },
@@ -212,10 +212,10 @@
             },
             "presentationFulfillment": "intrinsic",
             "profile": {
-              "profileId": "profile_4fa5eeaefd1c696b8835d0b7b3aa5362",
-              "profileHash": "8a59ba43a8722d6d366b910fdfa18f8b0d528c3f2eed5ac6eb27d2689b24d691",
-              "compatibilityHash": "d3b3fcf931f224c97b7a9f19416410b86ee23c0f79a34c8a58e0be43566681ec",
-              "startRequestHash": "8a7dcf254affc551281ababc83abf9e45ec0f01a8bf6176db1eaba5994d96b70"
+              "profileId": "profile_ca799de303dd3107537ef8b355aec795",
+              "profileHash": "7b41ed6eb4508a1f601b62d0598975c0f7e2bcf57ded89332b8186279c56c311",
+              "compatibilityHash": "211793f9e0628a4f5f678c105e7fcadb07ca9d098e19e9274b5cd00b7485de31",
+              "startRequestHash": "a9b4e9800901dc51e25d78fc9566212b31c4c1a8cfac36845a12359203a8fda6"
             },
             "dispatchRequest": {
               "startRequest": {
@@ -234,9 +234,9 @@
                     "command": "/private/tmp/raspd-sole-native/bin/claude",
                     "args": [
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/000-p-e-tutf",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/000-p-e-tutf",
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/001-p-e-tutf-agent-agent",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/001-p-e-tutf-agent-agent",
                       "--model",
                       "opus[1m]",
                       "--disallowedTools",
@@ -244,18 +244,18 @@
                       "--setting-sources",
                       "",
                       "--settings",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/settings.json",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/settings.json",
                       "--system-prompt",
                       "# p-e-tutf-agent\n\nProbe agent.\n",
                       "--chrome",
                       "--session-id",
-                      "ac553393-5636-4a33-bace-d868f9ace11d",
+                      "e5377bb4-809b-421e-a014-fe3778a24bc3",
                       "--",
                       "pathmark prompt"
                     ],
                     "cwd": "/private/tmp/raspd-sole-native/stage/project",
                     "lockedEnv": {
-                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude",
+                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude",
                       "ASP_PRIMING_PROMPT": "pathmark prompt",
                       "AGENTCHAT_ID": "p-e-tutf-agent",
                       "ASP_PROJECT": "project",
@@ -284,7 +284,7 @@
                     "terminalHost": "tmux"
                   },
                   "launch": {
-                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/.asp-runtime-artifacts/system-prompts/dd/dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54/system-prompt.md",
+                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/.asp-runtime-artifacts/system-prompts/dd/dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54/system-prompt.md",
                     "systemPromptMode": "replace",
                     "initialPrompt": "pathmark prompt"
                   },
@@ -314,8 +314,8 @@
             }
           },
           "artifacts": {
-            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude",
-            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/.asp-runtime-artifacts/system-prompts/dd/dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54/system-prompt.md",
+            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude",
+            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/.asp-runtime-artifacts/system-prompts/dd/dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54/system-prompt.md",
             "bundleIdentity": "bundle:95173778d9fe4792"
           },
           "lockedEnv": {
@@ -337,19 +337,19 @@
             ]
           },
           "diagnostics": [],
-          "planHash": "78b0546ada61b1e947a69ea14634240a795ef194be3d2ea4d7669d26fb4966cf"
+          "planHash": "4e962594c8b59ee52bbf6f7403358c4ba381ce63234d7ace238b451686a5d47f"
         },
         "sessionMetadata": {},
         "diagnostics": [],
-        "effectiveEnvironmentHash": "7ba63c06fe81738b5161280da8d0cbc80b21422021b1eecd4788d1415c3cd8c7",
+        "effectiveEnvironmentHash": "aeac242476cb0aa14623fd0fcad9526316f8694fc7117a8c9fe6212531225770",
         "executionRelease": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z",
-          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685",
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z",
+          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3",
           "worker": {
             "protocol": "harness-broker/0.2",
-            "executable": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685/harness-broker",
+            "executable": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3/harness-broker",
             "hostedDrivers": [
               "claude-code-hrcpty",
               "claude-code-tmux",
@@ -375,21 +375,26 @@
     "agents/spaces/p-e-tutf/hooks/hooks.toml": "file 644 9cd73189a6f376abd98c2cc08cf2117ceb09cfa60ae2a05731687fe1bc3c7f54",
     "agents/spaces/p-e-tutf/skills/p-e-tutf-skill/SKILL.md": "file 644 4bf257c2f7df7660e8c6084a7ae63f055c911db05e05e13fb34e62ac1375144b",
     "agents/spaces/p-e-tutf/space.toml": "file 644 906717e9ba019f8520d73a7e881e803b19dbb32d8416d91aae67515b18388525",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/.asp-materialized.json": "file 644 15042b80899268eb19fdea64818b7568bebea99a252edb43850e7388eaac8a36",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/.asp-runtime-artifacts/system-prompts/dd/dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54/system-prompt.md": "file 644 dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/000-p-e-tutf/.claude-plugin/plugin.json": "file 644 c8fd023a5df43d91a01a59bd343f0b7567ab65d80ccb17dcd995aa3d8f5e207f",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/000-p-e-tutf/hooks/a.sh": "file 644 a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/000-p-e-tutf/hooks/hooks.json": "file 644 4822a34e33326d523f455f0ad689b1eff71d17a5b8b444005392812a2c12b919",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/000-p-e-tutf/hooks/hooks.toml": "file 644 9cd73189a6f376abd98c2cc08cf2117ceb09cfa60ae2a05731687fe1bc3c7f54",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/000-p-e-tutf/skills/p-e-tutf-skill/SKILL.md": "file 644 4bf257c2f7df7660e8c6084a7ae63f055c911db05e05e13fb34e62ac1375144b",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/001-p-e-tutf-agent-agent/.claude-plugin/plugin.json": "file 644 e0a2bc5cd71b2263e070b0eddb4782c35e948209edb44335b1bfa4110caa5353",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/plugins/001-p-e-tutf-agent-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/settings.json": "file 644 a689652b1ace79e6a556908b0d69fc3662c6e5c64b0c1d0858d396d5f6128429",
-    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/f92b70cf8e97b87ed12b85b8fc8bd34d18bea85dccc19ac60866347379020c05/p-e-tutf-agent/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/.asp-materialized.json": "file 644 d7fd4de37c246899381fedafe1f97114a32e8d7cbeaa567e0813ee03b7444dcd",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/.asp-runtime-artifacts/system-prompts/dd/dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54/system-prompt.md": "file 644 dd3b4bc7a6ba1c14a89f625109a7d45709008a89df7145d8554116c8e5a93b54",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/000-p-e-tutf/.claude-plugin/plugin.json": "file 644 c8fd023a5df43d91a01a59bd343f0b7567ab65d80ccb17dcd995aa3d8f5e207f",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/000-p-e-tutf/hooks/a.sh": "file 644 a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/000-p-e-tutf/hooks/hooks.json": "file 644 4822a34e33326d523f455f0ad689b1eff71d17a5b8b444005392812a2c12b919",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/000-p-e-tutf/hooks/hooks.toml": "file 644 9cd73189a6f376abd98c2cc08cf2117ceb09cfa60ae2a05731687fe1bc3c7f54",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/000-p-e-tutf/skills/p-e-tutf-skill/SKILL.md": "file 644 4bf257c2f7df7660e8c6084a7ae63f055c911db05e05e13fb34e62ac1375144b",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/001-p-e-tutf-agent-agent/.claude-plugin/plugin.json": "file 644 e0a2bc5cd71b2263e070b0eddb4782c35e948209edb44335b1bfa4110caa5353",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/plugins/001-p-e-tutf-agent-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/settings.json": "file 644 a9a18cae81cb30e68e84a3418a5960a0395d7077a52c766d25e4ac21d5b4bdc6",
+    "asp-home/codex-homes/project_p-e-tutf-agent/bundles/.versions/ab63178610eb9b2d0083626820e38ed2bb0d37ad0d9c9c8026fd69ebdb28f08d/p-e-tutf-agent/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
     "asp-home/global-lock.json": "file 644 cc094ccb04e37ad41e12cbe8b3479cca369f59081cf181f0d84f0cb5a9f0c872",
     "asp-home/tmp/locks/bundle-scope-43639049e8c2c054b0fd73b9b55e5602.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "asp-home/tmp/locks/lock-file-db691e722abd598e7db0504c74c48714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "claude-home/.claude.json": "file 600 71f065e607109d098f3f1a7228ea1b05ed2f5649bc977154d707f7efd3414a5b"
   },
-  "violations": []
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+    "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+    "builtAt": "2026-12-25T16:04:18.473Z"
+  }
 }

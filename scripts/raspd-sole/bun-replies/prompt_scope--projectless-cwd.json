@@ -108,9 +108,9 @@
           ]
         },
         "release": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z"
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z"
         }
       }
     },
@@ -126,8 +126,8 @@
             "name": "agent-spaces",
             "version": "0.1.1"
           },
-          "compileId": "compile_b92e11a1638f6abf2f67c371b7090b16",
-          "createdAt": "2026-11-28T07:57:44.658Z",
+          "compileId": "compile_467f19f3bba95b8d600657c569811ec4",
+          "createdAt": "2026-12-25T16:05:09.809Z",
           "agent": {
             "id": "p-prompt-scope"
           },
@@ -208,10 +208,10 @@
             },
             "presentationFulfillment": "intrinsic",
             "profile": {
-              "profileId": "profile_4d0a310e01f07f97baf8870193a4cd85",
-              "profileHash": "7d3d2e3c93374786ad097753a2780b5b9ad88d3b5f4a24246220f17d105e2eae",
-              "compatibilityHash": "8fe8aa9d2ac5c14c79fa5ba6f915c79359a507ad00d54a905af55a257a41b607",
-              "startRequestHash": "f4fd7154513fb67ee312c6a1749b4e73744df63a9c16d822eae9930b365492eb"
+              "profileId": "profile_b0946cffd78c78472d0f5419829852ee",
+              "profileHash": "8a0aa2021fde4ec269d2b4afdb8d307e39a73825911341c771b1d4456e0e942a",
+              "compatibilityHash": "b0183b6b7b10f3384e4ec8f2ca88cefe5ae266b4ada5c111eb0f0758904c436a",
+              "startRequestHash": "c3f3328a1b1313ed4c982410fab6e5abddc9dfb0f16f2b8f0c58ae52e3b766c0"
             },
             "dispatchRequest": {
               "startRequest": {
@@ -230,9 +230,9 @@
                     "command": "/private/tmp/raspd-sole-native/bin/claude",
                     "args": [
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/plugins/000-pm-dev",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/plugins/000-pm-dev",
                       "--plugin-dir",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/plugins/001-p-prompt-scope-agent",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/plugins/001-p-prompt-scope-agent",
                       "--model",
                       "opus[1m]",
                       "--disallowedTools",
@@ -240,18 +240,18 @@
                       "--setting-sources",
                       "",
                       "--settings",
-                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/settings.json",
+                      "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/settings.json",
                       "--system-prompt",
                       "- ScopeRef: agent:p-prompt-scope",
                       "--chrome",
                       "--session-id",
-                      "a63d9ee4-0417-4fda-94fd-95dc60366352",
+                      "f59978e9-8c2e-4146-b131-91e09e590de9",
                       "--",
                       "You are p-prompt-scope in  working on .\n\npathmark prompt"
                     ],
                     "cwd": "/private/tmp/raspd-sole-native/stage/project/different-cwd",
                     "lockedEnv": {
-                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude",
+                      "ASP_PLUGIN_ROOT": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude",
                       "ASP_PRIMING_PROMPT": "You are p-prompt-scope in  working on .\n\npathmark prompt",
                       "AGENTCHAT_ID": "p-prompt-scope",
                       "ASP_HOME": "/private/tmp/raspd-sole-native/stage/asp-home",
@@ -276,7 +276,7 @@
                     "terminalHost": "tmux"
                   },
                   "launch": {
-                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/.asp-runtime-artifacts/system-prompts/a2/a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497/system-prompt.md",
+                    "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/.asp-runtime-artifacts/system-prompts/a2/a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497/system-prompt.md",
                     "systemPromptMode": "replace",
                     "initialPrompt": "You are p-prompt-scope in  working on .\n\npathmark prompt"
                   },
@@ -306,8 +306,8 @@
             }
           },
           "artifacts": {
-            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude",
-            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/.asp-runtime-artifacts/system-prompts/a2/a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497/system-prompt.md",
+            "materializedBundleRoot": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude",
+            "systemPromptFile": "/private/tmp/raspd-sole-native/stage/asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/.asp-runtime-artifacts/system-prompts/a2/a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497/system-prompt.md",
             "bundleIdentity": "bundle:a18dfbd5063e755a"
           },
           "lockedEnv": {
@@ -325,19 +325,19 @@
             ]
           },
           "diagnostics": [],
-          "planHash": "00127260db953351b1116db3112586a012a1504f3f878d12c4c45bddd9d0f840"
+          "planHash": "c449c6e0ea3e662f39f30d064645b79add239739bf44c147c9a045eea6a76dbf"
         },
         "sessionMetadata": {},
         "diagnostics": [],
-        "effectiveEnvironmentHash": "790a94554b9aefcce6083b170c189a6b0fe5e8fc30d4061356f5efd0500ec5fd",
+        "effectiveEnvironmentHash": "f4dcf3f9e6802b2a640e67782efb53a62d0a0abab4a12e268f4277d34f5f25ff",
         "executionRelease": {
-          "releaseId": "asp-cec2af932c28-20261128T075652Z-cb9685",
-          "sourceCommit": "cec2af932c28d96a5b1a64f4d2c995842e94b1f9",
-          "builtAt": "2026-11-28T07:56:52.925Z",
-          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685",
+          "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+          "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+          "builtAt": "2026-12-25T16:04:18.473Z",
+          "releaseRoot": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3",
           "worker": {
             "protocol": "harness-broker/0.2",
-            "executable": "/private/tmp/raspd-sole-native/releases/asp-cec2af932c28-20261128T075652Z-cb9685/harness-broker",
+            "executable": "/private/tmp/raspd-sole-native/releases/asp-266aae814880-20261225T160418Z-a3d7e3/harness-broker",
             "hostedDrivers": [
               "claude-code-hrcpty",
               "claude-code-tmux",
@@ -360,19 +360,24 @@
     "agents/p-prompt-scope/agent-profile.toml": "file 644 6fd209c2e43b674c429ff4ac5d5b7b6474ad0503e25395bc09c245cb47978474",
     "agents/p-prompt-scope/context-template.toml": "file 644 2aa4a7b4e3e778caceccab98d199d6db3561abc5e02c4ea4f2a99a0d3240c2d1",
     "agents/p-prompt-scope/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/.asp-materialized.json": "file 644 c42695b57be5819b5a3d47be21844ccaeca9205f6295cd76467e485fbb10c06a",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/.asp-runtime-artifacts/system-prompts/a2/a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497/system-prompt.md": "file 644 a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/plugins/000-pm-dev/.claude-plugin/plugin.json": "file 644 cc29571f2acf0e63c77592aeb613885f7e77090fd391fc94bfc55fe88d8dff0a",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/plugins/000-pm-dev/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/plugins/001-p-prompt-scope-agent/.claude-plugin/plugin.json": "file 644 62a51f031a80e32f8e28df72791cd2437686a871487a0d2b0f315e957e5750cd",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/plugins/001-p-prompt-scope-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/settings.json": "file 644 6552fd1e089198d58df90a0e61b814a02ec0d7e80603258d2c095d94d814d75a",
-    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/2808613edf9a9665115c924df19306104c10ff25ad36ca798a4b6c45c9b03ee6/p-prompt-scope/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/.asp-materialized.json": "file 644 8c4c1bfb4d682c91ffb09931025dabee099a58f2c75f3b0a0cc4d937d58c5040",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/.asp-runtime-artifacts/system-prompts/a2/a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497/system-prompt.md": "file 644 a217b7b8864df74b77f11b6712cc89e5793d285d437f4d526c56b9464f2a8497",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/plugins/000-pm-dev/.claude-plugin/plugin.json": "file 644 cc29571f2acf0e63c77592aeb613885f7e77090fd391fc94bfc55fe88d8dff0a",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/plugins/000-pm-dev/skills/pm-dev-skill/SKILL.md": "file 644 b7d3c8bec60062aeda6632528afc83e10b37c99b9c53fc557699252d5f0555a5",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/plugins/001-p-prompt-scope-agent/.claude-plugin/plugin.json": "file 644 62a51f031a80e32f8e28df72791cd2437686a871487a0d2b0f315e957e5750cd",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/plugins/001-p-prompt-scope-agent/skills/probe-skill/SKILL.md": "file 644 5c0d43921335cc07086d88db6979921a88d8443767a43f1a46dcba30154e6c04",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/settings.json": "file 644 621c4fe3712e520e102cb1a5b719f09c41de490155b3936f1109abd1f315b8e1",
+    "asp-home/codex-homes/different-cwd_p-prompt-scope/bundles/.versions/9fa5c0a29c61b4215a3c4102334e77cd4ec66f70cef49e7de2de123d02595f62/p-prompt-scope/claude/statusline.sh": "file 755 1f8608e28d9a690917854e541e07e46ea737f5b3fe1b08e60524fe034af06c15",
     "asp-home/global-lock.json": "file 644 69e20378c1ac634c363cf22b8178c1637ad0b161928385345dfbbaceaa98ddb1",
     "asp-home/tmp/locks/bundle-scope-1f4dc7b3cf7ae9252b0d42a05d0012c8.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "asp-home/tmp/locks/lock-file-db691e722abd598e7db0504c74c48714.lock": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "claude-home/.claude.json": "file 600 017635a172ea87e66fb935302c40e2b1e2c98621b4771a18ba9163c7cbb2fc30",
     "project/different-cwd/.keep": "file 644 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
-  "violations": []
+  "violations": [],
+  "oracle": {
+    "releaseId": "asp-266aae814880-20261225T160418Z-a3d7e3",
+    "sourceCommit": "266aae8148801a60135e50c8f322071e078fb2c7",
+    "builtAt": "2026-12-25T16:04:18.473Z"
+  }
 }
