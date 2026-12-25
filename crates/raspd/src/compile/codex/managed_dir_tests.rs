@@ -206,3 +206,20 @@ fn a_linked_directory_becomes_an_ordinary_one_and_its_old_copy_stays() {
     assert_eq!(s.read(&format!("{version}/kept/SKILL.md")), "kept");
     assert_eq!(s.read(&format!("{version}/gone/SKILL.md")), "gone");
 }
+
+/// The old copies are being deleted, so a home not synced since may link to nothing.
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_deleted_copy_becomes_an_ordinary_directory() {
+    let s = Scratch::new();
+    ok(mkdirp(&s.at("home")));
+    std::os::unix::fs::symlink(s.at("home/deleted"), s.at("home/skills")).expect("link");
+    s.write("a/skills/one/SKILL.md", "one");
+    s.sync("a");
+    assert!(
+        fs::symlink_metadata(s.at("home/skills"))
+            .expect("skills")
+            .is_dir()
+    );
+    assert_eq!(s.read("home/skills/one/SKILL.md"), "one");
+}
