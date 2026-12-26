@@ -7,6 +7,15 @@ import type { EmitFn, Invocation, InvocationInputWithId } from './invocation-mod
 
 export interface InvocationDeliveryDeps {
   emit: EmitFn
+  scheduleAdmissionDrain: (inv: Invocation) => void
+}
+
+/** `/clear` or `/compact notes`, but not a path such as `/tmp/a.png`. */
+const SLASH_COMMAND = /^\s*\/[\w:-]+(\s|$)/
+
+function isSlashCommand(input: InvocationInputWithId): boolean {
+  const first = input.content[0]
+  return first?.type === 'text' && SLASH_COMMAND.test(first.text)
 }
 
 export type InvocationDelivery = ReturnType<typeof createInvocationDelivery>
@@ -16,7 +25,7 @@ export type InvocationDelivery = ReturnType<typeof createInvocationDelivery>
  * invocation.input FIFO that feeds it while the seat is busy.
  */
 export function createInvocationDelivery(deps: InvocationDeliveryDeps) {
-  const { emit } = deps
+  const { emit, scheduleAdmissionDrain } = deps
 
   /**
    * Emit broker-owned input.accepted, then call driver.applyInputNow, then
@@ -69,6 +78,17 @@ export function createInvocationDelivery(deps: InvocationDeliveryDeps) {
       }
       throw error
     }
+    // Most slash commands open no turn, so waiting for one would hold every later
+    // message to the seat. The driver has already submitted the text, so nothing
+    // pasted next can merge into it. A command that does open a turn is still
+    // correlated by its inputId.
+    if (
+      inv.driver.bracketMintingMode === 'harness-evidence' &&
+      inv.pendingOwnTurnSubmissionId === inputId &&
+      isSlashCommand(input)
+    ) {
+      releaseOwnTurnSlot(inv)
+    }
     // Broker-guaranteed turn.started: synthesize the bracket from the delivered
     // input's turnId. Deduped in emit() so it never double-opens a turn the
     // driver/hook also reports. Emitted synchronously after delivery so it
@@ -102,6 +122,16 @@ export function createInvocationDelivery(deps: InvocationDeliveryDeps) {
       }
     }
     return result
+  }
+
+  /** Free the own-turn slot when no event will, and let everything held behind it go. */
+  function releaseOwnTurnSlot(inv: Invocation): void {
+    inv.pendingOwnTurnSubmissionId = undefined
+    inv.pendingOwnTurnContestedByTurnId = undefined
+    inv.pendingOwnTurnUncorrelatableTurnId = undefined
+    for (const watcher of [...(inv.steerWatchers ?? [])]) watcher({ type: 'broker.slot.released' })
+    scheduleDrain(inv)
+    scheduleAdmissionDrain(inv)
   }
 
   /** Drain the legacy pending FIFO: promise-guarded, at most one drain in flight per ready window. */

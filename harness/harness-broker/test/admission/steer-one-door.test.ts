@@ -164,6 +164,30 @@ describe('T-13689 steer one door: every live seat state', () => {
     expect(terminalsFor(run.events, handed.submissionId)).toEqual(['submission.executed'])
   })
 
+  test('paste driver slash command: opens no turn, so later messages are not held for one', async () => {
+    const run = await setup('inv_one_door_slash', {
+      bracketMintingMode: 'harness-evidence',
+      suppressTurnStarted: true,
+    })
+    const send = { invocationId: run.invocationId, origin }
+    const cleared = await run.broker.enqueue({ ...send, body: '/clear' })
+    const compacted = await run.broker.enqueue({ ...send, body: '/compact keep the plan' })
+    await flush()
+    const steered = await run.broker.steer({ ...send, body: '/tmp/a.png is the screenshot' })
+    await flush()
+    expect(steeredIds(run.controller.inputs)).toEqual([
+      cleared.submissionId,
+      compacted.submissionId,
+      steered.submissionId,
+    ])
+
+    // An ordinary message, even one that starts with a path, still holds the next.
+    const held = await run.broker.steer({ ...send, body: 'next' })
+    await flush()
+    expect(steeredIds(run.controller.inputs)).not.toContain(held.submissionId)
+    expect(steeredIds(run.controller.steeredInputs)).toEqual([])
+  })
+
   test("two idle steers on a paste driver: the second waits for the first one's turn", async () => {
     const run = await setup('inv_one_door_paste_two_idle', {
       bracketMintingMode: 'harness-evidence',

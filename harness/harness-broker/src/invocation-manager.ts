@@ -117,7 +117,10 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
   // terminal drains), so the submission modules bind emit late through this forwarder.
   const emit: EmitFn = (inv, type, payload, extra) => events.emit(inv, type, payload, extra)
   const terminals = createSubmissionTerminals({ emit })
-  const delivery = createInvocationDelivery({ emit })
+  const delivery = createInvocationDelivery({
+    emit,
+    scheduleAdmissionDrain: (inv) => heldQueue.scheduleAdmissionDrain(inv),
+  })
   const admission = createInvocationAdmission({ emit, authorizeSubmission, terminals })
   const steerRetryIntervalMs = options.steerRetryIntervalMs ?? DEFAULT_STEER_RETRY_INTERVAL_MS
   const heldQueue = createHeldQueue({
