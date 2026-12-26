@@ -61,6 +61,22 @@ class MuseAcceptance(SeatAcceptance):
         return [event for event in self.run_events(rows, "context_block_updated")
                 if event.get("lifecycle") == "stop" and marker in event["text"]]
 
+    def type_in_terminal(self, text):
+        """Attach as a person does and type; mail and seat send would make it a message to the model."""
+        plan = json.loads(subprocess.check_output(
+            [Path.home() / ".bun/bin/hrc", "attach", self.state["runtime"]], text=True))
+        tmux = ("tmux", "-L", f"muse-live-{os.getpid()}")
+        env = {name: value for name, value in os.environ.items() if name != "TMUX"}
+        subprocess.run([*tmux, "new-session", "-d", "-x", "120", "-y", "40", *plan["argv"]], check=True, env=env)
+        try:
+            time.sleep(3)
+            subprocess.run([*tmux, "send-keys", "-l", text], check=True)
+            time.sleep(1)
+            subprocess.run([*tmux, "send-keys", "Enter"], check=True)
+            time.sleep(4)
+        finally:
+            subprocess.run([*tmux, "kill-server"], check=False)
+
     def starts(self):
         """Mail alone starts the seat, and its first turn answers that mail."""
         self.seat = os.environ.get("MUSE_LIVE_SEAT") or f"muse@agent-spaces:primary-muse-{uuid4().hex[:10]}"
@@ -124,8 +140,7 @@ class MuseAcceptance(SeatAcceptance):
         assert done["type"] == "turn.completed", done
         assert first["payload"]["sessionId"] == self.state["session"], first
         # A person clearing the conversation in the TUI opens a session the seat must follow.
-        self.prae("clear", "seat", "send", self.seat, "--delivery", "enqueue", "--message", "/clear")
-        time.sleep(4)
+        self.type_in_terminal("/clear")
         fresh = self.start_turn("after-clear", "Do not use tools. Answer exactly AFTER-CLEAR.")
         cleared = self.terminal(fresh)
         assert cleared["type"] == "turn.completed" and cleared["payload"]["finalOutput"] == "AFTER-CLEAR", cleared
