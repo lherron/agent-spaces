@@ -2,7 +2,7 @@ import type { InputId, TurnId } from 'spaces-harness-broker-protocol'
 import type { AntigravityHookEnvelope } from '../antigravity-cli-hrcpty/hook-bridge'
 import type { DriverContext } from '../driver'
 import { withDeliveryEvidence, withSteerRequiresOwnTurn } from '../driver'
-import { getNumber } from '../hook-json'
+import { getNumber, getString } from '../hook-json'
 import { queryMailHintDecision, queryMailStopDecision } from '../mail-stop-gate'
 import { ANTIGRAVITY_HOOK_GENERATION } from './hook-env'
 import { type TranscriptRow, framedUserRequest, stopContinuationText } from './transcript'
@@ -27,6 +27,17 @@ export type AntigravityInteractionTurn = {
 // Keep the gate alive long enough to recover a reason after the CLI bridge's fallback.
 const MAIL_STOP_QUERY_TIMEOUT_MS = 2_500
 
+/**
+ * agy runs its subagents in conversations of their own and fires the seat's
+ * hooks for them. Their steps, transcript and conversation id are not the
+ * seat's, and mail or a steer for the seat must not be handed to them.
+ */
+function isSubagentHook(payload: Record<string, unknown>): boolean {
+  const root = getString(payload, 'rootConversationId')
+  return root !== undefined && root !== '' && getString(payload, 'conversationId') !== root
+}
+
+/** A hook this returns false for gets no reply, and the bridge answers "carry on". */
 export function matchesAntigravityHook(
   envelope: AntigravityHookEnvelope,
   ctx: DriverContext,
@@ -40,7 +51,8 @@ export function matchesAntigravityHook(
     envelope.generation === ANTIGRAVITY_HOOK_GENERATION &&
     envelope.callbackSocket === callbackSocket &&
     Number.isFinite(envelope.startedAt) &&
-    events.has(envelope.event)
+    events.has(envelope.event) &&
+    (envelope.event === 'StatusLine' || !isSubagentHook(envelope.payload))
   )
 }
 

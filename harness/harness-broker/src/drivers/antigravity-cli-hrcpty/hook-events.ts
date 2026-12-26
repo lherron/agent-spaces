@@ -307,7 +307,17 @@ export function createAntigravityHookEvents(options: {
       if (row === undefined && !(post !== undefined && atTerminal)) continue
       if (post !== undefined && !post.error) {
         ctx.emit('tool.call.completed', { toolCallId: id, name, result: row?.content }, post.extra)
-      } else if (post !== undefined || atTerminal || row?.status === 'ERROR') {
+      } else if (post === undefined && row !== undefined && row.status !== 'ERROR') {
+        // agy holds a background command's PostToolUse until the command ends.
+        // Its row already says it is running in the background, so a turn that
+        // ends first closes the call with that result.
+        if (!atTerminal) continue
+        ctx.emit(
+          'tool.call.completed',
+          { toolCallId: id, name, result: row.content },
+          { ...extra, turnId: turn.id }
+        )
+      } else {
         ctx.emit(
           'tool.call.failed',
           {
@@ -318,8 +328,6 @@ export function createAntigravityHookEvents(options: {
           },
           post?.extra ?? { ...extra, turnId: turn.id }
         )
-      } else {
-        continue
       }
       tools.delete(step)
     }
