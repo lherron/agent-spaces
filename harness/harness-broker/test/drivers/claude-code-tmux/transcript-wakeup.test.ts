@@ -6,12 +6,26 @@ import { createClaudeTranscriptWakeup } from '../../../src/drivers/claude-code-t
 test('a silent watcher still drains early writes and stops on close', async () => {
   let reads = 0
   let closes = 0
+  class SilentWatcher extends EventEmitter implements FSWatcher {
+    close() {
+      closes++
+    }
+
+    ref() {
+      return this
+    }
+
+    unref() {
+      return this
+    }
+  }
+
   let notify: (() => void) | undefined
   const wakeup = createClaudeTranscriptWakeup({
     // A double: arming a real macOS watcher can block for seconds on a loaded host.
     watch(_path, _options, listener) {
       notify = listener
-      return Object.assign(new EventEmitter(), { close: () => closes++ }) as unknown as FSWatcher
+      return new SilentWatcher()
     },
     onChange() {
       reads++
