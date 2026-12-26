@@ -105,6 +105,8 @@ export const CODEX_KNOWN_ROLLOUT_EVENT_MSG_TYPES: ReadonlySet<string> = new Set(
   'web_search_end',
   'image_generation_end',
   'sub_agent_activity',
+  // The auto-review model's usage, written by codex 0.180.
+  'raw_response_completed',
   // Observed in the archive, no longer a variant in the pinned source revision.
   'undo_completed',
   // CONSUMED by this reader (the streamed-prose coalescer), from a codex shape
@@ -139,6 +141,8 @@ export const CODEX_KNOWN_ROLLOUT_RESPONSE_ITEM_TYPES: ReadonlySet<string> = new 
   'compaction_trigger',
   'context_compaction',
   'other',
+  // A mid-thread settings change, written by codex 0.180.
+  'configuration_update',
   // Observed in the archive, no longer a variant in the pinned source revision.
   'ghost_snapshot',
 ])

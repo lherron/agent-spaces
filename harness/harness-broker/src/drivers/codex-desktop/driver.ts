@@ -40,23 +40,26 @@ import {
   parseDesktopSpec,
   sourceKey,
 } from './spec'
+import { codexDesktopSteerSocketPath, createTurnSteer } from './turn-steer'
 
 export interface CodexDesktopDriverOptions {
   pollIntervalMs?: number | undefined
   watchFile?: boolean | undefined
   openQueueHelper?: ((spec: CodexDesktopDriverSpec) => Promise<CodexDesktopQueueHelper>) | undefined
+  /** Defaults to {@link codexDesktopSteerSocketPath}; `false` binds none. */
+  steerSocketPath?: string | false | undefined
 }
 
 const CODEX_DESKTOP_CAPABILITIES: InvocationCapabilities = {
-  admission: { classes: ['queue'] },
+  admission: { classes: ['queue', 'steer'] },
   bracketMintingMode: 'observed',
   queue: { cancelHarnessLocal: false },
   preempt: { mode: null },
-  steer: { landingEvidence: null },
+  steer: { landingEvidence: 'transcript' },
   interrupt: { landingEvidence: null },
   input: {
     user: true,
-    steer: false,
+    steer: true,
     appendContext: false,
     localImages: false,
     fileRefs: false,
@@ -108,6 +111,15 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
     emit: (type, payload, extra) => requireCtx().emit(type, payload, extra),
     threadId: () => activeSpec().threadId,
     claimOwnUserMessage: (message) => delivery.claimOwnUserMessage(message),
+    claimLandedSteers: (text) => steer.claimLanded(text),
+    turnEnded: (turnId) => steer.turnEnded(turnId),
+  })
+  const steer = createTurnSteer({
+    ctx: requireCtx,
+    spec: activeSpec,
+    readRows,
+    currentTurnId: () => normalizer.currentTurnId(),
+    nativeTurnPending: () => delivery.nativeTurnPending(),
   })
 
   function createTailer() {
@@ -222,7 +234,9 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
     evidenceAuthority: CODEX_DESKTOP_AUTHORITY,
     nativeSourceKind: 'provider-jsonl',
     preemptMode: null,
-    steerLandingEvidence: null,
+    steerLandingEvidence: 'transcript',
+    // The rollout says whether a turn runs; the broker may have attached mid-turn.
+    resolvesSteerAtActuation: true,
     interruptLandingEvidence: null,
     blocksAdmissionWhileHarnessLocalQueued: true,
     confirmsSubmissionExecutionOnOwnAttribution: true,
@@ -256,6 +270,7 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
     ): Promise<DriverStartResult> {
       const parsed = parseDesktopSpec(startSpec)
       cleanup()
+      await steer.close()
       stopped = false
       ctx = driverCtx
       spec = parsed
@@ -280,6 +295,9 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
       })
       readRows()
       await delivery.reconcileUnresolved()
+      await steer.open(
+        options.steerSocketPath ?? codexDesktopSteerSocketPath(parsed.codexHome, parsed.threadId)
+      )
       setupWatch(parsed.rolloutPath)
       return { ok: true }
     },
@@ -288,7 +306,15 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
       return delivery.applyInput(input)
     },
 
-    cancelInput(inputId): Promise<CancelInputResult> {
+    applySteerNow(input: InvocationInput): Promise<void> {
+      return steer.steer(input)
+    },
+
+    async cancelInput(inputId): Promise<CancelInputResult> {
+      if (steer.cancel(inputId)) return { outcome: 'cancelled' }
+      if (steer.inFlight(inputId)) {
+        return { outcome: 'indeterminate', reason: 'a Codex hook has taken the steer' }
+      }
       return delivery.cancel(inputId)
     },
 
@@ -302,11 +328,13 @@ export function createCodexDesktopDriver(options: CodexDesktopDriverOptions = {}
 
     async stop(_req: InvocationStopRequest): Promise<InvocationStopResponse> {
       cleanup()
+      await steer.close()
       return { accepted: true, state: 'exited' }
     },
 
     async dispose(): Promise<void> {
       cleanup()
+      await steer.close()
       delivery.close()
       ctx = undefined
       spec = undefined

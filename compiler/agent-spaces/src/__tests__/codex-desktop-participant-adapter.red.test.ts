@@ -99,7 +99,7 @@ describe('codex-desktop participant adapter', () => {
     })
     expect(prepared.descriptor.expectedCapabilities.input).toMatchObject({
       queue: 'required',
-      steer: 'forbidden',
+      steer: 'required',
     })
     expect(prepared.descriptor.expectedCapabilities.turns).toMatchObject({
       interrupt: 'forbidden',

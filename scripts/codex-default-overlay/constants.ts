@@ -19,6 +19,12 @@ export const PRE_TOOL_USE_STATUS = 'injecting Praesidium command env'
 export const DISCOVERY_HOOK_FILENAME = 'desktop-registration-discovery.mjs'
 export const DISCOVERY_STATUS = 'registering this conversation with HRC'
 export const DISCOVERY_HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit'] as const
+export const STEER_HOOK_FILENAME = 'desktop-turn-steer.mjs'
+export const STEER_STATUS = 'checking for messages'
+/** PostToolUse carries a steer into the running turn; Stop catches one no tool call followed. */
+export const STEER_HOOK_EVENTS = ['PostToolUse', 'Stop'] as const
+/** Seconds Codex waits for the steer hook before it gives up and carries on. */
+export const STEER_HOOK_TIMEOUT_SECONDS = 5
 export const CODEX_APP_OVERLAY_ENV = 'ASP_CODEX_APP_OVERLAY'
 
 /**

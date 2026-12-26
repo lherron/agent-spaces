@@ -81,7 +81,12 @@ export function observerBroker(options: {
   const events: InvocationEventEnvelope[] = []
   const broker = createBroker({
     drivers: [
-      createCodexDesktopDriver({ watchFile: false, pollIntervalMs: 10, ...options.driver }),
+      createCodexDesktopDriver({
+        watchFile: false,
+        pollIntervalMs: 10,
+        steerSocketPath: false,
+        ...options.driver,
+      }),
     ],
     onEvent: (event) => events.push(event),
     captureDir: options.captureDir,

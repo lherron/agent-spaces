@@ -11,8 +11,17 @@ import {
   DISCOVERY_STATUS,
   PRE_TOOL_USE_HOOK_FILENAME,
   PRE_TOOL_USE_STATUS,
+  STEER_HOOK_EVENTS,
+  STEER_HOOK_FILENAME,
+  STEER_HOOK_TIMEOUT_SECONDS,
+  STEER_STATUS,
 } from './constants'
-import { buildDiscoveryHookScript, buildPreToolUseHookScript, hookCommand } from './hook-scripts'
+import {
+  buildDiscoveryHookScript,
+  buildPreToolUseHookScript,
+  buildSteerHookScript,
+  hookCommand,
+} from './hook-scripts'
 import type { HooksPlan } from './types'
 import { pathExists } from './util'
 
@@ -40,6 +49,25 @@ export function buildManagedPreToolUseHookGroup(scriptPath: string): Record<stri
         type: 'command',
         command: hookCommand(scriptPath),
         statusMessage: PRE_TOOL_USE_STATUS,
+      },
+    ],
+  }
+}
+
+export function buildManagedSteerHookGroup(
+  scriptPath: string,
+  event: (typeof STEER_HOOK_EVENTS)[number]
+): Record<string, unknown> {
+  return {
+    matcher: '',
+    hooks: [
+      {
+        type: 'command',
+        command: hookCommand(scriptPath),
+        timeout: STEER_HOOK_TIMEOUT_SECONDS,
+        statusMessage: STEER_STATUS,
+        // Codex cuts hook text past 2,500 tokens unless told not to.
+        ...(event === 'PostToolUse' ? { additionalContextLimit: 0 } : {}),
       },
     ],
   }
@@ -95,7 +123,8 @@ export function removeManagedHook(
 export function mergeManagedHooksConfig(
   existing: string,
   scriptPath: string,
-  discoveryScriptPath: string
+  discoveryScriptPath: string,
+  steerScriptPath: string
 ): string {
   let parsed: unknown = {}
   if (existing.trim().length > 0) {
@@ -103,7 +132,7 @@ export function mergeManagedHooksConfig(
   }
   const config = normalizeHooksConfig(parsed)
   const hooks = config['hooks'] as Record<string, unknown>
-  const managed = [hookCommand(scriptPath), hookCommand(discoveryScriptPath)]
+  const managed = [scriptPath, discoveryScriptPath, steerScriptPath].map(hookCommand)
   hooks['PreToolUse'] = [
     ...removeManagedHook(hooks['PreToolUse'], managed),
     buildManagedPreToolUseHookGroup(scriptPath),
@@ -112,6 +141,12 @@ export function mergeManagedHooksConfig(
     hooks[event] = [
       ...removeManagedHook(hooks[event], managed),
       buildManagedDiscoveryHookGroup(discoveryScriptPath, event),
+    ]
+  }
+  for (const event of STEER_HOOK_EVENTS) {
+    hooks[event] = [
+      ...removeManagedHook(hooks[event], managed),
+      buildManagedSteerHookGroup(steerScriptPath, event),
     ]
   }
   return `${JSON.stringify(config, null, 2)}\n`
@@ -204,6 +239,7 @@ export async function buildHooksPlan(input: {
   const configPath = join(input.codexHome, CODEX_CONFIG_FILE)
   const scriptPath = join(input.codexHome, '.asp-agent-sync', PRE_TOOL_USE_HOOK_FILENAME)
   const discoveryScriptPath = join(input.codexHome, '.asp-agent-sync', DISCOVERY_HOOK_FILENAME)
+  const steerScriptPath = join(input.codexHome, '.asp-agent-sync', STEER_HOOK_FILENAME)
 
   if (!input.installHooks) {
     return {
@@ -212,21 +248,32 @@ export async function buildHooksPlan(input: {
       configPath,
       scriptPath,
       discoveryScriptPath,
+      steerScriptPath,
       hooksAction: 'skip',
       configAction: 'skip',
       scriptAction: 'skip',
       discoveryScriptAction: 'skip',
+      steerScriptAction: 'skip',
     }
   }
 
   const existingHooks = (await pathExists(hooksPath)) ? await readFile(hooksPath, 'utf8') : ''
-  const nextHooks = mergeManagedHooksConfig(existingHooks, scriptPath, discoveryScriptPath)
+  const nextHooks = mergeManagedHooksConfig(
+    existingHooks,
+    scriptPath,
+    discoveryScriptPath,
+    steerScriptPath
+  )
   const existingScript = (await pathExists(scriptPath)) ? await readFile(scriptPath, 'utf8') : ''
   const nextScript = buildPreToolUseHookScript(input.agentId, input.aspHome)
   const existingDiscovery = (await pathExists(discoveryScriptPath))
     ? await readFile(discoveryScriptPath, 'utf8')
     : ''
   const nextDiscovery = buildDiscoveryHookScript(input.agentId, input.aspHome)
+  const existingSteer = (await pathExists(steerScriptPath))
+    ? await readFile(steerScriptPath, 'utf8')
+    : ''
+  const nextSteer = buildSteerHookScript()
   const existingConfig = (await pathExists(configPath)) ? await readFile(configPath, 'utf8') : ''
   const nextConfig = upsertTrustedHookState(existingConfig, hooksPath, nextHooks)
 
@@ -236,6 +283,9 @@ export async function buildHooksPlan(input: {
     configPath,
     scriptPath,
     discoveryScriptPath,
+    steerScriptPath,
+    steerScriptAction:
+      existingSteer.length === 0 ? 'create' : existingSteer === nextSteer ? 'unchanged' : 'update',
     discoveryScriptAction:
       existingDiscovery.length === 0
         ? 'create'

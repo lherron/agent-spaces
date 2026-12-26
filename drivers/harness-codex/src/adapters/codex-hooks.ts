@@ -217,6 +217,10 @@ export function buildCodexHookTrustState(
           ...(typeof handlerValue['statusMessage'] === 'string'
             ? { statusMessage: handlerValue['statusMessage'] }
             : {}),
+          // Codex drops the field for Stop, which cannot emit additionalContext.
+          ...(typeof handlerValue['additionalContextLimit'] === 'number' && eventName !== 'Stop'
+            ? { additionalContextLimit: handlerValue['additionalContextLimit'] }
+            : {}),
         }
         const key = `${keySource}:${eventLabel}:${groupIndex}:${handlerIndex}`
         trustedState[key] = {

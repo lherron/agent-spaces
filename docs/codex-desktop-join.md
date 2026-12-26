@@ -66,6 +66,29 @@ and a process it refers to appears as `holderPid`.
 Only SIGKILL ends a joiner without an `exit` line. For that, read
 `joiner.stderr.log` and the next joiner's `claimed` line.
 
+## Delivery into a thread
+
+The app runs each thread in a private Codex process that nothing else can
+connect to, so the broker cannot call Codex's `turn/steer`. `codex queue` has no
+steer option either. Input reaches the thread in two ways:
+
+- **A turn is running.** The broker holds the message until the thread's next
+  hook asks for it on `~/.codex/hrc-desktop/<thread>/steer.sock`. The overlay's
+  `desktop-turn-steer.mjs` asks after every tool call (`PostToolUse`) and once
+  more when the turn is about to end (`Stop`). Everything waiting goes into the
+  running turn together. The broker reports `submission.absorbed` only when the
+  rollout shows the message's `[hrc:input <id>]` marker.
+- **No turn is running.** The message goes through Codex's own queue and starts
+  a turn.
+
+If a turn ends and no hook asked, for example because the app has not loaded the
+hooks yet, the message starts its own turn. A message can be withdrawn until a
+hook takes it.
+
+`just overlay-codex` installs the hooks. `just install` does not. A thread that was open at the
+time picks them up when the app next loads it, and a broker that was running
+keeps its old code until it is replaced.
+
 ## Mail across the switch
 
 Until `joined`, the PreToolUse hook gives each managed command the provisional

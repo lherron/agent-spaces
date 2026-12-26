@@ -9,6 +9,7 @@ import {
 } from 'spaces-harness-broker-protocol'
 import { BrokerError, errorMessage } from '../../errors'
 import { type DeliveryEvidence, type DriverContext, withDeliveryEvidence } from '../driver'
+import { inputMarkersIn, markedMessageBody } from '../marked-message'
 import { CLAUDE_DESKTOP_DRIVER_KIND } from './transcript-plan'
 
 /** The `submission.rejected` reason for a receiver in bypassPermissions mode (T-14466 r3). */
@@ -33,30 +34,6 @@ const WRITE_TIMEOUT_MS = 5_000
 /** The peer protocol and Claude Code versions the socket framing was probed on (2026-11-23). */
 const PROBED_PEER_PROTOCOL = 1
 const PROBED_VERSIONS = new Set(['2.1.330', '2.1.331'])
-
-const MARKER = /\[hrc:input ([^\]\s]+)\]/g
-
-/** Every input id named by an `[hrc:input <id>]` marker in `text`. */
-export function inputMarkersIn(text: string): string[] {
-  return [...text.matchAll(MARKER)].map((match) => match[1] as string)
-}
-
-/**
- * The content written to the session: an HRC sender line, the body, then the
- * input marker. The session records the broker's pid as the sender, never the
- * author, so the sender line names who sent it.
- */
-export function peerMessageBody(input: InvocationInput & { inputId: InputId }): string {
-  const text = input.content
-    .map((part) => (part.type === 'text' ? part.text : ''))
-    .filter((part) => part.length > 0)
-    .join('\n\n')
-  const metadata = input.metadata ?? {}
-  const sender = metadata['scopeRef'] ?? metadata['principalRef'] ?? 'unknown'
-  const envelope = metadata['envelopeId']
-  const senderLine = `[HRC delivery from ${sender}${envelope !== undefined ? `, envelope ${envelope}` : ''}]`
-  return `${senderLine}\n${text}\n\n[hrc:input ${input.inputId}]`
-}
 
 /** The session's registry row, `~/.claude/sessions/<pid>.json`: undocumented, read defensively. */
 interface RegistryRow {
@@ -321,7 +298,7 @@ export function createClaudeDesktopPeerDelivery(
         })
       }
       warnOnDrift(row)
-      const body = peerMessageBody({ ...input, inputId })
+      const body = markedMessageBody({ ...input, inputId })
       let resolveSettled: () => void = () => undefined
       const attempt: Attempt = {
         inputId,

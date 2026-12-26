@@ -479,3 +479,82 @@ clearTimeout(backstop)
 process.exit(0)
 `
 }
+
+/**
+ * The PostToolUse / Stop hook that carries steers into the running turn.
+ *
+ * It asks the thread's broker for waiting messages and hands them to Codex:
+ * as added context after a tool call, or as a reason to continue when the turn
+ * would otherwise stop. The hook sits in front of every tool call, so a thread
+ * with no broker, or one that does not answer in time, gets silence.
+ */
+export function buildSteerHookScript(): string {
+  return `#!/usr/bin/env node
+import { existsSync } from 'node:fs'
+import { connect } from 'node:net'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+const ANSWER_TIMEOUT_MS = 2000
+
+let raw = ''
+process.stdin.setEncoding('utf8')
+for await (const chunk of process.stdin) raw += chunk
+
+let input
+try {
+  input = JSON.parse(raw)
+} catch {
+  process.exit(0)
+}
+const event = input.hook_event_name
+if (event !== 'PostToolUse' && event !== 'Stop') process.exit(0)
+if (typeof input.session_id !== 'string') process.exit(0)
+const codexHome = process.env.CODEX_HOME || join(homedir(), '.codex')
+const socketPath = join(codexHome, 'hrc-desktop', input.session_id, 'steer.sock')
+if (!existsSync(socketPath)) process.exit(0)
+
+const answer = await new Promise((resolve) => {
+  let body = ''
+  const socket = connect(socketPath)
+  const finish = (value) => {
+    clearTimeout(timer)
+    socket.destroy()
+    resolve(value)
+  }
+  const timer = setTimeout(() => finish(''), ANSWER_TIMEOUT_MS)
+  socket.setEncoding('utf8')
+  // The tool's input and output can be large, and the broker needs neither.
+  socket.on('connect', () =>
+    socket.write(
+      JSON.stringify({
+        hook_event_name: event,
+        session_id: input.session_id,
+        turn_id: input.turn_id,
+        transcript_path: input.transcript_path ?? undefined,
+        agent_id: input.agent_id ?? undefined,
+      })
+    )
+  )
+  socket.on('data', (chunk) => {
+    body += chunk
+  })
+  socket.on('end', () => finish(body))
+  socket.on('error', () => finish(''))
+})
+
+let text
+try {
+  text = JSON.parse(answer).text
+} catch {}
+if (typeof text === 'string' && text.length > 0) {
+  process.stdout.write(
+    JSON.stringify(
+      event === 'Stop'
+        ? { decision: 'block', reason: text }
+        : { hookSpecificOutput: { hookEventName: event, additionalContext: text } }
+    )
+  )
+}
+`
+}

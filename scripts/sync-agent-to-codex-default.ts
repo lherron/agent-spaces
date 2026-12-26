@@ -36,6 +36,7 @@ import {
 import {
   buildDiscoveryHookScript,
   buildPreToolUseHookScript,
+  buildSteerHookScript,
 } from './codex-default-overlay/hook-scripts'
 import {
   buildHooksPlan,
@@ -519,7 +520,8 @@ async function applyHooksPlan(plan: SyncPlan): Promise<void> {
   const hooksJson = mergeManagedHooksConfig(
     existingHooks,
     plan.hooks.scriptPath,
-    plan.hooks.discoveryScriptPath
+    plan.hooks.discoveryScriptPath,
+    plan.hooks.steerScriptPath
   )
   const existingConfig = (await pathExists(plan.hooks.configPath))
     ? await readFile(plan.hooks.configPath, 'utf8')
@@ -528,11 +530,13 @@ async function applyHooksPlan(plan: SyncPlan): Promise<void> {
 
   await assertWritableTarget(plan.hooks.scriptPath, plan.codexHome)
   await assertWritableTarget(plan.hooks.discoveryScriptPath, plan.codexHome)
+  await assertWritableTarget(plan.hooks.steerScriptPath, plan.codexHome)
   await assertWritableTarget(plan.hooks.hooksPath, plan.codexHome)
   await assertWritableTarget(plan.hooks.configPath, plan.codexHome)
   await mkdir(dirname(plan.hooks.scriptPath), { recursive: true })
   await writeFile(plan.hooks.scriptPath, hookScript, { mode: 0o755 })
   await writeFile(plan.hooks.discoveryScriptPath, discoveryScript, { mode: 0o755 })
+  await writeFile(plan.hooks.steerScriptPath, buildSteerHookScript(), { mode: 0o755 })
   await writeFile(plan.hooks.hooksPath, hooksJson)
   await writeFile(plan.hooks.configPath, configToml)
 }
@@ -661,7 +665,7 @@ function renderHuman(result: SyncResult): void {
   )
   console.log(
     plan.hooks.enabled
-      ? `hooks:        hooks.json=${plan.hooks.hooksAction} script=${plan.hooks.scriptAction} discovery=${plan.hooks.discoveryScriptAction}`
+      ? `hooks:        hooks.json=${plan.hooks.hooksAction} script=${plan.hooks.scriptAction} discovery=${plan.hooks.discoveryScriptAction} steer=${plan.hooks.steerScriptAction}`
       : 'hooks:        skipped'
   )
   console.log(

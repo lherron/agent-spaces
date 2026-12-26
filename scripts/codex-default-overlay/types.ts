@@ -47,10 +47,12 @@ export interface HooksPlan {
   scriptPath: string
   /** The SessionStart / UserPromptSubmit registration-discovery hook (P-00502 §4). */
   discoveryScriptPath: string
+  steerScriptPath: string
   hooksAction: 'create' | 'update' | 'unchanged' | 'skip'
   configAction: 'create' | 'update' | 'unchanged' | 'skip'
   scriptAction: 'create' | 'update' | 'unchanged' | 'skip'
   discoveryScriptAction: 'create' | 'update' | 'unchanged' | 'skip'
+  steerScriptAction: 'create' | 'update' | 'unchanged' | 'skip'
 }
 
 export interface SyncManifest {

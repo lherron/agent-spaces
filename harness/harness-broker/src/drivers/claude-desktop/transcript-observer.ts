@@ -22,7 +22,7 @@ import {
 } from '../claude-code-tmux/turn-attribution'
 import type { DriverContext } from '../driver'
 import { asRecord, getString } from '../hook-json'
-import { inputMarkersIn } from './peer-delivery'
+import { inputMarkersIn } from '../marked-message'
 import {
   CLAUDE_DESKTOP_DRIVER_KIND,
   CLAUDE_DESKTOP_DRIVER_VERSION,

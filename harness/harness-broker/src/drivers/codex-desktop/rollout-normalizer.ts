@@ -19,6 +19,7 @@ import type { DriverContext } from '../driver'
 import { asRecord, getString } from '../hook-json'
 import { usageContext } from '../usage-context'
 import { CODEX_DESKTOP_DRIVER_KIND } from './spec'
+import type { LandedSteer } from './turn-steer'
 
 type HeldAssistant = {
   messageId: MessageId
@@ -46,6 +47,9 @@ export interface RolloutNormalizerDeps {
   threadId(): string
   /** True when the message is the broker's own delivery; records its execution. */
   claimOwnUserMessage(message: ObservedUserMessage): boolean
+  /** Steers a hook wrote into this message; each is claimed once. */
+  claimLandedSteers(text: string): LandedSteer[]
+  turnEnded(turnId: TurnId): void
 }
 
 export interface RolloutNormalizer {
@@ -53,6 +57,7 @@ export interface RolloutNormalizer {
   normalize(captured: CapturedRecord, publish?: boolean): NormalizeOutcome
   reset(): void
   lastNativeActivity(): string | undefined
+  currentTurnId(): TurnId | undefined
 }
 
 export function turnIdOf(payload: Record<string, unknown>): TurnId | undefined {
@@ -128,6 +133,38 @@ export function createRolloutNormalizer(deps: RolloutNormalizerDeps): RolloutNor
   function itemBelongsToThread(payload: Record<string, unknown>): boolean {
     const threadId = getString(payload, 'thread_id')
     return threadId === undefined || threadId === deps.threadId()
+  }
+
+  /** Hook text Codex added to the turn: the evidence that a steer landed. */
+  function normalizeLandedSteers(
+    captured: CapturedRecord,
+    responseItem: NonNullable<ReturnType<typeof codexResponseItemOf>>,
+    publish: boolean
+  ): NormalizeOutcome | undefined {
+    // The model may quote a marker; only text given to it is evidence.
+    if (getString(responseItem.payload, 'role') === 'assistant') return undefined
+    const steers = deps.claimLandedSteers(codexContentText(responseItem.payload['content']))
+    if (steers.length === 0) return undefined
+    const metadata = asCodexRecord(
+      responseItem.payload['internal_chat_message_metadata_passthrough']
+    )
+    const turnId = (getString(metadata ?? {}, 'turn_id') as TurnId | undefined) ?? currentTurnId
+    if (turnId === undefined) return undefined
+    if (publish) {
+      for (const { inputId, body } of steers) {
+        emit(
+          'user.message',
+          { content: body, role: 'user', turnId, inputId },
+          stampExtra(captured, turnId, inputId)
+        )
+        emit(
+          'submission.absorbed',
+          { submissionId: inputId, turnId },
+          stampExtra(captured, turnId, inputId)
+        )
+      }
+    }
+    return { disposition: 'normalized', detail: 'response_item:message carrying a steer' }
   }
 
   /** `custom_tool_call` / `_output`: the code-mode exec orchestration bracket. */
@@ -347,6 +384,7 @@ export function createRolloutNormalizer(deps: RolloutNormalizerDeps): RolloutNor
       )
     }
     if (currentTurnId === completedTurn) currentTurnId = undefined
+    deps.turnEnded(completedTurn)
   }
 
   // The branches deliberately mirror Codex's persisted EventMsg vocabulary so
@@ -359,6 +397,10 @@ export function createRolloutNormalizer(deps: RolloutNormalizerDeps): RolloutNor
       responseItem?.itemType === 'custom_tool_call_output'
     ) {
       return normalizeOrchestration(captured, responseItem, publish)
+    }
+    if (responseItem?.itemType === 'message') {
+      const landed = normalizeLandedSteers(captured, responseItem, publish)
+      if (landed !== undefined) return landed
     }
     const turnContextModel = codexTurnContextModel(line)
     if (turnContextModel !== undefined) {
@@ -445,6 +487,7 @@ export function createRolloutNormalizer(deps: RolloutNormalizerDeps): RolloutNor
           )
         }
         if (currentTurnId === abortedTurn) currentTurnId = undefined
+        deps.turnEnded(abortedTurn)
       }
     }
 
@@ -453,7 +496,12 @@ export function createRolloutNormalizer(deps: RolloutNormalizerDeps): RolloutNor
       : { disposition: 'state-only', detail: `event_msg:${payloadType}` }
   }
 
-  return { normalize, reset, lastNativeActivity: () => lastNativeActivity }
+  return {
+    normalize,
+    reset,
+    lastNativeActivity: () => lastNativeActivity,
+    currentTurnId: () => currentTurnId,
+  }
 }
 
 function stampExtra(

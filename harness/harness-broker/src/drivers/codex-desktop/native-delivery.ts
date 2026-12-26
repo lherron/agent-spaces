@@ -224,6 +224,12 @@ export function createNativeDelivery(deps: NativeDeliveryDeps) {
       clearWake()
     },
 
+    /** An input Codex holds and will start a turn for; an indeterminate one may never. */
+    nativeTurnPending(): boolean {
+      const attempt = attemptStore?.unresolved(installationKey)
+      return attempt !== undefined && attempt.state !== 'indeterminate'
+    },
+
     harnessLocalQueueDepth(): number {
       return attemptStore?.unresolved(installationKey) === undefined ? 0 : 1
     },

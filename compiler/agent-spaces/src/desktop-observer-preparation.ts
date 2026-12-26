@@ -250,7 +250,7 @@ export function buildCodexDesktopObserverDescriptor(request: CodexDesktopObserve
     expectedCapabilities: {
       input: {
         user: 'required',
-        steer: 'forbidden',
+        steer: 'required',
         appendContext: 'forbidden',
         localImages: 'forbidden',
         fileRefs: 'forbidden',
