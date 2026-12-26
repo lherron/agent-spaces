@@ -8,6 +8,10 @@ function isContinuationRow(row: string): boolean {
   return row === '' || row.startsWith('  ')
 }
 
+function isUpperRule(row: string): boolean {
+  return RULE.test(row) || TITLED_RULE.test(row)
+}
+
 /**
  * Input-box selector for Muse Code's TUI (spec §6.2).
  *
@@ -16,7 +20,9 @@ function isContinuationRow(row: string): boolean {
  * spaces, with the terminal cursor visible on one of them. The upper rule may
  * carry a title (`── Voice input …`) and background commands may follow the
  * lower rule. The box is empty when the cursor sits at column 2 of the `❯` row
- * and the remainder of that row is blank or a dim placeholder hint.
+ * and the remainder of that row is blank or a dim placeholder hint. A draft
+ * taller than the composer scrolls its `❯` row away, leaving continuation rows
+ * directly under the upper rule.
  */
 export const selectMuseInput: TmuxPaneInputSelector = (snapshot) => {
   const row = snapshot.line.trimEnd()
@@ -29,13 +35,16 @@ export const selectMuseInput: TmuxPaneInputSelector = (snapshot) => {
         top = y
         break
       }
+      if (isUpperRule(candidate) && y < snapshot.cursorY) {
+        top = y + 1
+        break
+      }
       if (!isContinuationRow(candidate)) break
     }
   }
   let prompt = false
   if (top > 0) {
-    const upper = lines[top - 1] ?? ''
-    if (RULE.test(upper) || TITLED_RULE.test(upper)) {
+    if (isUpperRule(lines[top - 1] ?? '')) {
       for (let y = snapshot.cursorY + 1; y < lines.length; y += 1) {
         const candidate = (lines[y] ?? '').trimEnd()
         if (RULE.test(candidate)) {
@@ -49,6 +58,7 @@ export const selectMuseInput: TmuxPaneInputSelector = (snapshot) => {
   const empty =
     prompt &&
     top === snapshot.cursorY &&
+    PROMPT_LINE.test(row) &&
     snapshot.cursorX === 2 &&
     (row === '❯' || snapshot.styledLine.includes('\x1b[2m') || /Tab queues|esc|to /.test(row))
   return {
