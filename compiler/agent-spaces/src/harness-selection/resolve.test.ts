@@ -27,6 +27,14 @@ describe('central harness selection catalog', () => {
   })
 
   test.each([
+    ['claude-code', 'claude'],
+    ['codex-cli', 'codex'],
+    ['muse-cli', 'muse'],
+  ] as const)('resolves frontend %s to %s, not its hrcpty sibling', (frontend, harness) => {
+    expect(catalogProcessImplementationForFrontend(frontend)?.harness).toBe(harness)
+  })
+
+  test.each([
     [
       'agent-harness',
       false,

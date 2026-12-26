@@ -66,11 +66,17 @@ export function catalogProcessImplementationForHarness(
  * Resolve a physical process implementation declared by the catalog. The
  * frontend is not a public harness alias: callers receive the harness selected
  * by the matching catalog entry and must preserve that exact identity.
+ *
+ * An hrcpty harness shares its base harness's frontend. The base harness is the
+ * one whose headless recipe the broker spawns itself, wherever it sits in the
+ * catalog.
  */
 export function catalogProcessImplementationForFrontend(
   frontend: string
 ): CatalogProcessImplementation | undefined {
   for (const harness of HARNESS_IDS) {
+    const { withoutPresentation } = definitionFor(harness).executionVariants
+    if (withoutPresentation.hosting.processExecution === 'supervisor-process') continue
     const implementation = catalogProcessImplementationForHarness(harness)
     if (implementation?.frontend === frontend) return implementation
   }
