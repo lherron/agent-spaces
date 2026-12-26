@@ -22,8 +22,10 @@ OPERATOR_DIRS = (Path.home() / ".config/muse", Path.home() / ".local/share/muse"
 
 
 def operator_files():
+    """Every operator file but the sign-in, which a seat refreshes through its link on purpose."""
     return {str(path): path.stat().st_mtime_ns
-            for root in OPERATOR_DIRS for path in root.rglob("*") if path.is_file()}
+            for root in OPERATOR_DIRS for path in root.rglob("*")
+            if path.is_file() and not path.name.startswith((".auth.json", "auth.json"))}
 
 
 def seconds_between(earlier, later):
@@ -86,6 +88,8 @@ class MuseAcceptance(SeatAcceptance):
         after = operator_files()
         changed = sorted(path for path in after if before.get(path) != after[path])
         assert not changed, changed
+        sign_in = Path(log.split("/data/muse/")[0]) / "config/muse/auth.json"
+        assert sign_in.readlink() == OPERATOR_DIRS[0] / "auth.json", sign_in
         self.save_state(directory=invocation["payload"]["cwd"], session=key)
         pty = (PTY_LOGS / f"{self.state['runtime']}.log").read_text()
         (self.gate_dir / "hrc-pty.log").write_text(pty)
