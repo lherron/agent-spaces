@@ -49,6 +49,7 @@ import { createDefaultClaudeCodeHrcptyDriver } from '../../../harness/harness-br
 import { createDefaultClaudeCodeTmuxDriver } from '../../../harness/harness-broker/src/drivers/claude-code-tmux/driver'
 import { createCodexAppServerDriver } from '../../../harness/harness-broker/src/drivers/codex-app-server/driver'
 import type { Driver } from '../../../harness/harness-broker/src/drivers/driver'
+import { createMuseCliHrcptyDriver } from '../../../harness/harness-broker/src/drivers/muse-cli-hrcpty/driver'
 import {
   resolveHrcptyBinary,
   startHrcptySupervisor,
@@ -101,6 +102,7 @@ export function buildMatrixDrivers(hookIpcDir: string): Driver[] {
     createDefaultClaudeCodeHrcptyDriver(hookIpcDir),
     createDefaultClaudeCodeTmuxDriver(hookIpcDir),
     createCodexAppServerDriver(),
+    createMuseCliHrcptyDriver(hookIpcDir),
   ]
 }
 
@@ -305,6 +307,13 @@ const REQUESTED: Record<string, RuntimeCompileRequest['requested']> = {
     reasoningEffort: 'medium',
     presentation: false,
   },
+  'muse-cli-hrcpty': {
+    harness: 'muse-hrcpty',
+    modelProvider: 'meta',
+    model: 'muse-wonder-1.0',
+    reasoningEffort: 'low',
+    presentation: true,
+  },
 }
 
 function allowPermissionPolicy(): BrokerPermissionPolicy {
@@ -424,7 +433,8 @@ async function compileProfile(
   fixture: Fixture,
   request: RuntimeCompileRequest
 ): Promise<CompiledExecution> {
-  if (kind === 'antigravity-cli-hrcpty' || kind === 'antigravity-acp') {
+  // raspd alone compiles these; the TypeScript compiler has no arm for them.
+  if (['antigravity-cli-hrcpty', 'antigravity-acp', 'muse-cli-hrcpty'].includes(kind)) {
     const socketPath =
       process.env['HRC_ASPD_SOCKET'] ?? join(homedir(), 'praesidium/var/aspd/run/aspd.sock')
     const client = await AspcUnixClient.connect({
@@ -710,6 +720,24 @@ export const ROW_RECIPES: Record<string, RowRecipe> = {
         hrcptyProbe() ?? {
           available: true,
           reason: `${agy.reason}, hrc-pty at ${resolveHrcptyBinary()}`,
+        }
+      )
+    },
+  }),
+  'muse-cli-hrcpty': compiledRecipe({
+    kind: 'muse-cli-hrcpty',
+    agentName: 'admission-muse',
+    terminal: 'hrcpty',
+    driver: (hookIpcDir) => createMuseCliHrcptyDriver(hookIpcDir),
+    probe: () => {
+      const muse = firstExisting([process.env['ASP_MUSE_PATH']]) ?? onPath('muse')
+      if (muse === undefined)
+        return { available: false, reason: 'muse binary not found (set ASP_MUSE_PATH)' }
+      return (
+        authProbe(join(homedir(), '.config/muse/auth.json'), 'muse') ??
+        hrcptyProbe() ?? {
+          available: true,
+          reason: `real muse at ${muse}, hrc-pty at ${resolveHrcptyBinary()}`,
         }
       )
     },

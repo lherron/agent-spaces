@@ -206,6 +206,24 @@ const EXPECTED_ROWS: readonly ExpectedRow[] = [
       },
     })
   ),
+  ...[false, true].map(
+    (presentation): ExpectedRow => ({
+      name: `muse-hrcpty / presentation=${presentation}`,
+      requested: { harness: 'muse-hrcpty', presentation },
+      expected: {
+        harness: 'muse-hrcpty',
+        modelProvider: 'meta',
+        model: 'muse-wonder-1.0',
+        presentation,
+        driver: 'muse-cli-hrcpty',
+        executionTransport: 'pty',
+        terminalRequired: true,
+        terminalHost: 'hrcpty',
+        processExecution: 'supervisor-process',
+        presentationFulfillment: 'intrinsic',
+      },
+    })
+  ),
   {
     name: 'codex / no presentation',
     requested: { harness: 'codex', presentation: false },
