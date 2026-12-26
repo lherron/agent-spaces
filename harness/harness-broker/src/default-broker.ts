@@ -16,6 +16,7 @@ import { createCodexAppServerDriver } from './drivers/codex-app-server/driver'
 import type { RendererLauncher } from './drivers/codex-app-server/renderer'
 import { createCodexDesktopDriver } from './drivers/codex-desktop/driver'
 import type { Driver } from './drivers/driver'
+import { createMuseCliHrcptyDriver } from './drivers/muse-cli-hrcpty/driver'
 import { createDefaultMuseCliTmuxDriver } from './drivers/muse-cli-tmux/driver'
 import { createMuseServeDriver } from './drivers/muse-serve/driver'
 import type { EventLedger } from './event-ledger'
@@ -106,6 +107,11 @@ export function createDefaultBroker(
       ),
       createAntigravityAcpDriver(options.hookIpcDir),
       createAntigravityHrcptyDriver(options.hookIpcDir, options.attachIdentity?.attachToken),
+      createMuseCliHrcptyDriver(
+        options.hookIpcDir,
+        options.tmuxHelperLauncher,
+        options.attachIdentity?.attachToken
+      ),
       ...(options.additionalDrivers?.map((createDriver) => createDriver()) ?? []),
     ],
     ...(onEvent !== undefined ? { onEvent } : {}),

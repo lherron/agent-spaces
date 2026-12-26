@@ -16,15 +16,10 @@ import {
   createAntigravityTranscript,
   framedUserRequest,
 } from '../antigravity-shared/transcript'
-import { createClaudeTranscriptWakeup } from '../claude-code-tmux/transcript-wakeup'
 import type { DriverContext } from '../driver'
 import { asRecord, getNumber, getString } from '../hook-json'
-import {
-  type TextSpan,
-  findSubstringSpans,
-  matchEmbeddedPrompts,
-  normalizePastedPrompt,
-} from '../prompt-normalize'
+import { normalizePastedPrompt, takeMatchingDeliveries } from '../prompt-normalize'
+import { createTranscriptWakeup } from '../transcript-wakeup'
 import type { AntigravityTitleSync } from './conversation-title'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { ANTIGRAVITY_DRIVER_KIND } from './launch'
@@ -57,26 +52,6 @@ type Turn = {
 
 // Same bound as Codex reasoning summaries: forensics evidence, not a stream.
 const MAX_REASONING_SUMMARY_CHARS = 4_096
-// Short embedded deliveries (e.g. "hi", "ok") require non-word boundaries so
-// ordinary words ("which", "thinking", "sushi") never falsely settle them.
-const MIN_UNBOUNDED_SUBSTRING_LEN = 12
-const WORD_CHAR = /[\p{L}\p{N}_]/u
-
-function isWordChar(ch: string | undefined): boolean {
-  return ch !== undefined && WORD_CHAR.test(ch)
-}
-
-function findAntigravityEmbeddedSpans(haystack: string, needle: string): TextSpan[] {
-  const spans = findSubstringSpans(haystack, needle)
-  if (needle.length >= MIN_UNBOUNDED_SUBSTRING_LEN) return spans
-  return spans.filter(([at, end]) => {
-    const before = at > 0 ? haystack[at - 1] : undefined
-    const after = end < haystack.length ? haystack[end] : undefined
-    const leftOk = !isWordChar(before) || !isWordChar(needle[0])
-    const rightOk = !isWordChar(after) || !isWordChar(needle[needle.length - 1])
-    return leftOk && rightOk
-  })
-}
 
 export { normalizePastedPrompt as normalizeAntigravityPrompt } from '../prompt-normalize'
 
@@ -106,7 +81,7 @@ export function createAntigravityHookEvents(options: {
   // seconds later. Watching the transcript emits rows as agy writes them, so a
   // prompt queued in that gap cannot overtake the answer. Hooks still drain.
   let watchedPath: string | undefined
-  const wakeup = createClaudeTranscriptWakeup({
+  const wakeup = createTranscriptWakeup({
     onChange: () => {
       if (!closed && active !== undefined) drainTranscript(active)
     },
@@ -145,48 +120,17 @@ export function createAntigravityHookEvents(options: {
   }
 
   function takePendingDeliveries(prompt: string | undefined): Delivery[] {
-    if (prompt === undefined) return []
-    const normalized = normalizePastedPrompt(prompt)
-    if (normalized.length === 0) return []
-    const exact = pendingDeliveries.filter((item) => item.normalized === normalized)
-    if (exact.length === 1) {
-      const matched = exact[0]
-      if (matched === undefined) return []
-      const index = pendingDeliveries.indexOf(matched)
-      if (index >= 0) pendingDeliveries.splice(index, 1)
-      return [matched]
-    }
-    if (exact.length > 1) {
+    return takeMatchingDeliveries(pendingDeliveries, prompt, ({ matchKind, candidateCount }) => {
       ctx.emit('diagnostic', {
         level: 'warn',
         source: 'driver',
         message:
-          'Antigravity prompt matches multiple identical pending deliveries; attribution left pending',
-        data: { matchKind: 'exact', candidateCount: exact.length },
+          matchKind === 'exact'
+            ? 'Antigravity prompt matches multiple identical pending deliveries; attribution left pending'
+            : 'Antigravity prompt matches multiple pending deliveries equally; attribution left pending',
+        data: { matchKind, candidateCount },
       })
-      return []
-    }
-    const embedded = matchEmbeddedPrompts({
-      haystack: normalized,
-      items: pendingDeliveries,
-      normalizedText: (item) => item.normalized,
-      findSpans: findAntigravityEmbeddedSpans,
     })
-    if (embedded === undefined) return []
-    if (embedded.ambiguous.length > 0) {
-      ctx.emit('diagnostic', {
-        level: 'warn',
-        source: 'driver',
-        message:
-          'Antigravity prompt matches multiple pending deliveries equally; attribution left pending',
-        data: { matchKind: 'contains', candidateCount: embedded.ambiguous.length },
-      })
-    }
-    for (const item of embedded.matched) {
-      const index = pendingDeliveries.indexOf(item)
-      if (index >= 0) pendingDeliveries.splice(index, 1)
-    }
-    return embedded.matched
   }
 
   function extraFor(rawType: string, turn?: Turn, provenance?: EventProvenance): EmitExtra {

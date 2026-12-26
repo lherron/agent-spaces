@@ -138,6 +138,17 @@ export {
   createMuseCliTmuxDriver,
 } from './drivers/muse-cli-tmux/driver'
 export type { MuseCliTmuxDriverOptions } from './drivers/muse-cli-tmux/driver'
+export { createMuseCliHrcptyDriver } from './drivers/muse-cli-hrcpty/driver'
+export { selectMuseInput } from './drivers/muse-cli-hrcpty/input-box'
+export { MUSE_CLI_HRCPTY_DRIVER_KIND } from './drivers/muse-cli-hrcpty/launch'
+export {
+  createMuseSessionLogNormalizer,
+  parseMuseSessionLine,
+} from './drivers/muse-session-log/log-events'
+export type {
+  MuseSessionLogNormalizer,
+  MuseSessionLogNormalizerOptions,
+} from './drivers/muse-session-log/log-events'
 export type { NoopDriverOptions } from './drivers/noop-driver'
 
 export type { ApplyInputResult, Driver, DriverContext, DriverStartResult } from './drivers/driver'

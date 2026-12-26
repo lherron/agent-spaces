@@ -99,6 +99,9 @@ export async function runBrokerCli(options: RunBrokerCliOptions): Promise<void> 
       './drivers/antigravity-cli-hrcpty/hook-bridge'
     )
     await runAntigravityHookBridgeCli(args.slice(1))
+  } else if (command === 'muse-hook') {
+    const { runMuseHookBridgeCli } = await import('./drivers/muse-cli-hrcpty/hook-bridge')
+    await runMuseHookBridgeCli(args.slice(1))
   } else if (command === 'claude-hook') {
     await runClaudeHookBridgeCli(args.slice(1))
   } else if (command === 'claude-hook-decision') {

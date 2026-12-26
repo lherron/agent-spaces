@@ -195,6 +195,14 @@ export const MUSE_CLI_TMUX_AUTHORITY: EvidenceAuthorityMatrix = {
 }
 
 /**
+ * Muse CLI under hrc-pty (T-17472). The session log owns continuation,
+ * turn-bracket, conversation, tool and usage — identical to
+ * {@link MUSE_CLI_TMUX_AUTHORITY}; hooks answer mail questions and bind the
+ * session id, owning nothing in the event stream.
+ */
+export const MUSE_CLI_HRCPTY_AUTHORITY: EvidenceAuthorityMatrix = MUSE_CLI_TMUX_AUTHORITY
+
+/**
  * Codex desktop observer. The desktop rollout is the sole authority for work
  * that actually ran; the broker owns admission and observer lifecycle only.
  */

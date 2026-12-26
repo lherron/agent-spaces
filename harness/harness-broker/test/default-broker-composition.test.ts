@@ -30,6 +30,7 @@ describe('composable broker CLI', () => {
       'claude-code-hrcpty',
       'antigravity-acp',
       'antigravity-cli-hrcpty',
+      'muse-cli-hrcpty',
       'noop-driver',
     ])
     for (const retiredDriver of ['codex-cli-tmux', 'pi-tui-tmux', 'pi-sdk']) {

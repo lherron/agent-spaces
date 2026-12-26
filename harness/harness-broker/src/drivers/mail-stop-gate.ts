@@ -78,7 +78,7 @@ export async function queryMailStopDecision(
 export async function queryMailHintDecision(
   hookData: unknown,
   env: Record<string, string | undefined>,
-  event: 'PostToolUse' | 'PreInvocation' = 'PostToolUse'
+  event: 'PostToolUse' | 'PreInvocation' | 'UserPromptSubmit' = 'PostToolUse'
 ): Promise<MailHintDecision | undefined> {
   if (getHookEventName(hookData) !== event) {
     return undefined

@@ -195,8 +195,18 @@ describe('tool calls', () => {
     )
   })
 
-  test('effect terminal without a result still closes the call', () => {
+  test('effect terminal does not emit a duplicate empty completion before the result row', () => {
     const events = normalize([
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: RUN,
+        event: {
+          kind: 'assistant_tool_calls_committed',
+          message_id: 'msg_2',
+          response_id: 'resp_1',
+          tool_calls: [{ id: 'fc_1', call_id: CALL, name: 'search', args: '{}' }],
+        },
+      }),
       flat('tool_batch.effect.started', {
         kind: 'tool_batch_effect',
         run_id: RUN,
@@ -212,10 +222,22 @@ describe('tool calls', () => {
         run_id: RUN,
         record: { kind: 'terminal', effect_id: 'eff_1', call_id: CALL, tool_name: 'search' },
       }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: RUN,
+        event: {
+          kind: 'tool_result_batch_committed',
+          batch_id: 'msg_2',
+          results: [{ tool_call_index: 0, tool_call_id: CALL, text: 'found it' }],
+        },
+      }),
     ])
     const completed = events.filter((e) => e.type === 'tool.call.completed')
     expect(completed).toHaveLength(1)
     expect((completed[0]?.payload as { name?: string }).name).toBe('search')
+    expect((completed[0]?.payload as { result?: { output?: string } }).result?.output).toBe(
+      'found it'
+    )
   })
 })
 
@@ -264,8 +286,10 @@ describe('interrupt and steer', () => {
     )
   })
 
-  test('user_steer inbox items ride the running turn as user messages; other inbox sources emit nothing', () => {
-    const events = normalize([
+  test('queued user_steer is reported when drained onto the target run; an interrupt moves it to the next turn', () => {
+    const NEXT_RUN = 'run_22222222-2222-4222-8222-222222222222'
+    // Drained into the running turn: user.message rides RUN on inbox_item_drained, not inbox_item_queued.
+    const sameTurn = normalize([
       flat('runtime.session', {
         kind: 'run',
         run_id: RUN,
@@ -283,22 +307,121 @@ describe('interrupt and steer', () => {
           disposition: 'steer',
         },
       }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: RUN,
+        event: {
+          kind: 'inbox_item_drained',
+          item_id: 'item_1',
+          drain_target_run_stream: { kind: 'run', id: RUN },
+          delivery_snapshot: {
+            source: { source: 'user_steer' },
+            body: 'hurry',
+            payload: { prompt: 'hurry' },
+            disposition: 'steer',
+          },
+        },
+      }),
     ])
-    const user = events.filter((e) => e.type === 'user.message')
-    // One from the turn open, one from the steer.
-    expect(user).toHaveLength(2)
-    expect((user[1]?.payload as { content?: string }).content).toBe('hurry')
-    expect<string | undefined>(user[1]?.turnId).toBe(RUN)
+    const sameTurnUser = sameTurn.filter((e) => e.type === 'user.message')
+    expect(sameTurnUser).toHaveLength(2)
+    expect((sameTurnUser[1]?.payload as { content?: string }).content).toBe('hurry')
+    expect<string | undefined>(sameTurnUser[1]?.turnId).toBe(RUN)
 
-    // A non-steer inbox source (background) emits nothing.
+    // Interrupted turn followed by the queued message draining into its own turn with empty started.prompt.
+    const nextTurn = normalize([
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: RUN,
+        event: { kind: 'started', prompt: 'slow' },
+      }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: RUN,
+        event: {
+          kind: 'inbox_item_queued',
+          source: { source: 'user_steer' },
+          body: 'queued follow-up',
+          payload: { prompt: 'queued follow-up' },
+          disposition: 'steer',
+        },
+      }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: RUN,
+        event: { kind: 'terminal', terminal: 'cancelled', reason: 'cancelled' },
+      }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: NEXT_RUN,
+        event: {
+          kind: 'inbox_item_drained',
+          item_id: 'item_2',
+          drain_target_run_stream: { kind: 'run', id: NEXT_RUN },
+          delivery_snapshot: {
+            source: { source: 'user_steer' },
+            body: 'queued follow-up',
+            payload: { prompt: 'queued follow-up' },
+            disposition: 'steer',
+          },
+        },
+      }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: NEXT_RUN,
+        event: { kind: 'started', prompt: '' },
+      }),
+    ])
+    expect<Array<string | undefined>>(
+      nextTurn.filter((e) => e.type === 'turn.interrupted').map((e) => e.turnId)
+    ).toEqual([RUN])
+    const started = nextTurn.filter((e) => e.type === 'turn.started')
+    expect(started).toHaveLength(2)
+    expect((started[1]?.payload as { prompt?: string }).prompt).toBe('queued follow-up')
+    const userMsgs = nextTurn.filter((e) => e.type === 'user.message')
+    expect(
+      userMsgs.map((e) => ({
+        turnId: e.turnId as string | undefined,
+        content: (e.payload as { content?: string }).content,
+      }))
+    ).toEqual([
+      { turnId: RUN, content: 'slow' },
+      { turnId: NEXT_RUN, content: 'queued follow-up' },
+    ])
+
+    // Background wake opens its own turn without a user.message.
     const background = normalize([
       flat('runtime.session', {
         kind: 'run',
         run_id: RUN,
-        event: { kind: 'inbox_item_queued', source: { source: 'background' }, body: 'x' },
+        event: {
+          kind: 'inbox_item_queued',
+          source: { source: 'background_task_terminal' },
+          body: 'bg output',
+        },
+      }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: NEXT_RUN,
+        event: { kind: 'started', prompt: '' },
+      }),
+      flat('runtime.session', {
+        kind: 'run',
+        run_id: NEXT_RUN,
+        event: {
+          kind: 'inbox_item_drained',
+          drain_target_run_stream: { kind: 'run', id: NEXT_RUN },
+          delivery_snapshot: {
+            source: { source: 'background_task_terminal' },
+            body: 'bg output',
+          },
+        },
       }),
     ])
-    expect(background).toHaveLength(0)
+    expect<Array<string | undefined>>(
+      background.filter((e) => e.type === 'turn.started').map((e) => e.turnId)
+    ).toEqual([NEXT_RUN])
+    expect(background.filter((e) => e.type === 'user.message')).toHaveLength(0)
   })
 })
 

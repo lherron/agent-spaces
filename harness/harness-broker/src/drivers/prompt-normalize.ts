@@ -183,3 +183,71 @@ export function matchEmbeddedPrompts<T>(options: {
     ambiguous,
   }
 }
+
+// Short embedded deliveries (e.g. "hi", "ok") require non-word boundaries so
+// ordinary words ("which", "thinking", "sushi") never falsely settle them.
+const MIN_UNBOUNDED_SUBSTRING_LEN = 12
+const WORD_CHAR = /[\p{L}\p{N}_]/u
+
+function isWordChar(ch: string | undefined): boolean {
+  return ch !== undefined && WORD_CHAR.test(ch)
+}
+
+export function findBoundedSubstringSpans(haystack: string, needle: string): TextSpan[] {
+  const spans = findSubstringSpans(haystack, needle)
+  if (needle.length >= MIN_UNBOUNDED_SUBSTRING_LEN) return spans
+  return spans.filter(([at, end]) => {
+    const before = at > 0 ? haystack[at - 1] : undefined
+    const after = end < haystack.length ? haystack[end] : undefined
+    const leftOk = !isWordChar(before) || !isWordChar(needle[0])
+    const rightOk = !isWordChar(after) || !isWordChar(needle[needle.length - 1])
+    return leftOk && rightOk
+  })
+}
+
+export type PendingDeliveryAmbiguity = {
+  matchKind: 'exact' | 'contains'
+  candidateCount: number
+}
+
+/**
+ * Consume matching pending deliveries for an observed prompt: exact normalized
+ * match first, then disjoint embedded spans (with word-boundary guards for
+ * short strings). Matched entries are spliced out of `pending`.
+ */
+export function takeMatchingDeliveries<T extends { normalized: string }>(
+  pending: T[],
+  prompt: string | undefined,
+  onAmbiguous?: (info: PendingDeliveryAmbiguity) => void
+): T[] {
+  if (prompt === undefined) return []
+  const normalized = normalizePastedPrompt(prompt)
+  if (normalized.length === 0) return []
+  const exact = pending.filter((item) => item.normalized === normalized)
+  if (exact.length === 1) {
+    const matched = exact[0]
+    if (matched === undefined) return []
+    const index = pending.indexOf(matched)
+    if (index >= 0) pending.splice(index, 1)
+    return [matched]
+  }
+  if (exact.length > 1) {
+    onAmbiguous?.({ matchKind: 'exact', candidateCount: exact.length })
+    return []
+  }
+  const embedded = matchEmbeddedPrompts({
+    haystack: normalized,
+    items: pending,
+    normalizedText: (item) => item.normalized,
+    findSpans: findBoundedSubstringSpans,
+  })
+  if (embedded === undefined) return []
+  if (embedded.ambiguous.length > 0) {
+    onAmbiguous?.({ matchKind: 'contains', candidateCount: embedded.ambiguous.length })
+  }
+  for (const item of embedded.matched) {
+    const index = pending.indexOf(item)
+    if (index >= 0) pending.splice(index, 1)
+  }
+  return embedded.matched
+}
