@@ -1,14 +1,17 @@
 import { expect, test } from 'bun:test'
-import { watch } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import type { FSWatcher } from 'node:fs'
 import { createClaudeTranscriptWakeup } from '../../../src/drivers/claude-code-tmux/transcript-wakeup'
 
 test('a silent watcher still drains early writes and stops on close', async () => {
   let reads = 0
+  let closes = 0
   let notify: (() => void) | undefined
   const wakeup = createClaudeTranscriptWakeup({
-    watch(path, options, listener) {
+    // A double: arming a real macOS watcher can block for seconds on a loaded host.
+    watch(_path, _options, listener) {
       notify = listener
-      return watch(path, options, () => {})
+      return Object.assign(new EventEmitter(), { close: () => closes++ }) as unknown as FSWatcher
     },
     onChange() {
       reads++
@@ -25,6 +28,7 @@ test('a silent watcher still drains early writes and stops on close', async () =
   } finally {
     wakeup.close()
   }
+  expect(closes).toBe(1)
   const atClose = reads
   notify?.()
   await Bun.sleep(1100)
