@@ -10,6 +10,7 @@
 //!       auth.json -> <operator_home>/.config/muse/auth.json
 //!     config/<entry> -> <operator_home>/.config/<entry>       (everything except `muse`)
 //!     data/muse/                                              (seat's own sessions & memory)
+//!       feature-config -> <operator_home>/.local/share/muse/feature-config
 //!     data/<entry> -> <operator_home>/.local/share/<entry>    (everything except `muse`)
 //!
 //! Safety invariant for operator links:
@@ -111,9 +112,17 @@ fn prepare_home_contents(
         &format!("{}\n", settings.to_json_pretty()),
     )?;
 
-    sync_auth_link(
+    sync_operator_link(
         &operator_home.join(".config").join("muse").join("auth.json"),
         Path::new(&config_muse).join("auth.json").as_path(),
+    )?;
+    // Muse picks a session's tools before it downloads Meta's feature switches,
+    // so a home without them starts on built-in defaults that lack video.
+    let operator_features = operator_home.join(".local/share/muse/feature-config");
+    fs::create_dir_all(&operator_features).map_err(io_fwd)?;
+    sync_operator_link(
+        &operator_features,
+        Path::new(&data_muse).join("feature-config").as_path(),
     )?;
 
     sync_operator_links(
@@ -159,17 +168,17 @@ fn build_settings(mcp_servers: J, hooks: J) -> J {
     ])
 }
 
-/// Maintain `<seat>/config/muse/auth.json` as a symlink to the operator's
-/// `~/.config/muse/auth.json` without ever overwriting or removing a real file.
-fn sync_auth_link(operator_auth: &Path, seat_auth: &Path) -> Result<(), Fwd> {
-    let operator_present = fs::metadata(operator_auth).is_ok();
-    match fs::symlink_metadata(seat_auth) {
+/// Maintain `seat_path` as a symlink to `operator_path` without ever
+/// overwriting or removing a real file or directory.
+fn sync_operator_link(operator_path: &Path, seat_path: &Path) -> Result<(), Fwd> {
+    let operator_present = fs::metadata(operator_path).is_ok();
+    match fs::symlink_metadata(seat_path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             if !operator_present {
-                fs::remove_file(seat_auth).map_err(io_fwd)?;
-            } else if fs::read_link(seat_auth).ok().as_deref() != Some(operator_auth) {
-                fs::remove_file(seat_auth).map_err(io_fwd)?;
-                symlink(operator_auth, seat_auth).map_err(io_fwd)?;
+                fs::remove_file(seat_path).map_err(io_fwd)?;
+            } else if fs::read_link(seat_path).ok().as_deref() != Some(operator_path) {
+                fs::remove_file(seat_path).map_err(io_fwd)?;
+                symlink(operator_path, seat_path).map_err(io_fwd)?;
             }
         }
         Ok(_) => {
@@ -177,7 +186,7 @@ fn sync_auth_link(operator_auth: &Path, seat_auth: &Path) -> Result<(), Fwd> {
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             if operator_present {
-                symlink(operator_auth, seat_auth).map_err(io_fwd)?;
+                symlink(operator_path, seat_path).map_err(io_fwd)?;
             }
         }
         Err(err) => return Err(io_fwd(err)),
@@ -356,6 +365,10 @@ mod tests {
         assert_eq!(
             fs::read_link(seat.join("config/muse/auth.json")).unwrap(),
             operator.join(".config/muse/auth.json")
+        );
+        assert_eq!(
+            fs::read_link(seat.join("data/muse/feature-config")).unwrap(),
+            operator.join(".local/share/muse/feature-config")
         );
         assert!(fs::symlink_metadata(seat.join("data/nvim")).unwrap().file_type().is_symlink());
         assert!(!fs::symlink_metadata(seat.join("data/muse")).unwrap().file_type().is_symlink());
