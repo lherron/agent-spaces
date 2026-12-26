@@ -95,6 +95,9 @@ pub(super) fn path_filter_scope(plan: &Plan) -> String {
         Launch::Antigravity { ref seat_key, .. } => {
             return super::antigravity::runtime_home::artifact_scope(&plan.asp_home, seat_key);
         }
+        Launch::Muse { ref seat_key, .. } => {
+            return super::muse::runtime_home::artifact_scope(&plan.asp_home, seat_key);
+        }
         Launch::Codex { .. } => plan.handle.project_id.as_deref().unwrap_or_default(),
         Launch::Claude { .. } => plan
             .identity

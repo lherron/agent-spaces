@@ -70,6 +70,11 @@ pub(super) enum Launch {
         defaults: CodexDefaults,
         path: String,
     },
+    Muse {
+        path: String,
+        seat_key: String,
+        hook_bin_dir: String,
+    },
 }
 
 /// Harness defaults resolved before bundle reads and binary detection.
@@ -77,6 +82,7 @@ enum LaunchDefaults {
     Antigravity { remote: bool },
     Claude(ClaudeDefaults),
     Codex(CodexDefaults),
+    Muse,
 }
 
 /// The placement facts every stage reads.
@@ -229,7 +235,7 @@ fn classify_with(
     let claude = provisioning::claude_defaults(&profile, project_target);
     let defaults = match selection.harness {
         Harness::Antigravity => {
-            if !super::antigravity::bypass_enabled(&src.req, claude.yolo) {
+            if !super::seat_home::bypass_enabled(&src.req, claude.yolo) {
                 return Err(fwd(crate::reason!("antigravity_permission_mode_unsupported")).into());
             }
             LaunchDefaults::Antigravity {
@@ -249,6 +255,12 @@ fn classify_with(
             project_target,
             claude.yolo,
         )?),
+        Harness::Muse => {
+            if !super::seat_home::bypass_enabled(&src.req, claude.yolo) {
+                return Err(fwd(crate::reason!("muse_permission_mode_unsupported")).into());
+            }
+            LaunchDefaults::Muse
+        }
     };
     let resolved_bundle = bundle_audit::resolved_bundle(&BundleInput {
         placement: &src.placement,
@@ -308,10 +320,12 @@ fn classify_with(
         &agent_root,
         src.project_root.as_deref(),
         &registry,
-        if harness == Harness::Antigravity {
-            s(selection.selection.get("harness")).unwrap_or(super::antigravity::HARNESS_ID)
-        } else {
-            super::bundle_publish::DEFAULT_HARNESS
+        match harness {
+            Harness::Antigravity => {
+                s(selection.selection.get("harness")).unwrap_or(super::antigravity::HARNESS_ID)
+            }
+            Harness::Muse => super::muse::HARNESS_ID,
+            _ => super::bundle_publish::DEFAULT_HARNESS,
         },
     )?;
     let codex_options = provisioning::fingerprint_codex_options(
@@ -380,10 +394,10 @@ fn classify_with(
     let launch = match defaults {
         LaunchDefaults::Antigravity { remote } => Launch::Antigravity {
             path: launch_path,
-            seat_key: super::antigravity::runtime_home::seat_key(&src.placement)
+            seat_key: super::seat_home::seat_key(&src.placement)
                 .unwrap_or_else(|| bundle_identity.clone()),
             hooks: super::antigravity::hooks::bridge(selection.antigravity_acp()),
-            hook_bin_dir: release_binding::antigravity_hook_bin_dir(
+            hook_bin_dir: release_binding::hook_bin_dir(
                 release,
                 if selection.antigravity_acp() {
                     super::antigravity::ACP_DRIVER
@@ -401,6 +415,12 @@ fn classify_with(
         LaunchDefaults::Codex(defaults) => Launch::Codex {
             defaults,
             path: launch_path,
+        },
+        LaunchDefaults::Muse => Launch::Muse {
+            path: launch_path,
+            seat_key: super::seat_home::seat_key(&src.placement)
+                .unwrap_or_else(|| bundle_identity.clone()),
+            hook_bin_dir: release_binding::hook_bin_dir(release, super::muse::DRIVER)?,
         },
     };
     phases.lap("statusline");
@@ -453,6 +473,8 @@ fn detect_harness(selection: &Selection) -> Result<String, Fwd> {
             }
             codex::discovery::detect()
         }
+        Harness::Muse => super::muse::find_binary(super::util::exec_environment())
+            .ok_or_else(|| fwd(crate::reason!("muse_not_found"))),
     }
 }
 
@@ -562,6 +584,7 @@ fn plan_identity(placement: &J, handle: &Handle, harness: Harness) -> J {
                 Harness::Claude => "claude-code",
                 Harness::Codex => "codex-cli",
                 Harness::Antigravity => super::antigravity::FRONTEND,
+                Harness::Muse => super::muse::FRONTEND,
             }),
         ),
     ])

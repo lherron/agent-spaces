@@ -91,6 +91,20 @@ pub fn observe(request: &J) -> Answer {
         };
         return Answer::Result(success(requested, native, native, diagnostics, env));
     }
+    if matches!(requested, "muse" | "muse-hrcpty") {
+        let native = if crate::compile::muse::find_binary(env).is_some() {
+            State::Present
+        } else {
+            diagnostics.push(Diagnostic {
+                code: "muse_not_found",
+                probe: "path",
+                message: "muse was not found on PATH".into(),
+                candidate: None,
+            });
+            State::Absent
+        };
+        return Answer::Result(success(requested, native, native, diagnostics, env));
+    }
     if matches!(requested, "codex" | "codex-hrcpty") {
         let (native, preparation) = match observe_codex(&mut diagnostics, env) {
             Ok(states) => states,
@@ -98,11 +112,7 @@ pub fn observe(request: &J) -> Answer {
         };
         return Answer::Result(success(requested, native, preparation, diagnostics, env));
     }
-    let command = if matches!(requested, "claude" | "claude-hrcpty") {
-        find_command("ASP_CLAUDE_PATH", "claude", env)
-    } else {
-        find_command("ASP_MUSE_PATH", "muse", env)
-    };
+    let command = find_command("ASP_CLAUDE_PATH", "claude", env);
     let Some(command) = command else {
         return Answer::Result(success(
             requested,
@@ -589,6 +599,7 @@ fn credentials(harness: &str, env: &Env) -> J {
         "claude" => Some(join(&[&home, ".claude.json"])),
         "codex" | "codex-hrcpty" if set("OPENAI_API_KEY") => None,
         "codex" | "codex-hrcpty" => Some(join(&[&home, ".codex", "auth.json"])),
+        "muse" | "muse-hrcpty" => Some(join(&[&home, ".config", "muse", "auth.json"])),
         _ => return fact("present", "credentials_not_required"),
     };
     let Some(path) = path else {
@@ -618,7 +629,7 @@ fn success(
 ) -> J {
     let provider = match requested {
         "claude" | "claude-hrcpty" => "anthropic",
-        "muse" => "meta",
+        "muse" | "muse-hrcpty" => "meta",
         "antigravity" | "antigravity-hrcpty" => "google",
         _ => "openai-codex",
     };
@@ -703,6 +714,11 @@ mod tests {
             credentials("codex-hrcpty", &with_key),
             credentials("codex", &with_key)
         );
+        assert_eq!(
+            credentials("muse-hrcpty", &env),
+            fact("absent", "credentials_missing")
+        );
+        assert_eq!(credentials("muse", &env), credentials("muse-hrcpty", &env));
     }
 
     #[test]

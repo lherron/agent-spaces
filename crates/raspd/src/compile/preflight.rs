@@ -23,6 +23,22 @@ pub(super) fn preflight(plan: &Plan) -> Result<(), Fwd> {
             return Err(fwd_at(crate::reason!("agent_var_dirs"), dir));
         }
     }
+    if matches!(plan.launch, Launch::Muse { .. }) {
+        let prompt_len = plan
+            .system_prompt
+            .as_ref()
+            .and_then(|sp| sp.prompt.as_deref())
+            .map_or(0, str::len);
+        if prompt_len > super::muse::MAX_AGENTS_MD_BYTES {
+            return Err(fwd_at(
+                crate::reason!("muse_system_prompt_too_large"),
+                format!(
+                    "{prompt_len} bytes exceeds limit {}",
+                    super::muse::MAX_AGENTS_MD_BYTES
+                ),
+            ));
+        }
+    }
     if matches!(plan.launch, Launch::Codex { .. }) {
         broker_permission_policy(
             plan.req

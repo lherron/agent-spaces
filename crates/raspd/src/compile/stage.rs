@@ -32,6 +32,7 @@ pub fn stage_space(plan: &SpacePlan, asp_home: &str, harness: Harness) -> Result
         Harness::Antigravity => super::antigravity::plugins::stage_space(plan, &dir)?,
         Harness::Codex => super::codex::space::materialize_space(plan, &dir)?,
         Harness::Claude => super::claude_plugin::materialize_space(plan, &dir)?,
+        Harness::Muse => super::muse::bundle::stage_space(plan, &dir)?,
     }
     Ok(Artifact {
         space_key: plan.input.key.clone(),

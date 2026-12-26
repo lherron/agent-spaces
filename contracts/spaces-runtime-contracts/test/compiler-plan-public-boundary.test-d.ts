@@ -4,6 +4,7 @@ import type {
   CompiledRuntimePlan,
   CompiledRuntimePlanRecord,
   HarnessId,
+  MUSE_HRCPTY_MODEL_IDS,
   RuntimeCompileRequest,
   RuntimeCompileResponse,
   RuntimeHrcptyMetadata,
@@ -58,6 +59,7 @@ type _HarnessIdIsClosed = Expect<
     | 'codex-hrcpty'
     | 'antigravity-hrcpty'
     | 'antigravity'
+    | 'muse-hrcpty'
     | 'muse'
   >
 >
@@ -66,6 +68,13 @@ type _AntigravityModelsUseBaseSlugs = Expect<
   Equal<
     typeof ANTIGRAVITY_MODEL_IDS,
     readonly ['gemini-4-neon', 'gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-helium']
+  >
+>
+
+type _MuseHrcptyModelsUseBaseSlugs = Expect<
+  Equal<
+    typeof MUSE_HRCPTY_MODEL_IDS,
+    readonly ['muse-wonder-1.0', 'muse-ember-1.1', 'muse-spark-1.3']
   >
 >
 

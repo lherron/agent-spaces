@@ -21,6 +21,7 @@ enum Provider {
     Codex,
     Claude,
     Antigravity,
+    Muse,
     Unknown,
     Unsupported,
 }
@@ -31,6 +32,7 @@ fn normalize_provider(provider: &str) -> Provider {
         "codex" | "codex-cli" | "openai-codex" | "openai/codex-cli" => Provider::Codex,
         "anthropic" | "claude" | "claude-code" | "claude-code-cli" => Provider::Claude,
         "google" => Provider::Antigravity,
+        "meta" | "muse" => Provider::Muse,
         "openai" => Provider::Unknown,
         _ => Provider::Unsupported,
     }
@@ -71,7 +73,7 @@ fn success(requested: J, format: &str, basis: &str, artifact: J, diagnostics: Ve
         ("requested".into(), requested),
     ];
     if let Some(J::Str(p)) = &provider
-        && (matches!(p.as_str(), "anthropic" | "openai" | "google"))
+        && (matches!(p.as_str(), "anthropic" | "openai" | "google" | "meta"))
     {
         fields.push(("executionProvider".into(), J::str(p)));
     }
@@ -100,6 +102,7 @@ fn driver_format(driver: Option<&J>) -> Option<&'static str> {
             "codex-app-server" | "codex-cli-tmux" => Some("codex"),
             "claude-code-tmux" | "claude-code-hrcpty" => Some("claude"),
             "antigravity-acp" | "antigravity-cli-hrcpty" => Some("antigravity"),
+            "muse-cli-hrcpty" | "muse-cli-tmux" | "muse-serve" => Some("muse"),
             _ => None,
         },
         _ => None,
@@ -134,6 +137,7 @@ fn resolve_format(continuation: &J, frozen: Option<&J>) -> String {
         Provider::Codex => "codex",
         Provider::Claude => "claude",
         Provider::Antigravity => "antigravity",
+        Provider::Muse => "muse",
         Provider::Unknown | Provider::Unsupported => "unknown",
     }
     .into()
@@ -250,6 +254,55 @@ fn scan_codex(codex_home: &str, key: &str) -> Probe {
     Probe::Missing
 }
 
+/// Muse session logs live at `<home>/data/muse/sessions/YYYY/MM/DD/<session id>/session.jsonl`.
+fn scan_muse(home: &str, key: &str) -> Probe {
+    let sessions = join(&[home, "data", "muse", "sessions"]);
+    let mut pending = vec![(sessions.clone(), 0usize)];
+    let mut scanned = 0usize;
+    while let Some((path, depth)) = pending.pop() {
+        let entries = match std::fs::read_dir(&path) {
+            Ok(entries) => entries,
+            Err(e) => {
+                return if path == sessions && not_found(&e) {
+                    Probe::Missing
+                } else {
+                    Probe::Unknown
+                };
+            }
+        };
+        let mut listed = vec![];
+        for entry in entries {
+            let Ok(entry) = entry else {
+                return Probe::Unknown;
+            };
+            let Ok(file_type) = entry.file_type() else {
+                return Probe::Unknown;
+            };
+            listed.push((entry.file_name().to_string_lossy().into_owned(), file_type));
+        }
+        scanned += listed.len();
+        if scanned > CODEX_SCAN_MAX_ENTRIES {
+            return Probe::Unknown;
+        }
+        for (name, file_type) in listed {
+            if !file_type.is_dir() {
+                continue;
+            }
+            if name == key {
+                match stat_path(&join(&[&path, &name, "session.jsonl"])) {
+                    Probe::Present => return Probe::Present,
+                    Probe::Unknown => return Probe::Unknown,
+                    Probe::Missing => continue,
+                }
+            }
+            if depth + 1 <= 3 {
+                pending.push((join(&[&path, &name]), depth + 1));
+            }
+        }
+    }
+    Probe::Missing
+}
+
 /// Claude's project directory name for `cwd`: every UTF-16 unit outside
 /// `[a-zA-Z0-9]` becomes `-`.
 fn encode_claude_project_path(path: &str) -> String {
@@ -313,6 +366,7 @@ pub fn observe(request: &J, env: &Env) -> Answer {
     if (normalized == Provider::Claude && format != "claude")
         || (normalized == Provider::Codex && format != "codex")
         || (normalized == Provider::Antigravity && format != "antigravity")
+        || (normalized == Provider::Muse && format != "muse")
     {
         return Answer::Result(failure(
             "incompatible",
@@ -388,7 +442,7 @@ pub fn observe(request: &J, env: &Env) -> Answer {
             let recorded = historical.and_then(|h| h.get("recordedPlacement"));
             let derived = recorded
                 .and_then(|r| r.get("placement"))
-                .and_then(crate::compile::antigravity::runtime_home::seat_key)
+                .and_then(crate::compile::seat_home::seat_key)
                 .and_then(|seat_key| {
                     let asp_home = at(recorded, &["aspHome"])
                         .and_then(J::as_str)
@@ -414,6 +468,59 @@ pub fn observe(request: &J, env: &Env) -> Answer {
                         state("unknown", "home_unresolved"),
                         vec![],
                     );
+                }
+            }
+        }
+        "muse" => {
+            if key.is_empty() || key == "." || key == ".." || key.contains('/') {
+                return Answer::Result(failure(
+                    "incompatible",
+                    "evidence_invalid",
+                    "Invalid Muse session key",
+                ));
+            }
+            let frozen_home = absolute_string(at(
+                frozen,
+                &[
+                    "startRequest",
+                    "spec",
+                    "process",
+                    "lockedEnv",
+                    crate::compile::muse::HOME_ENV,
+                ],
+            ));
+            if let Some(home) = frozen_home {
+                return ok(
+                    "muse",
+                    "frozen-home",
+                    artifact_state(scan_muse(home, key)),
+                    vec![],
+                );
+            }
+            let recorded = historical.and_then(|h| h.get("recordedPlacement"));
+            let derived = recorded
+                .and_then(|r| r.get("placement"))
+                .and_then(crate::compile::seat_home::seat_key)
+                .and_then(|seat_key| {
+                    let asp_home = at(recorded, &["aspHome"])
+                        .and_then(J::as_str)
+                        .map(str::to_owned)
+                        .or_else(|| env.get("ASP_HOME").map(str::to_owned))?;
+                    Some(crate::compile::muse::runtime_home::home_path(
+                        &asp_home, &seat_key,
+                    ))
+                });
+            match derived {
+                Some(home) => {
+                    return ok(
+                        "muse",
+                        "recorded-placement-rule",
+                        artifact_state(scan_muse(&home, key)),
+                        vec![],
+                    );
+                }
+                None => {
+                    return ok("muse", "none", state("unknown", "home_unresolved"), vec![]);
                 }
             }
         }

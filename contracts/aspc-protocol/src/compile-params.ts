@@ -33,6 +33,7 @@ const HARNESS_IDS = [
   'codex-hrcpty',
   'antigravity-hrcpty',
   'antigravity',
+  'muse-hrcpty',
   'muse',
 ] as const
 const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const

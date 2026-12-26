@@ -43,6 +43,7 @@ pub(super) fn prepare(
         "claude" | "claude-hrcpty" => "anthropic",
         "codex" | "codex-hrcpty" => "openai-codex",
         "antigravity" | "antigravity-hrcpty" => "google",
+        "muse-hrcpty" => "meta",
         _ => return Err(fwd_at(crate::reason!("inspect_harness"), harness.into())),
     };
     let paths = evaluation_context.get("paths").ok_or_else(invalid_params)?;
@@ -314,7 +315,7 @@ fn compile_request(
                     ]),
                 ),
             ]);
-            if matches!(harness, "antigravity" | "antigravity-hrcpty") {
+            if matches!(harness, "antigravity" | "antigravity-hrcpty" | "muse-hrcpty") {
                 policy.remove("permissionPolicy");
             }
             policy

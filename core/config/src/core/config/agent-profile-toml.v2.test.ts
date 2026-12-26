@@ -148,6 +148,7 @@ status_line = ["model", "cwd"]
       'codex-hrcpty',
       'antigravity-hrcpty',
       'antigravity',
+      'muse-hrcpty',
       'muse',
     ]) {
       expect(

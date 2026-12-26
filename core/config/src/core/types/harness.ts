@@ -37,6 +37,7 @@ export const HARNESS_IDS: readonly HarnessId[] = [
   'codex-hrcpty',
   'antigravity-hrcpty',
   'antigravity',
+  'muse-hrcpty',
   'muse',
 ] as const
 

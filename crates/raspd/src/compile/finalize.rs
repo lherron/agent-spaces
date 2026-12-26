@@ -68,6 +68,7 @@ fn recipe_dto(selection: &Selection) -> J {
     }
     let (recipe_id, driver) = match selection.harness {
         Harness::Antigravity => (super::antigravity::FRONTEND, super::antigravity::DRIVER),
+        Harness::Muse => (super::muse::FRONTEND, super::muse::DRIVER),
         _ => ("claude-code", claude_driver(hrcpty)),
     };
     J::obj([
@@ -426,7 +427,7 @@ fn diagnostics(warnings: &[String], policy: &J, driver: &str, profile_id: &str) 
         .collect();
     if matches!(
         driver,
-        "codex-app-server" | "antigravity-cli-hrcpty" | "antigravity-acp"
+        "codex-app-server" | "antigravity-cli-hrcpty" | "antigravity-acp" | "muse-cli-hrcpty"
     ) && let Some(J::Arr(tools)) = policy.get("disallowedTools")
         && !tools.is_empty()
     {

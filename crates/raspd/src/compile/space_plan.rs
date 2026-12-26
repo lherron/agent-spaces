@@ -27,6 +27,7 @@ pub struct SpacePlan {
     pub hooks: Option<Vec<J>>,
     pub permissions: Option<J>,
     pub antigravity_mcp: Option<J>,
+    pub muse_mcp: Option<J>,
 }
 
 /// Judge everything staging a space reads, before anything is written.
@@ -81,12 +82,18 @@ pub fn plan_space(
     } else {
         None
     };
+    let muse_mcp = if harness_id == super::muse::HARNESS_ID {
+        super::muse::bundle::project_mcp(&input.content_dir)?
+    } else {
+        None
+    };
     Ok(Some(SpacePlan {
         input,
         manifest,
         hooks,
         permissions,
         antigravity_mcp,
+        muse_mcp,
     }))
 }
 

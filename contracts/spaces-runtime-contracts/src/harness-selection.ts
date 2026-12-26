@@ -33,6 +33,7 @@ export type HarnessId =
   | 'codex-hrcpty'
   | 'antigravity-hrcpty'
   | 'antigravity'
+  | 'muse-hrcpty'
   | 'muse'
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh'

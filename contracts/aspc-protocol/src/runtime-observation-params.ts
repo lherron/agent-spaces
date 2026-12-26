@@ -208,7 +208,7 @@ export const validateObserveContinuationArtifactParams: ParamsValidator = (
     requireString(continuation['key'], path(basePath, 'continuation.key'), issues)
     optionalEnum(
       continuation['artifactFormat'],
-      ['claude', 'codex', 'pi', 'antigravity'],
+      ['claude', 'codex', 'pi', 'antigravity', 'muse'],
       path(basePath, 'continuation.artifactFormat'),
       issues
     )
@@ -268,6 +268,7 @@ function validateFrozenStartRequest(
       'claude-code-hrcpty',
       'antigravity-acp',
       'antigravity-cli-hrcpty',
+      'muse-cli-hrcpty',
       'codex-cli-tmux',
       'pi-tui-tmux',
       'pi-sdk',

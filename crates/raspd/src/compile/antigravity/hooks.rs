@@ -1,6 +1,7 @@
 //! Antigravity named hook groups and the static broker bridge.
 use super::HOOK_COMMAND;
-use crate::compile::{Fwd, fwd};
+use crate::compile::Fwd;
+use crate::compile::seat_home::select_pre_tool_use_hooks;
 use crate::json::J;
 
 pub(in crate::compile) fn bridge(acp: bool) -> J {
@@ -28,25 +29,20 @@ pub(in crate::compile) fn bridge(acp: bool) -> J {
 
 pub(super) fn space(name: &str, hooks: &[J]) -> Result<Option<J>, Fwd> {
     let mut groups = vec![];
-    for hook in hooks {
-        if hook.get("event").and_then(J::as_str) != Some("pre_tool_use")
-            || !matches!(
-                hook.get("harness").and_then(J::as_str),
-                None | Some("antigravity" | "antigravity-hrcpty")
-            )
-        {
-            continue;
-        }
-        let script = hook.get("script").and_then(J::as_str).unwrap_or_default();
-        if !super::super::codex::hooks::safe_hook_path(script) || script.starts_with('/') {
-            return Err(fwd(crate::reason!("antigravity_space_hook_unsafe")));
-        }
-        let matchers = match hook.get("tools").and_then(J::as_arr) {
+    for hook in select_pre_tool_use_hooks(
+        hooks,
+        &["antigravity", super::HARNESS_ID],
+        crate::reason!("antigravity_space_hook_unsafe"),
+    )? {
+        let matchers = match hook.tools {
             None => vec!["*"],
-            Some(tools) => tools.iter().filter_map(J::as_str).map(tool_name).collect(),
+            Some(tools) => tools.into_iter().map(tool_name).collect(),
         };
         for matcher in matchers {
-            groups.push(matched(matcher, command(&format!("exec ./hooks/{script}"))));
+            groups.push(matched(
+                matcher,
+                command(&format!("exec ./hooks/{}", hook.script)),
+            ));
         }
     }
     Ok((!groups.is_empty()).then(|| J::obj([(name, J::obj([("PreToolUse", J::Arr(groups))]))])))

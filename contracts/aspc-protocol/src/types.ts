@@ -326,6 +326,7 @@ export type AspcHistoricalExecutionEvidence = {
           | 'claude-code-hrcpty'
           | 'antigravity-acp'
           | 'antigravity-cli-hrcpty'
+          | 'muse-cli-hrcpty'
           | 'codex-cli-tmux'
           | 'pi-tui-tmux'
           | 'pi-sdk'
@@ -356,7 +357,7 @@ export type AspcObserveContinuationArtifactRequest = {
   continuation: {
     provider: string
     key: string
-    artifactFormat?: 'claude' | 'codex' | 'pi' | 'antigravity' | undefined
+    artifactFormat?: 'claude' | 'codex' | 'pi' | 'antigravity' | 'muse' | undefined
   }
   historicalExecution?: AspcHistoricalExecutionEvidence | undefined
 }
@@ -604,8 +605,8 @@ export type AspcObserveContinuationArtifactResponse =
       schemaVersion: typeof ASPC_OBSERVE_CONTINUATION_ARTIFACT_RESPONSE_VERSION
       ok: true
       requested: AspcObserveContinuationArtifactRequest['continuation']
-      executionProvider?: 'anthropic' | 'openai' | 'google' | undefined
-      artifactFormat: 'claude' | 'codex' | 'pi' | 'antigravity' | 'unknown'
+      executionProvider?: 'anthropic' | 'openai' | 'google' | 'meta' | undefined
+      artifactFormat: 'claude' | 'codex' | 'pi' | 'antigravity' | 'muse' | 'unknown'
       artifact: AspcArtifactObservation
       basis: 'frozen-home' | 'recorded-placement-rule' | 'absolute-key' | 'none'
       diagnostics: Array<{ code: 'historical_evidence_disagrees'; message: string }>

@@ -15,6 +15,7 @@ export type BuilderId =
   | 'antigravity-acp'
   | 'antigravity-cli-hrcpty'
   | 'codex-app-server'
+  | 'muse-cli-hrcpty'
   | 'muse-serve'
   | 'muse-cli-tmux'
 

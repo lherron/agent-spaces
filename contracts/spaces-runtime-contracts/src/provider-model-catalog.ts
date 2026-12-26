@@ -7,6 +7,12 @@ export const ANTIGRAVITY_MODEL_IDS = [
   'gemini-helium',
 ] as const
 
+export const MUSE_HRCPTY_MODEL_IDS = [
+  'muse-wonder-1.0',
+  'muse-ember-1.1',
+  'muse-spark-1.3',
+] as const
+
 const OPENAI_MODEL_FAMILIES: ReadonlyMap<string, string> = new Map([
   ['sol', 'gpt-6.2-sol'],
   ['astra', 'gpt-6.3-astra'],
@@ -21,12 +27,19 @@ const GOOGLE_MODEL_FAMILIES: ReadonlyMap<string, string> = new Map([
   ['helium', 'gemini-helium'],
 ])
 
+const META_MODEL_FAMILIES: ReadonlyMap<string, string> = new Map([
+  ['wonder', 'muse-wonder-1.0'],
+  ['ember', 'muse-ember-1.1'],
+  ['spark', 'muse-spark-1.3'],
+])
+
 /** Resolve version-free model families within the selected provider. */
 export function resolveModelFamily(provider: string, model: string): string {
   if (provider === 'openai' || provider === 'openai-codex') {
     return OPENAI_MODEL_FAMILIES.get(model) ?? model
   }
   if (provider === 'google') return GOOGLE_MODEL_FAMILIES.get(model) ?? model
+  if (provider === 'meta') return META_MODEL_FAMILIES.get(model) ?? model
   return model
 }
 

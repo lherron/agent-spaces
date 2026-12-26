@@ -1,4 +1,8 @@
-import { ANTIGRAVITY_MODEL_IDS, type HarnessId } from 'spaces-runtime-contracts'
+import {
+  ANTIGRAVITY_MODEL_IDS,
+  type HarnessId,
+  MUSE_HRCPTY_MODEL_IDS,
+} from 'spaces-runtime-contracts'
 import type { ExecutionRecipe, HarnessDefinition } from './types.js'
 
 const broker = 'harness-broker/0.2' as const
@@ -7,6 +11,20 @@ const antigravityRecipe: ExecutionRecipe = {
   recipeId: 'antigravity-cli',
   builder: 'antigravity-cli-hrcpty',
   driver: 'antigravity-cli-hrcpty',
+  protocol: broker,
+  hosting: {
+    executionTransport: 'pty',
+    terminalRequired: true,
+    terminalHost: 'hrcpty',
+    processExecution: 'supervisor-process',
+  },
+  presentationFulfillment: 'intrinsic',
+}
+
+const museHrcptyRecipe: ExecutionRecipe = {
+  recipeId: 'muse-cli',
+  builder: 'muse-cli-hrcpty',
+  driver: 'muse-cli-hrcpty',
   protocol: broker,
   hosting: {
     executionTransport: 'pty',
@@ -347,6 +365,23 @@ export const HARNESS_CATALOG: Readonly<Record<HarnessId, HarnessDefinition>> = {
       withPresentation: { ...antigravityRecipe, presentationFulfillment: 'birth-variant' },
     },
     processImplementation: { frontend: 'antigravity-cli', provider: 'google' },
+  },
+  'muse-hrcpty': {
+    id: 'muse-hrcpty',
+    defaultModelProvider: 'meta',
+    supportedModelProviders: [
+      {
+        id: 'meta',
+        defaultModel: MUSE_HRCPTY_MODEL_IDS[0],
+        supportedModels: MUSE_HRCPTY_MODEL_IDS,
+      },
+    ],
+    presentationDefault: true,
+    executionVariants: {
+      withoutPresentation: museHrcptyRecipe,
+      withPresentation: museHrcptyRecipe,
+    },
+    processImplementation: { frontend: 'muse-cli', provider: 'meta' },
   },
   muse: {
     id: 'muse',

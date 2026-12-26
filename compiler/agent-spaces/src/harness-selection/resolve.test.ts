@@ -49,6 +49,8 @@ describe('central harness selection catalog', () => {
     ['claude', true, 'claude-code-tmux', 'pty', true, 'broker-process', 'intrinsic'],
     ['codex', false, 'codex-app-server', 'jsonrpc-stdio', false, 'broker-process', 'attachable'],
     ['codex', true, 'codex-app-server', 'jsonrpc-stdio', true, 'broker-process', 'attachable'],
+    ['muse-hrcpty', false, 'muse-cli-hrcpty', 'pty', true, 'supervisor-process', 'intrinsic'],
+    ['muse-hrcpty', true, 'muse-cli-hrcpty', 'pty', true, 'supervisor-process', 'intrinsic'],
     ['muse', false, 'muse-serve', 'jsonrpc-stdio', false, 'broker-process', 'birth-variant'],
     ['muse', true, 'muse-cli-tmux', 'pty', true, 'broker-process', 'birth-variant'],
   ] as const)(
@@ -128,6 +130,30 @@ describe('central harness selection catalog', () => {
       resolveHarnessExecution({
         agent: { id: 'cody' },
         requested: { harness: 'codex', model: 'openai/gpt-5.5' },
+      })
+    ).toMatchObject({
+      ok: false,
+      code: 'unsupported_model',
+    })
+    for (const [family, model] of [
+      ['wonder', 'muse-wonder-1.0'],
+      ['ember', 'muse-ember-1.1'],
+      ['spark', 'muse-spark-1.3'],
+    ] as const) {
+      expect(
+        resolveHarnessExecution({
+          agent: { id: 'cody' },
+          requested: { harness: 'muse-hrcpty', model: family },
+        })
+      ).toMatchObject({
+        ok: true,
+        selection: { harness: 'muse-hrcpty', modelProvider: 'meta', model },
+      })
+    }
+    expect(
+      resolveHarnessExecution({
+        agent: { id: 'cody' },
+        requested: { harness: 'muse-hrcpty', model: 'muse-wonder-1.0-contributor' },
       })
     ).toMatchObject({
       ok: false,

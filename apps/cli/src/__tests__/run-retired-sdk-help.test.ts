@@ -43,6 +43,7 @@ test('asp harnesses JSON projects the catalog and its default', () => {
     'codex-hrcpty',
     'antigravity-hrcpty',
     'antigravity',
+    'muse-hrcpty',
     'muse',
   ])
 })

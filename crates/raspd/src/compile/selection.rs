@@ -55,6 +55,8 @@ pub enum Harness {
     Claude,
     /// codex-app-server, presented (codex-tui) or headless.
     Codex,
+    /// muse-cli (muse-cli-hrcpty).
+    Muse,
 }
 
 const ANTIGRAVITY_MODELS: [&str; 4] = [
@@ -101,10 +103,19 @@ const CLAUDE_MODELS: [&str; 6] = [
     "claude-sonnet-4-5",
 ];
 
+const MUSE_MODELS: [&str; 3] = ["muse-wonder-1.0", "muse-ember-1.1", "muse-spark-1.3"];
+
+const MUSE_MODEL_FAMILIES: &[(&str, &str)] = &[
+    ("wonder", "muse-wonder-1.0"),
+    ("ember", "muse-ember-1.1"),
+    ("spark", "muse-spark-1.3"),
+];
+
 pub(super) fn resolve_model_family(harness: Harness, model: &str) -> &str {
     let families = match harness {
         Harness::Antigravity => ANTIGRAVITY_MODEL_FAMILIES,
         Harness::Codex => CODEX_MODEL_FAMILIES,
+        Harness::Muse => MUSE_MODEL_FAMILIES,
         Harness::Claude => &[],
     };
     families
@@ -208,7 +219,7 @@ pub(super) fn resolve_selection(
     };
     let hrcpty = matches!(
         harness_id,
-        "claude-hrcpty" | "codex-hrcpty" | "antigravity-hrcpty"
+        "claude-hrcpty" | "codex-hrcpty" | "antigravity-hrcpty" | "muse-hrcpty"
     );
     let (kind, default_provider, default_model, models): (Harness, &str, &str, &[&str]) =
         match harness_id {
@@ -222,6 +233,7 @@ pub(super) fn resolve_selection(
                 (Harness::Claude, "anthropic", "opus[1m]", &CLAUDE_MODELS)
             }
             "codex" | "codex-hrcpty" => (Harness::Codex, "openai-codex", "terra", &CODEX_MODELS),
+            "muse-hrcpty" => (Harness::Muse, "meta", MUSE_MODELS[0], &MUSE_MODELS),
             _ if tool_free => return Err(ToolPolicyRefusal::Unsupported(harness_id.into()).into()),
             _ => {
                 return Err(fwd_at(
@@ -366,6 +378,41 @@ mod tests {
             Some((
                 "unsupported_model",
                 "selection.model:gpt-9@project-target".to_owned()
+            ))
+        );
+        for (family, concrete) in [
+            ("wonder", "muse-wonder-1.0"),
+            ("ember", "muse-ember-1.1"),
+            ("spark", "muse-spark-1.3"),
+        ] {
+            let mut req = requesting("muse-hrcpty");
+            req.set(
+                "requested",
+                J::obj([
+                    ("harness", J::str("muse-hrcpty")),
+                    ("model", J::str(family)),
+                ]),
+            );
+            let resolved = resolve_selection(&req, &profile, None)
+                .ok()
+                .expect("muse family");
+            assert_eq!(resolved.model, concrete);
+            assert_eq!(resolved.harness, Harness::Muse);
+            assert!(resolved.hrcpty);
+        }
+        let mut bad_muse = requesting("muse-hrcpty");
+        bad_muse.set(
+            "requested",
+            J::obj([
+                ("harness", J::str("muse-hrcpty")),
+                ("model", J::str("muse-wonder-1.0-contributor")),
+            ]),
+        );
+        assert_eq!(
+            fail(&bad_muse, None),
+            Some((
+                "unsupported_model",
+                "selection.model:muse-wonder-1.0-contributor@compile-request".to_owned()
             ))
         );
     }

@@ -12,8 +12,8 @@ use super::temp_lifecycle::{materialization_lock_path, sweep_temp, write_prompt_
 use super::util::{self, sanitize_segment, sha256_hex};
 use super::workspace_trust::workspace_trust;
 use super::{
-    Fwd, Phases, antigravity, codex, emit_antigravity, emit_claude, emit_codex, fwd, lock_fwd,
-    lock_schema, lockfile, path_filter, spaces, stage,
+    Fwd, Phases, antigravity, codex, emit_antigravity, emit_claude, emit_codex, emit_muse, fwd,
+    lock_fwd, lock_schema, lockfile, muse, path_filter, spaces, stage,
 };
 use crate::json::J;
 use crate::reads::jspath::{basename, dirname, join, resolve};
@@ -88,31 +88,33 @@ pub(super) fn materialize_and_emit(
         .cloned()
         .unwrap_or(J::Null);
     let identity_of = |k: &str| plan.identity.get(k).and_then(J::as_str).unwrap_or_default();
-    let (public_scope_root, harness_id, generated_hooks) =
-        if let Launch::Antigravity {
+    let (public_scope_root, harness_id, generated_hooks) = match &plan.launch {
+        Launch::Antigravity {
             seat_key, hooks, ..
-        } = &plan.launch
-        {
-            (
-                antigravity::runtime_home::artifact_scope(asp_home, seat_key),
-                antigravity::HARNESS_ID,
-                Some(hooks),
-            )
-        } else {
-            (
-                join(&[
-                    asp_home,
-                    "codex-homes",
-                    &format!(
-                        "{}_{}",
-                        sanitize_segment(identity_of("projectId")),
-                        sanitize_segment(identity_of("agentId"))
-                    ),
-                ]),
-                bundle_publish::DEFAULT_HARNESS,
-                None,
-            )
-        };
+        } => (
+            antigravity::runtime_home::artifact_scope(asp_home, seat_key),
+            antigravity::HARNESS_ID,
+            Some(hooks),
+        ),
+        Launch::Muse { seat_key, .. } => (
+            muse::runtime_home::artifact_scope(asp_home, seat_key),
+            muse::HARNESS_ID,
+            None,
+        ),
+        _ => (
+            join(&[
+                asp_home,
+                "codex-homes",
+                &format!(
+                    "{}_{}",
+                    sanitize_segment(identity_of("projectId")),
+                    sanitize_segment(identity_of("agentId"))
+                ),
+            ]),
+            bundle_publish::DEFAULT_HARNESS,
+            None,
+        ),
+    };
     let input = TargetInput {
         harness_id,
         generated_hooks,
@@ -132,6 +134,15 @@ pub(super) fn materialize_and_emit(
             asp_home,
             "antigravity",
             |output, _| antigravity::plugins::compose(&artifacts, output, hooks),
+        )
+        .map(|output| (output, vec![])),
+        Launch::Muse { .. } => bundle_publish::publish_target(
+            &input,
+            &artifacts,
+            &fingerprint,
+            asp_home,
+            "muse",
+            |output, _| muse::bundle::compose(&artifacts, output),
         )
         .map(|output| (output, vec![])),
         Launch::Codex { .. } => bundle_publish::publish_target(
@@ -203,6 +214,25 @@ pub(super) fn materialize_and_emit(
             phases.lap("antigravity-home");
             let (tool_env, path_prepend) = agent_tool_env(&plan)?;
             let emitted = emit_antigravity::emit(
+                &plan,
+                release,
+                &bundle_root,
+                &home,
+                system_prompt_path,
+                tool_env,
+                path_prepend,
+            );
+            phases.lap("emit");
+            emitted
+        }
+        Launch::Muse { seat_key, .. } => {
+            let home = muse::runtime_home::home_path(asp_home, seat_key);
+            if !plan.runtime_home_read_only {
+                muse::runtime_home::prepare(&plan, seat_key, &home, &bundle_root)?;
+            }
+            phases.lap("muse-home");
+            let (tool_env, path_prepend) = agent_tool_env(&plan)?;
+            let emitted = emit_muse::emit(
                 &plan,
                 release,
                 &bundle_root,

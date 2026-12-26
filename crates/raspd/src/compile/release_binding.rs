@@ -32,8 +32,8 @@ pub(super) fn release_statusline(release: &Release) -> Result<claude_bundle::Sta
     })
 }
 
-/// The static hook command resolves to the same packaged broker as the worker.
-pub(super) fn antigravity_hook_bin_dir(release: &Release, driver: &str) -> Result<String, Fwd> {
+/// The hook command resolves to the same packaged broker as the worker.
+pub(super) fn hook_bin_dir(release: &Release, driver: &str) -> Result<String, Fwd> {
     let binding = execution_release(release, "harness-broker/0.2", driver, false, false)?;
     let executable = s(binding
         .get("worker")

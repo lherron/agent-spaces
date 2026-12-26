@@ -343,12 +343,13 @@ fn valid_capability(params: Option<&J>) -> bool {
     })
 }
 
-const BROKER_DRIVERS: [&str; 10] = [
+const BROKER_DRIVERS: [&str; 11] = [
     "codex-app-server",
     "claude-code-tmux",
     "claude-code-hrcpty",
     "antigravity-acp",
     "antigravity-cli-hrcpty",
+    "muse-cli-hrcpty",
     "codex-cli-tmux",
     "pi-tui-tmux",
     "pi-sdk",
@@ -371,7 +372,7 @@ fn valid_observe(params: Option<&J>) -> bool {
         && (c.get("artifactFormat").is_none()
             || is_enum(
                 c.get("artifactFormat"),
-                &["claude", "codex", "pi", "antigravity"],
+                &["claude", "codex", "pi", "antigravity", "muse"],
             ))
         && only(c, &["provider", "key", "artifactFormat"]);
     let historical_ok = match opt_rec(request.get("historicalExecution")) {

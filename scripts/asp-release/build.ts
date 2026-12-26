@@ -51,6 +51,7 @@ const WORKER_BINDINGS = {
   'claude-code-hrcpty': 'harness-broker',
   'antigravity-acp': 'harness-broker',
   'antigravity-cli-hrcpty': 'harness-broker',
+  'muse-cli-hrcpty': 'harness-broker',
   'muse-serve': 'harness-broker',
   'muse-cli-tmux': 'harness-broker',
   'agent-harness': 'agent-harness',

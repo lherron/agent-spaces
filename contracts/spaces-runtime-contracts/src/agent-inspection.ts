@@ -413,6 +413,7 @@ function validateIdentity(value: unknown, path: string, issues: ValidationIssue[
       'codex-hrcpty',
       'antigravity-hrcpty',
       'antigravity',
+      'muse-hrcpty',
       'muse',
     ],
     `${path}.harness`,

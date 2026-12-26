@@ -125,6 +125,7 @@ fn inspected_harness(declaration: &J) -> Result<String, Fwd> {
             | "codex-hrcpty"
             | "antigravity"
             | "antigravity-hrcpty"
+            | "muse-hrcpty"
     ) {
         return Err(fwd_at(crate::reason!("inspect_harness"), harness));
     }

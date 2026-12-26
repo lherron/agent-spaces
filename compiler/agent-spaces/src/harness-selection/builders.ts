@@ -13,6 +13,12 @@ const compileAntigravityThroughRaspd: ResolvedRecipeBuilder = async () => ({
   diagnostics: [compileError('unsupported_harness', 'Antigravity compilation requires raspd.')],
 })
 
+const compileMuseHrcptyThroughRaspd: ResolvedRecipeBuilder = async () => ({
+  schemaVersion: 'agent-runtime-compile-response/v2',
+  ok: false,
+  diagnostics: [compileError('unsupported_harness', 'Muse hrcpty compilation requires raspd.')],
+})
+
 /**
  * Callable materializer registry. Selection has already happened before this
  * table is indexed; entries never reinterpret harness or presentation intent.
@@ -25,6 +31,7 @@ export const BUILDER_REGISTRY: Readonly<Record<BuilderId, ResolvedRecipeBuilder>
   'claude-code-hrcpty': (...args) => compileClaudeHrcptyPlan(...args),
   'claude-code-tmux': (...args) => compileClaudeTmuxPlan(...args),
   'codex-app-server': (...args) => compileBrokerPlan(...args),
+  'muse-cli-hrcpty': compileMuseHrcptyThroughRaspd,
   'muse-serve': (...args) => compileBrokerPlan(...args),
   'muse-cli-tmux': (...args) => compileMuseTmuxPlan(...args),
 }
