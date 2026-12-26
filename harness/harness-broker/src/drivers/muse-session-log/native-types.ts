@@ -20,6 +20,8 @@ export const MUSE_KNOWN_PAYLOAD_TYPES: ReadonlySet<string> = new Set([
   'runtime.command_intake.received',
   'runtime.command_intake.settled',
   'runtime.command_intake.session_name.received',
+  'runtime.command_intake.session_leave.received',
+  'runtime.command_intake.session_leave.release_ready',
   'runtime.user_intent.accepted',
   'runtime.user_intent.materialized',
   'runtime.session.metadata',

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 from uuid import uuid4
 
 from lib.hrcpty_acceptance import PTY_LOGS, SeatAcceptance
@@ -122,7 +123,14 @@ class MuseAcceptance(SeatAcceptance):
         done = self.terminal(first)
         assert done["type"] == "turn.completed", done
         assert first["payload"]["sessionId"] == self.state["session"], first
-        return dict(predecessor=predecessor, archived=archived, successor=successor, start=invocation,
+        # A person clearing the conversation in the TUI opens a session the seat must follow.
+        self.prae("clear", "seat", "send", self.seat, "--delivery", "enqueue", "--message", "/clear")
+        time.sleep(4)
+        fresh = self.start_turn("after-clear", "Do not use tools. Answer exactly AFTER-CLEAR.")
+        cleared = self.terminal(fresh)
+        assert cleared["type"] == "turn.completed" and cleared["payload"]["finalOutput"] == "AFTER-CLEAR", cleared
+        assert fresh["payload"]["sessionId"] != self.state["session"], fresh
+        return dict(afterClear=cleared, predecessor=predecessor, archived=archived, successor=successor, start=invocation,
                     mail=mail["id"], reply=reply["body"], terminal=done)
 
 

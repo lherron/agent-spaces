@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -259,8 +260,11 @@ export function createMuseCliHrcptyDriver(
         const turnInputIds = new Map<TurnId, InputId | undefined>()
         let humanSubmissions = 0
         let boundSessionId: string | undefined
+        let boundAt = 0
+        let boundSessionEnded = false
         let logPath: string | undefined
-        let resumeStartAtEnd = built.isResume
+        // Rows of a log created before this moment are another turn's history.
+        let historyBefore = built.isResume ? Number.POSITIVE_INFINITY : 0
 
         function markReady(rawType: string, provenance?: EventProvenance): void {
           if (ready) return
@@ -427,6 +431,9 @@ export function createMuseCliHrcptyDriver(
           tailer.readNewLines((line, cursor) => {
             const records = parseMuseSessionLine(line)
             if (records.length === 0) return
+            if (records.some((record) => record.payloadType === 'session.end')) {
+              boundSessionEnded = true
+            }
             const first = records[0]
             if (first === undefined) return
             if (ctx.capture !== undefined) {
@@ -495,8 +502,7 @@ export function createMuseCliHrcptyDriver(
             clearInterval(discoveryTimer)
             discoveryTimer = undefined
           }
-          const startAtEnd = resumeStartAtEnd
-          resumeStartAtEnd = false
+          const startAtEnd = statSync(found).birthtimeMs < historyBefore
           tailer.retarget(found, startAtEnd ? { startAtEnd: true } : undefined)
           logWakeup.select(found)
           ensureSafetyPoll()
@@ -507,10 +513,20 @@ export function createMuseCliHrcptyDriver(
         function bindSession(sessionId: string | undefined): void {
           if (sessionId === undefined || sessionId.length === 0) return
           if (boundSessionId !== undefined) {
-            if (logPath === undefined) tryAttachSessionLog()
-            return
+            if (sessionId !== boundSessionId) drainLog()
+            if (sessionId === boundSessionId || !boundSessionEnded) {
+              if (logPath === undefined) tryAttachSessionLog()
+              return
+            }
+            // `/clear` or `/resume` in the TUI ends this session and opens
+            // another. Only an ended session is left, so hooks fired under any
+            // other id cannot move the seat.
+            logPath = undefined
+            historyBefore = boundAt
           }
           boundSessionId = sessionId
+          boundAt = Date.now()
+          boundSessionEnded = false
           if (tryAttachSessionLog()) return
           if (discoveryTimer === undefined && !stopping) {
             discoveryTimer = setInterval(() => {
