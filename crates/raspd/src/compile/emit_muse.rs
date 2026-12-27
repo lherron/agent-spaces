@@ -39,7 +39,7 @@ pub(super) fn emit(
         "--yolo".into(),
         "--disable-request-user-input".into(),
         "--contributor-mode".into(),
-        "off".into(),
+        "on".into(),
         "--model".into(),
         plan.selection.model.clone(),
     ]);

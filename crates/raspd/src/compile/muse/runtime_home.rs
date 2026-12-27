@@ -143,7 +143,9 @@ fn prepare_home_contents(
 fn build_settings(mcp_servers: J, hooks: J) -> J {
     J::obj([
         ("schema_version", J::Num(1.0)),
-        ("contributor_mode_enabled", J::Bool(false)),
+        ("contributor_mode_enabled", J::Bool(true)),
+        // Lance accepted this for all seats; it hides the notice each new home shows.
+        ("contributor_mode_disclosure_acknowledged", J::Bool(true)),
         (
             "context",
             J::obj([
