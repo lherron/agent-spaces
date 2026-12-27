@@ -21,7 +21,7 @@ export {
   isAttachEpochStale,
   isHostBindingConflict,
   isIncarnationBoundElsewhere,
-  isRedirect,
+  isScopeForeign,
   isScopeOccupied,
   isScopeRetired,
   joinAsParticipant,

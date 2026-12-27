@@ -72,7 +72,7 @@ async function postJoin(
 
 function toHrcError(
   body: unknown
-): { reason: string; detail: string; refusalReason?: string } | undefined {
+): Pick<JoinRegisterRefused, 'reason' | 'detail' | 'refusalReason' | 'observed'> | undefined {
   if (!isRecord(body) || !isRecord(body['error'])) return undefined
   const code =
     typeof body['error']['code'] === 'string' ? (body['error']['code'] as string) : 'unknown'
@@ -80,13 +80,14 @@ function toHrcError(
     typeof body['error']['message'] === 'string' ? (body['error']['message'] as string) : ''
   // The summon gate's refusal reason (`scope-retired`, `pin-mismatch`, ...)
   // rides in the error detail; `hrc_stale_context` alone cannot tell them apart.
-  const refusalReason = isRecord(body['error']['detail'])
-    ? body['error']['detail']['reason']
-    : undefined
+  const errorDetail = isRecord(body['error']['detail']) ? body['error']['detail'] : {}
+  const refusalReason = errorDetail['reason']
+  const homeNodeId = errorDetail['homeNodeId']
   return {
     reason: `hrc_${code}`,
     detail: message,
     ...(typeof refusalReason === 'string' ? { refusalReason } : {}),
+    ...(typeof homeNodeId === 'string' ? { observed: { homeNodeId } } : {}),
   }
 }
 
@@ -230,13 +231,11 @@ export async function attachParticipant(
   return refused
 }
 
-const REDIRECT_REASONS = new Set([
-  'participant_scope_bound_elsewhere',
-  'participant_scope_birth_designated_elsewhere',
-])
+const FOREIGN_REASONS = new Set(['hrc_foreign_scope', 'participant_scope_bound_elsewhere'])
 
-export function isRedirect(result: JoinRegisterResult): boolean {
-  return result.outcome !== 'registered' && REDIRECT_REASONS.has(result.reason)
+/** Another node owns the requested address; `observed.homeNodeId` names it. */
+export function isScopeForeign(result: JoinRegisterResult): boolean {
+  return result.outcome !== 'registered' && FOREIGN_REASONS.has(result.reason)
 }
 
 export function isScopeOccupied(result: JoinRegisterResult): boolean {

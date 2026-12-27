@@ -9,7 +9,7 @@ import {
   isAttachEpochStale,
   isHostBindingConflict,
   isIncarnationBoundElsewhere,
-  isRedirect,
+  isScopeForeign,
   isScopeOccupied,
   joinAsParticipant,
   registerParticipant,
@@ -89,13 +89,13 @@ describe('hrc join client', () => {
       })
       expect(result.outcome).toBe('rejected')
       expect(isScopeOccupied(result)).toBe(true)
-      expect(isRedirect(result)).toBe(false)
+      expect(isScopeForeign(result)).toBe(false)
     } finally {
       stop()
     }
   })
 
-  test('register maps redirect reasons with observed home node', async () => {
+  test('register maps a name reserved on another node, with that node', async () => {
     const { sock, stop } = stubHrc(() => ({
       status: 409,
       body: {
@@ -111,7 +111,8 @@ describe('hrc join client', () => {
         requestedSessionRef: 'agent:stella:project:demo:task:primary-nova',
         hostIncarnationId: 'host-incarnation:abc',
       })
-      expect(isRedirect(result)).toBe(true)
+      expect(isScopeForeign(result)).toBe(true)
+      expect(result).toMatchObject({ observed: { homeNodeId: 'node-b' } })
       expect(isHostBindingConflict(result)).toBe(false)
       expect(isIncarnationBoundElsewhere(result)).toBe(false)
     } finally {

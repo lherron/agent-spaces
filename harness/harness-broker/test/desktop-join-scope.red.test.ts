@@ -7,6 +7,7 @@ import {
   cleanupDesktopJoinFixtures,
   desktopJoinFixture,
   fixtureIncarnation,
+  foreignRefusal,
   joinLogEvents,
   occupied,
   registered,
@@ -58,7 +59,11 @@ describe('desktop-join scope loop', () => {
 
   test.each([
     {
-      refusal: 'participant_scope_bound_elsewhere redirects',
+      refusal: 'homed on another node (hrc_foreign_scope)',
+      reply: foreignRefusal,
+    },
+    {
+      refusal: 'reserved on another node (participant_scope_bound_elsewhere)',
       reply: {
         status: 409,
         body: {
@@ -68,37 +73,61 @@ describe('desktop-join scope loop', () => {
           observed: { homeNodeId: 'node-b' },
         },
       },
-      reason: 'join-redirect',
-      logged: {
-        exit: 'redirect',
-        reason: 'participant_scope_bound_elsewhere',
-        homeNodeId: 'node-b',
-      },
     },
-    {
-      refusal: 'a pending register holds',
-      reply: {
-        status: 200,
-        body: { status: 'pending', reason: 'host_retirement_unproven', detail: 'hold' },
-      },
-      reason: 'join-pending-hold',
-      logged: { exit: 'pending-hold', reason: 'host_retirement_unproven' },
-    },
-  ])(
-    '$refusal at primary-nova without advancing and never attaches',
-    async ({ reply, reason, logged }) => {
-      const fixture = await desktopJoinFixture()
-      const run = await runJoin(fixture, () => reply)
+  ])('a name $refusal advances to the next one', async ({ reply }) => {
+    const fixture = await desktopJoinFixture()
+    const run = await runJoin(fixture, (scopeRef) =>
+      scopeRef === NOVA ? reply : registered(scopeRef)
+    )
 
-      expect(run.registered).toEqual([NOVA])
-      expect(registerPaths(run.requests)).toEqual(['/v1/participants/register'])
-      expect(run.outcome).toEqual({ exit: 0, reason })
-      expect(joinLogEvents(fixture, 'join-refused')).toEqual([
-        expect.objectContaining({ ...logged, scopeRef: NOVA }),
-      ])
-      expect(existsSync(fixture.paths.scopeCacheFile)).toBe(false)
-    }
-  )
+    expect(run.registered).toEqual([NOVA, COMET])
+    expect(run.outcome).toEqual({ exit: 0, reason: 'serving' })
+    expect(scopeCache(fixture)).toMatchObject({ scopeRef: COMET, slotToken: 'primary-comet' })
+  })
+
+  test('a pinned respawn address homed on another node refuses, naming that node', async () => {
+    const fixture = await desktopJoinFixture()
+    await seedJoinFile(fixture, {
+      phase: 'joined',
+      registrationId: 'reg_prev',
+      runtimeId: 'rt_prev',
+      generation: 4,
+      scopeRef: COMET,
+      hostIncarnationId: await fixtureIncarnation(fixture),
+    })
+    const run = await runJoin(fixture, () => foreignRefusal)
+
+    expect(run.registered).toEqual([COMET])
+    expect(run.outcome).toEqual({ exit: 0, reason: 'join-register-refused' })
+    expect(joinLogEvents(fixture, 'join-refused')).toEqual([
+      expect.objectContaining({
+        exit: 'register-refused',
+        scopeRef: COMET,
+        reason: 'hrc_foreign_scope',
+        homeNodeId: 'max3',
+      }),
+    ])
+  })
+
+  test('a pending register holds at primary-nova without advancing and never attaches', async () => {
+    const fixture = await desktopJoinFixture()
+    const run = await runJoin(fixture, () => ({
+      status: 200,
+      body: { status: 'pending', reason: 'host_retirement_unproven', detail: 'hold' },
+    }))
+
+    expect(run.registered).toEqual([NOVA])
+    expect(registerPaths(run.requests)).toEqual(['/v1/participants/register'])
+    expect(run.outcome).toEqual({ exit: 0, reason: 'join-pending-hold' })
+    expect(joinLogEvents(fixture, 'join-refused')).toEqual([
+      expect.objectContaining({
+        exit: 'pending-hold',
+        reason: 'host_retirement_unproven',
+        scopeRef: NOVA,
+      }),
+    ])
+    expect(existsSync(fixture.paths.scopeCacheFile)).toBe(false)
+  })
 
   test('participant_host_incarnation_bound_elsewhere jumps to the held address and replays the join there', async () => {
     const fixture = await desktopJoinFixture()

@@ -1,9 +1,10 @@
 import {
   type JoinPrepareInput,
+  type JoinRegisterRefused,
   attachParticipant,
   isHostBindingConflict,
   isIncarnationBoundElsewhere,
-  isRedirect,
+  isScopeForeign,
   isScopeOccupied,
   isScopeRetired,
   registerParticipant,
@@ -44,10 +45,15 @@ export type ScopeJoinOutcome =
       hostSessionId: string
     }
   | { exit: 'pending-hold'; scopeRef: string; reason: string; detail: string }
-  | { exit: 'redirect'; scopeRef: string; reason: string; homeNodeId?: string | undefined }
   | { exit: 'not-prepared'; scopeRef: string; reason: string }
   | { exit: 'attach-refused'; scopeRef: string; reason: string; detail: string }
-  | { exit: 'register-refused'; scopeRef: string; reason: string; detail: string }
+  | {
+      exit: 'register-refused'
+      scopeRef: string
+      reason: string
+      detail: string
+      homeNodeId?: string | undefined
+    }
   | { exit: 'scope-exhausted'; detail: string }
 
 /**
@@ -63,14 +69,24 @@ function heldScopeFromIncarnationRefusal(detail: string): string | undefined {
   return match?.[1]
 }
 
+function registerRefused(scopeRef: string, refused: JoinRegisterRefused): ScopeJoinOutcome {
+  const homeNodeId = refused.observed?.homeNodeId
+  return {
+    exit: 'register-refused',
+    scopeRef,
+    reason: refused.reason,
+    detail: refused.detail,
+    ...(homeNodeId === undefined ? {} : { homeNodeId }),
+  }
+}
+
 /**
- * Scope choice with the exact 409 partition from the spec (component 4):
- * `registered` → prepare → attach; `participant_scope_occupied` /
- * `host_binding_conflict` → ADVANCE; `*_bound_elsewhere` /
- * `*_birth_designated_elsewhere` → redirect without advancing; `pending` →
- * hold for the next hook. A caller-supplied `scopeRef` (respawn) pins the
- * loop to one address with `expectedPredecessor`. A `resumeFromScope` seed
- * (from a write-ahead join.json, component 3(v)) is tried before the sequence.
+ * Scope choice: `registered` → prepare → attach; a name that is occupied,
+ * bound to another host, retired here or owned by another node → try the next
+ * name; `pending` → hold for the next hook; any other refusal ends the join.
+ * A caller-supplied `scopeRef` (respawn) pins the loop to one address with
+ * `expectedPredecessor`. A `resumeFromScope` seed (from a write-ahead
+ * join.json) is tried before the sequence.
  */
 export async function chooseScopeAndJoin(input: ScopeJoinInput): Promise<ScopeJoinOutcome> {
   const slots = (input.scopeRef === undefined ? input.scopeRefs : [input.scopeRef])[
@@ -95,6 +111,7 @@ export async function chooseScopeAndJoin(input: ScopeJoinInput): Promise<ScopeJo
   }
   const requestOptions = { timeoutMs: input.requestTimeoutMs }
   let examined = 0
+  let lastRefusal = 'none'
   let scopeRef = next()
   while (scopeRef !== undefined) {
     tried.add(scopeRef)
@@ -121,23 +138,19 @@ export async function chooseScopeAndJoin(input: ScopeJoinInput): Promise<ScopeJo
       if (register.outcome === 'pending') {
         return { exit: 'pending-hold', scopeRef, reason: register.reason, detail: register.detail }
       }
-      // A slot this node permanently retired can never be ours again, so it
-      // advances like an occupied one. Stopping there left the thread on its
-      // provisional codex-<uuid> address, and mail to that address cold-birthed
-      // a CLI seat (2026-09-26, arris:primary-quasar).
+      // A slot this node permanently retired, or one another node owns, can
+      // never be ours, so it advances like an occupied one. Stopping at a
+      // retired slot left the thread on its provisional codex-<uuid> address,
+      // and mail to that address cold-birthed a CLI seat (2026-09-26,
+      // arris:primary-quasar).
       if (
         isScopeOccupied(register) ||
         isHostBindingConflict(register) ||
-        isScopeRetired(register)
+        isScopeRetired(register) ||
+        isScopeForeign(register)
       ) {
-        if (input.scopeRef !== undefined) {
-          return {
-            exit: 'register-refused',
-            scopeRef,
-            reason: register.reason,
-            detail: register.detail,
-          }
-        }
+        if (input.scopeRef !== undefined) return registerRefused(scopeRef, register)
+        lastRefusal = register.reason
         scopeRef = next()
         continue
       }
@@ -149,22 +162,7 @@ export async function chooseScopeAndJoin(input: ScopeJoinInput): Promise<ScopeJo
           continue
         }
       }
-      if (isRedirect(register)) {
-        return {
-          exit: 'redirect',
-          scopeRef,
-          reason: register.reason,
-          ...(register.observed?.homeNodeId === undefined
-            ? {}
-            : { homeNodeId: register.observed.homeNodeId }),
-        }
-      }
-      return {
-        exit: 'register-refused',
-        scopeRef,
-        reason: register.reason,
-        detail: register.detail,
-      }
+      return registerRefused(scopeRef, register)
     }
     const prepared = await input.adapter.prepare({
       classId: input.classId,
@@ -216,5 +214,8 @@ export async function chooseScopeAndJoin(input: ScopeJoinInput): Promise<ScopeJo
       hostSessionId: register.hostSessionId,
     }
   }
-  return { exit: 'scope-exhausted', detail: `examined ${examined} slots without a join` }
+  return {
+    exit: 'scope-exhausted',
+    detail: `examined ${examined} slots without a join; last refusal ${lastRefusal}`,
+  }
 }

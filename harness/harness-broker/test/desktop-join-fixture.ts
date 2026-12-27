@@ -163,6 +163,18 @@ export const occupied: StubReply = {
   body: { status: 'rejected', reason: 'participant_scope_occupied', detail: 'held' },
 }
 
+/** The envelope HRC returns for a scope homed on another node. */
+export const foreignRefusal: StubReply = {
+  status: 409,
+  body: {
+    error: {
+      code: 'foreign_scope',
+      message: 'scope is homed on another node',
+      detail: { homeNodeId: 'max3' },
+    },
+  },
+}
+
 /** The exact envelope live HRC returns for a scope this node permanently retired (2026-09-26). */
 export const retiredRefusal = (scopeRef: string): StubReply => ({
   status: 409,
