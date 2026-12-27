@@ -31,8 +31,10 @@ sources, apply the desktop overlay from this checkout with `just overlay-codex`.
 ## Validation
 
 Only run tests after modifying workspace package files and after manually
-testing if possible. Use `just verify` for the full gate and `just verify-cancel`
-to stop a running gate.
+testing if possible. Run `just verify <module>` for what you changed, narrowed to
+one driver with a filter (`just verify raspd:muse`); without a module it refuses and
+lists the choices. CI runs `just verify all` after each push, so don't run it here.
+`just verify-cancel` stops a running gate.
 
 - Follow the [closeout evidence guide](docs/closeout-evidence.md) for the
   surface changed. Run the [broker matrix](docs/closeout-evidence.md#harness-broker-matrix)

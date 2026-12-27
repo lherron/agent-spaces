@@ -24,7 +24,7 @@ describe('praesidium.toml batch worktree manifest', () => {
 
     expect(manifest.commands?.prep).toBe('bun install && bun run prepare')
     expect(manifest.commands?.install).toBe('bun run clean && bun install && bun run build')
-    expect(manifest.commands?.test).toBe('just verify')
+    expect(manifest.commands?.test).toBe('just verify all')
 
     expect(content).toContain('just install')
     expect(content).toContain('hrc-runtime')

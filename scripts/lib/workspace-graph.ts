@@ -105,6 +105,22 @@ export function topologicalWorkspaceLayers(packages: WorkspacePackage[]): Worksp
   return layers
 }
 
+/** `seeds` and every workspace they depend on. */
+export function dependencyClosure(
+  packages: WorkspacePackage[],
+  seeds: Iterable<string>
+): Set<string> {
+  const byName = new Map(packages.map((workspace) => [workspace.name, workspace]))
+  const selected = new Set(seeds)
+  for (const name of selected) {
+    const workspace = byName.get(name)
+    if (!workspace) throw new Error(`Unknown workspace ${name}`)
+    // A Set visits entries added while it is being iterated.
+    for (const dependency of workspace.internalDependencies) selected.add(dependency)
+  }
+  return selected
+}
+
 export function reverseDependencyClosure(
   packages: WorkspacePackage[],
   seeds: Iterable<string>

@@ -6,7 +6,7 @@ priming_append = """
 
 
 ## Project: agent-spaces
-- Uses Bun workspace, TypeScript. Run `just verify` before accepting changes.
+- Uses Bun workspace, TypeScript. Run `just verify <module>` for what you changed before accepting changes.
 - This project uses red/green TDD.
 """
 compose = [ "space:smokey@dev", "space:defaults@dev", "space:praesidium-defaults@dev" ]
@@ -30,7 +30,7 @@ description = "Animata facilitator for agent-spaces"
 priming_append = """
 
 ## Project: agent-spaces
-- Uses Bun workspace, TypeScript. Run `just verify` before accepting changes.
+- Uses Bun workspace, TypeScript. Run `just verify <module>` for what you changed before accepting changes.
 - Study `project-agents.toml` to understand agent instructions for this project.
 - Work with Larry/Curly on implementation, Smokey on testing.
 """

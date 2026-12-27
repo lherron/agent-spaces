@@ -38,7 +38,7 @@ The command reports created, existing, and failed counts. Repeating it reports t
 ## Optimized execution policy
 
 Pre-commit runs two checks concurrently, both on staged changes only: `gitleaks` and Biome.
-Builds, boundary checks and public-surface validation are not hooks; `just verify` runs them.
+Builds, boundary checks and public-surface validation are not hooks; `just verify <module>` runs them.
 
 Workspace builds (`bun run build:ordered`) use package-manifest dependencies to run independent
 packages in bounded topological layers; set `ASP_BUILD_CONCURRENCY` to override the default
@@ -47,7 +47,7 @@ concurrency.
 Pre-push preserves Git's stdin through the timing/scope wrapper. Its configured Lefthook
 command posts a best-effort push fact through `wrkp git push`, without running workspace
 tests or validation. The
-[`post-push-verify` workflow](../.github/workflows/post-push-verify.yml) runs `just verify`
+[`post-push-verify` workflow](../.github/workflows/post-push-verify.yml) runs `just verify all`
 after pushes to `main` on the self-hosted runner; see [`lefthook.yml`](../lefthook.yml)
 for the current hook commands.
 

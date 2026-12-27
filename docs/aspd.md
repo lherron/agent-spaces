@@ -181,7 +181,7 @@ refusal is `native.refused` (event) and `rpc.request` with `servedBy: native`,
 `relay: refused` and `fallback: <reason>`.
 
 `bun scripts/raspd-sole/table-e2e.ts --raspd <binary>` checks the table end to
-end on scratch (run by `cargo test`, so by `just verify`).
+end on scratch (run by `cargo test`, so by `just verify raspd`).
 
 raspd writes only its own files. `rpc.request` goes to `<logDir>/raspd.log`
 (`listener: "raspd"`, plus `servedBy: native|bun` and, for Bun,

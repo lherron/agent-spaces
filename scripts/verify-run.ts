@@ -122,7 +122,7 @@ async function acquireLock(): Promise<number | null> {
   if (ancestorHoldsLock()) {
     closeSync(fd)
     console.error(
-      `${LOG} an outer lockf already holds ${lockPath}; running under it. The wrapper is no longer needed: run \`just verify\`.`
+      `${LOG} an outer lockf already holds ${lockPath}; running under it. The wrapper is no longer needed: run \`just verify <module>\`.`
     )
     return null
   }

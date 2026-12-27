@@ -89,7 +89,7 @@ jobs:
             echo "$(date -u +%FT%TZ) verify lock held by another run; waiting"
           fi
           perl -MPOSIX -e 'POSIX::setsid() or die "setsid: $!"; exec @ARGV or die "exec: $!"' \
-            lockf "$LOCK" sh -c 'echo "$(date -u +%FT%TZ) verify lock acquired"; exec nice -n 10 wrkp just verify </dev/null' &
+            lockf "$LOCK" sh -c 'echo "$(date -u +%FT%TZ) verify lock acquired"; exec nice -n 10 wrkp just verify all </dev/null' &
           verify=$!
           perl -e 'sleep 2700; print "verify hung for 45 min; terminating\n"; kill "TERM", -$ARGV[0]' "$verify" &
           watchdog=$!

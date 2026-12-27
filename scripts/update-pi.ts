@@ -216,7 +216,7 @@ async function main(): Promise<number> {
   }
 
   console.log(
-    `[update-pi] resolved and imported ${packageName}@${target}; run \`just verify\` before committing`
+    `[update-pi] resolved and imported ${packageName}@${target}; run \`just verify harness-pi-sdk harness-broker-pi-sdk agent-harness agent-harness-runtime cli\` before committing`
   )
   return 0
 }

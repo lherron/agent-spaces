@@ -8,4 +8,4 @@
 # are workspace:* entries resolved inside this worktree.
 prep = "bun install && bun run prepare"
 install = "bun run clean && bun install && bun run build"
-test = "just verify"
+test = "just verify all"

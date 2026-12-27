@@ -1,6 +1,10 @@
 import { availableParallelism } from 'node:os'
 
-import { discoverWorkspacePackages, topologicalWorkspaceLayers } from './lib/workspace-graph.ts'
+import {
+  dependencyClosure,
+  discoverWorkspacePackages,
+  topologicalWorkspaceLayers,
+} from './lib/workspace-graph.ts'
 
 const root = `${import.meta.dir}/..`
 const requestedConcurrency = Number.parseInt(
@@ -57,8 +61,13 @@ async function buildLayer(
   return results.sort((left, right) => left.name.localeCompare(right.name))
 }
 
-const packages = (await discoverWorkspacePackages(root)).filter(
-  (workspace) => typeof workspace.scripts.build === 'string'
+// Package names as arguments build those packages and what they depend on.
+const workspaces = await discoverWorkspacePackages(root)
+const requested = process.argv.slice(2)
+const selected = requested.length > 0 ? dependencyClosure(workspaces, requested) : undefined
+const packages = workspaces.filter(
+  (workspace) =>
+    typeof workspace.scripts.build === 'string' && (selected?.has(workspace.name) ?? true)
 )
 const layers = topologicalWorkspaceLayers(packages)
 const started = performance.now()

@@ -21,7 +21,7 @@ info:
     @echo "  just build     - Build all packages"
     @echo "  just test      - Run tests"
     @echo "  just lint      - Run biome linter"
-    @echo "  just verify    - Run lint + typecheck + test"
+    @echo "  just verify <module> - Lint, typecheck and test one module"
     @echo "  just build-asp-release - Build an immutable standalone ASP artifact"
 
 # Build all packages
@@ -229,9 +229,9 @@ smoke-live:
 # own process group. `verify-cancel` stops that run by pid and process group;
 # never pkill a verify (foundry R-00309, T-10388).
 
-# Run build, checks, lint, typecheck, and tests.
-verify:
-    bun scripts/verify-run.ts run -- {{just_executable()}} --justfile {{justfile()}} _verify-steps
+# Verify the modules you changed, e.g. `just verify raspd:muse`; refuses to run without one.
+verify *modules:
+    @bun scripts/verify.ts {{modules}}
 
 _verify-steps: build check lint typecheck test cargo-check
 
@@ -398,6 +398,20 @@ aspd-sole-enable ns:
 # where it ran; without rbuild, scripts/rbuild-local.sh runs them here the same
 # way. The private cardo dep resolves on build1 from the ~/.cargo/git/db rbuild
 # mirrors; the env var keeps a local fallback's fetch working.
+
+# Test one crate, or only its tests whose name contains `filter`. A filter that
+# matches nothing fails, because cargo itself would pass.
+_cargo-test crate filter="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export CARGO_NET_GIT_FETCH_WITH_CLI=true
+    log=$(mktemp "${SCRATCH:-${TMPDIR:-/tmp}}/cargo-test.XXXXXXXX")
+    trap 'rm -f "$log"' EXIT
+    {{ rbuild }} --mac cargo test --locked --manifest-path crates/Cargo.toml -p {{ quote(crate) }} {{ if filter == "" { "" } else { quote(filter) } }} 2>&1 | tee "$log"
+    if [ -n {{ quote(filter) }} ] && ! grep -qE '^running [1-9]' "$log"; then
+      echo "no {{ crate }} test name contains {{ filter }}" >&2
+      exit 1
+    fi
 
 # Build and test the Rust workspace through rbuild.
 cargo-check:
