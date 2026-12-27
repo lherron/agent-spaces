@@ -16,6 +16,7 @@
  */
 
 import { readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { runBoundedStep, stepTimeoutMs } from './lib/bounded-step.ts'
@@ -36,6 +37,7 @@ interface Step {
   label: string
   command: string[]
   cwd?: string
+  diagnostics?: (env: NodeJS.ProcessEnv) => Promise<void>
 }
 
 const packages = await discoverWorkspacePackages(root)
@@ -117,6 +119,86 @@ function scriptsSteps(filter: string | undefined): Step[] {
   ]
 }
 
+const broker = 'harness/harness-broker'
+
+// Advisory only. Foundry owns the HEAD comparisons, exclusions and live thresholds.
+// An offline checkout must still run every ordinary gate, including broker tests.
+async function brokerDiagnostics(env: NodeJS.ProcessEnv): Promise<void> {
+  const prefix = `${LOG} escape-hatches`
+  const run = (command: string[]) =>
+    runBoundedStep({
+      label: 'broker fixture diagnostics',
+      command,
+      cwd: root,
+      env,
+      timeoutMs: Math.min(stepTimeoutMs(), 20_000),
+      logPrefix: LOG,
+      capture: true,
+    })
+  try {
+    // NUL records with renames disabled give one XY-prefixed path per entry.
+    const git = await run([
+      'git',
+      '--no-optional-locks',
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '--no-renames',
+      '--untracked-files=all',
+      '--',
+      broker,
+    ])
+    if (git.exitCode !== 0 || (git.output && !git.output.endsWith('\0')))
+      throw new Error('cannot list broker changes')
+    const paths = git.output
+      .split('\0')
+      .filter(Boolean)
+      .map((record) => record.slice(3))
+      .filter(
+        (path) =>
+          /\.[cm]?tsx?$/.test(path) && (path.startsWith(`${broker}/test/`) || isTestFile(path))
+      )
+    if (!paths.length) {
+      console.log(`${prefix}: no changed broker TypeScript tests`)
+      return
+    }
+    const tool = join(homedir(), '.local/bin/foundry-hatches')
+    const result = await run([tool, '--base', 'HEAD', '--', ...paths])
+    if (result.timedOut) throw new Error('foundry-hatches timed out')
+    if (result.exitCode !== 0 && result.exitCode !== 2) {
+      throw new Error(`${tool} failed to run (exit ${result.exitCode})`)
+    }
+    const { status, findings, reason } = JSON.parse(result.output)
+    if (result.exitCode !== 0 || status === 'unavailable') {
+      throw new Error(typeof reason === 'string' ? reason : 'Foundry check failed')
+    }
+    if (status === 'clean' && Array.isArray(findings) && findings.length === 0) {
+      console.log(`${prefix}: no new findings in changed broker tests`)
+      return
+    }
+    if (status !== 'findings' || !Array.isArray(findings) || !findings.length) {
+      throw new Error('invalid Foundry response')
+    }
+    const messages = findings.map(({ path, line, class: rule, view, threshold }) => {
+      if (
+        !paths.includes(path) ||
+        !Number.isSafeInteger(line) ||
+        line < 1 ||
+        typeof rule !== 'string' ||
+        !rule ||
+        !Number.isFinite(threshold) ||
+        (view !== 'working' && view !== 'staged')
+      ) {
+        throw new Error('invalid Foundry finding')
+      }
+      return `${prefix} advisory: ${path}:${line} ${rule} (${view}, project limit ${threshold})`
+    })
+    for (const message of messages) console.warn(message)
+  } catch (error) {
+    console.warn(`${prefix} unavailable: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
 function stepsFor(modules: Module[]): Step[] {
   // The repo-script tests and raspd's end-to-end table load every built package.
   const needsFullBuild = modules.some(
@@ -136,7 +218,15 @@ function stepsFor(modules: Module[]): Step[] {
       : []
   return [
     ...build,
-    { label: 'boundary checks', command: ['just', 'check'] },
+    {
+      label: 'boundary checks',
+      command: ['just', 'check'],
+      ...(modules.some(
+        (module) => module.kind === 'package' && module.workspace.relativePath === broker
+      )
+        ? { diagnostics: brokerDiagnostics }
+        : {}),
+    },
     ...modules.flatMap((module) => {
       if (module.kind === 'package') return packageSteps(module.workspace, module.filter)
       if (module.kind === 'crate') return crateSteps(module.name, module.filter)
@@ -148,8 +238,9 @@ function stepsFor(modules: Module[]): Step[] {
 async function runSteps(steps: Step[]): Promise<number> {
   const env = withScratchUsageMetrics(testGitGuardEnvironment())
   const timeoutMs = stepTimeoutMs()
-  for (const step of steps) {
+  for (const { diagnostics, ...step } of steps) {
     const started = performance.now()
+    await diagnostics?.(env)
     const { exitCode } = await runBoundedStep({
       cwd: root,
       ...step,
