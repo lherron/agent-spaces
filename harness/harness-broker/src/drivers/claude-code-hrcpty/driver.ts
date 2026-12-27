@@ -590,6 +590,8 @@ export function createClaudeCodeHrcptyDriver(options: ClaudeCodeHrcptyDriverOpti
         throw error
       }
       restoreDeadline = Date.now() + interruptRestoreWaitMs
+      // Claude runs no hook for a stop; only its transcript says the turn ended.
+      transcriptWakeup.expectRows()
       return { accepted: true, effect: 'turn_interrupted' }
     },
 

@@ -581,6 +581,8 @@ export function createClaudeCodeTmuxDriver(options: ClaudeCodeTmuxDriverOptions)
         if (expectationId !== undefined) attribution?.cancelExpectedInterrupt(expectationId)
         throw error
       }
+      // Claude runs no hook for a stop; only its transcript says the turn ended.
+      transcriptWakeup.expectRows()
       return { accepted: true, effect: 'turn_interrupted' }
     },
 

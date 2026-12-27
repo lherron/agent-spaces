@@ -24,8 +24,16 @@ export interface TranscriptWakeup {
   select(path: string): void
   /** Called once the selected transcript is known to exist; arm if not yet armed. */
   available(path: string): void
+  /**
+   * New rows are due, though no hook will announce them: read again at a few
+   * short delays, because native notifications can be seconds late on a
+   * troubled host.
+   */
+  expectRows(): void
   close(): void
 }
+
+const CATCH_UP_DELAYS_MS = [250, 1000, 3000]
 
 /**
  * Native fs wakeup for provider JSONL transcripts. A watcher error re-arms
@@ -40,6 +48,17 @@ export function createTranscriptWakeup(options: TranscriptWakeupOptions): Transc
   let transcriptPath: string | undefined
   let recoveryUsed = false
   let lostReason: string | undefined
+
+  function catchUp(): void {
+    const armed = watcher
+    if (armed === undefined) return
+    for (const delay of CATCH_UP_DELAYS_MS) {
+      const read = () => {
+        if (watcher === armed) options.onChange()
+      }
+      catchUps.push(setTimeout(read, delay).unref())
+    }
+  }
 
   function close(): void {
     const previous = watcher
@@ -68,10 +87,8 @@ export function createTranscriptWakeup(options: TranscriptWakeupOptions): Transc
       watcher = armed
       // Bun on macOS can miss writes just after watch returns, even at 1s
       // under load. Drain early for latency, then twice more for slow arms.
-      // After startup only native events and hooks drive reads.
-      for (const delay of [250, 1000, 3000]) {
-        catchUps.push(setTimeout(changed, delay).unref())
-      }
+      // After that, native events, hooks and expectRows drive reads.
+      catchUp()
       armed.on('error', (error) => {
         if (watcher !== armed || transcriptPath !== path) return
         close()
@@ -112,6 +129,7 @@ export function createTranscriptWakeup(options: TranscriptWakeupOptions): Transc
     available(path) {
       if (transcriptPath === path && watcher === undefined) arm(path, 'hook')
     },
+    expectRows: catchUp,
     close,
   }
 }

@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import {
+  type FSWatcher,
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -299,6 +307,37 @@ describe('claude-code-hrcpty turn delivery', () => {
     expect(fake.inputs()).not.toContain('\x15')
     expect(fake.screen.submitted).toEqual(['first', 'second'])
   })
+
+  test('a stop ends its turn without a hook or a file notification', async () => {
+    const silent = Object.assign(new EventEmitter(), {
+      close() {},
+      ref: () => silent,
+      unref: () => silent,
+    }) as FSWatcher
+    const { driver, events, hook, root } = await startHrcpty({
+      driverOptions: { watchTranscript: () => silent },
+    })
+    const transcript = join(root, 'session.jsonl')
+    writeFileSync(transcript, '')
+    await hook({ hook_event_name: 'SessionStart', transcript_path: transcript })
+    await hook({
+      hook_event_name: 'UserPromptSubmit',
+      transcript_path: transcript,
+      prompt: 'run a long command',
+    })
+    // Let the reads that follow arming the watcher finish first.
+    await Bun.sleep(3_200)
+
+    await driver.interrupt({ invocationId: 'inv_claude_tmux_1' as never, scope: 'turn' })
+    const content = [{ type: 'text', text: '[Request interrupted by user for tool use]' }]
+    appendFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`
+    )
+    await Bun.sleep(600)
+    expect(events.map((event) => event.type)).toContain('turn.interrupted')
+    await driver.stop({ invocationId: 'inv_claude_tmux_1' as never })
+  }, 10_000)
 
   test('a steer waits for a quiet empty box, confirms the paste renders, then submits CR', async () => {
     const fake = createFakeHrcpty({ screen: { pasteLagMs: 150 } })
