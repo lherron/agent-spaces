@@ -270,6 +270,49 @@ describe('claude-code-tmux disposition mirror', () => {
     expect(tracker.observeInterrupt({ message: '[Request interrupted by user]' })).toEqual([])
   })
 
+  test('one marker answers every stop of its turn, so the next stop still ends its own turn', () => {
+    const tracker = createTracker()
+    const marker = { message: '[Request interrupted by user for tool use]' }
+    tracker.observeTurnStarted('turn_stopped_twice' as TurnId)
+    tracker.expectInterrupt()
+    tracker.expectInterrupt()
+    expect(tracker.observeInterrupt(marker)).toEqual([
+      { kind: 'interrupted', turnId: turnIdFrom('turn_stopped_twice') },
+    ])
+
+    tracker.observeTurnStarted('turn_stopped_once' as TurnId)
+    tracker.expectInterrupt()
+    expect(tracker.observeInterrupt(marker)).toEqual([
+      { kind: 'interrupted', turnId: turnIdFrom('turn_stopped_once') },
+    ])
+    expect(tracker.activeTurnId).toBeUndefined()
+  })
+
+  test('a stop sent before the turn was seen to open still ends that turn', () => {
+    const tracker = createTracker()
+    tracker.expectInterrupt()
+    const [opened] = tracker.observePromptHook('stopped at once')
+    const turnId = (opened as { turnId: TurnId }).turnId
+
+    expect(tracker.observeInterrupt({ message: '[Request interrupted by user]' })).toEqual([
+      { kind: 'interrupted', turnId },
+    ])
+    expect(tracker.activeTurnId).toBeUndefined()
+  })
+
+  test('a stop that raced its turn finishing does not swallow a later Esc in the pane', () => {
+    const tracker = createTracker()
+    tracker.observeTurnStarted('turn_finished' as TurnId)
+    tracker.expectInterrupt()
+    tracker.observeTurnTerminal('turn_finished' as TurnId)
+    const [opened] = tracker.observePromptHook('the next prompt')
+    const turnId = (opened as { turnId: TurnId }).turnId
+
+    expect(tracker.observeInterrupt({ message: '[Request interrupted by user]' })).toEqual([
+      { kind: 'interrupted', turnId },
+    ])
+  })
+
   test('popAll cancels recalled items and teardown cancels every survivor', () => {
     const tracker = createTracker()
     tracker.observeTurnStarted('turn_live' as TurnId)

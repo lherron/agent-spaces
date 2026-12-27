@@ -116,8 +116,10 @@ export function createClaudeTurnAttribution(options: {
   /** Turn opened by a drained queue row; further drained rows before it ends join it. */
   let drainedBatchTurnId: TurnId | undefined
   let interruptExpectationCounter = 0
+  /** Stops whose marker row is still owed, each with the turn it was aimed at. */
   const expectedInterrupts: Array<{ id: number; turnId: TurnId | undefined }> = []
-  const settledInterruptTargets: TurnId[] = []
+  /** A turn ended by itself after it was stopped; its late marker is a duplicate. */
+  let markerOwedByEndedTurn = false
   let recentDisposedPrompt: string | undefined
   /** Whether {@link recentDisposedPrompt} was disposed on a HOOK record. */
   let recentDisposedPromptFromHook = false
@@ -137,6 +139,26 @@ export function createClaudeTurnAttribution(options: {
     drainedBatchTurnId = undefined
   }
 
+  const openTurn = (turnId: TurnId): void => {
+    activeTurnId = turnId
+    activeTurnParentUuid = undefined
+    drainedBatchTurnId = undefined
+    // An ended turn's marker precedes the next turn's evidence or never comes.
+    markerOwedByEndedTurn = false
+  }
+
+  /**
+   * Claude writes one marker for a turn however often it was stopped, so the
+   * turn's end answers every stop aimed at it. One left behind would claim a
+   * later turn's marker and leave that turn open.
+   */
+  const settleExpectedInterrupts = (turnId: TurnId): boolean => {
+    const open = expectedInterrupts.filter((expected) => expected.turnId !== turnId)
+    const settled = open.length < expectedInterrupts.length
+    expectedInterrupts.splice(0, expectedInterrupts.length, ...open)
+    return settled
+  }
+
   const executeMany = (
     items: PendingSubmission[],
     rememberPromptHook: boolean,
@@ -147,9 +169,7 @@ export function createClaudeTurnAttribution(options: {
     if (item === undefined) return []
     const joined = queue.takeCoSubmissions(item, rest)
     const turnId = item.allocatedTurnId ?? (options.allocateTurnId() as TurnId)
-    activeTurnId = turnId
-    activeTurnParentUuid = undefined
-    drainedBatchTurnId = undefined
+    openTurn(turnId)
     recentDisposedPrompt = rememberPromptHook ? observedContent : undefined
     recentDisposedPromptFromHook = rememberPromptHook && source === 'hook'
     return queue.execute(item, joined, turnId, observedContent, !recentDisposedPromptFromHook)
@@ -283,10 +303,7 @@ export function createClaudeTurnAttribution(options: {
         rowParentUuid.value === activeTurnParentUuid.value
       ) {
         const supersededTurnId = activeTurnId
-        const expectedIndex = expectedInterrupts.findIndex(
-          (expected) => expected.turnId === supersededTurnId
-        )
-        if (expectedIndex >= 0) expectedInterrupts.splice(expectedIndex, 1)
+        settleExpectedInterrupts(supersededTurnId)
         clearActiveTurn()
         actions.push({ kind: 'interrupted', turnId: supersededTurnId })
       }
@@ -365,22 +382,21 @@ export function createClaudeTurnAttribution(options: {
       recentDisposedPrompt = undefined
       const actions = queue.settleOutstandingRemovals(raw)
       const expected = expectedInterrupts.shift()
-      if (expected !== undefined) {
-        if (expected.turnId === undefined) return actions
-        if (activeTurnId === expected.turnId) {
-          clearActiveTurn()
+      if (expected === undefined && markerOwedByEndedTurn) {
+        markerOwedByEndedTurn = false
+        return actions
+      }
+      // A stop can precede the evidence that opens its turn; it then has no
+      // target of its own and means whichever turn is active now.
+      const interrupted = expected?.turnId ?? activeTurnId
+      if (interrupted === undefined) {
+        if (expected === undefined && context?.precededByStopHookCancelled !== true) {
+          actions.push(warning('Claude interrupt row has no active turn', raw))
         }
-        actions.push({ kind: 'interrupted', turnId: expected.turnId })
         return actions
       }
-      if (settledInterruptTargets.shift() !== undefined) return actions
-      if (activeTurnId === undefined) {
-        if (context?.precededByStopHookCancelled === true) return actions
-        actions.push(warning('Claude interrupt row has no active turn', raw))
-        return actions
-      }
-      const interrupted = activeTurnId
-      clearActiveTurn()
+      settleExpectedInterrupts(interrupted)
+      if (activeTurnId === interrupted) clearActiveTurn()
       actions.push({ kind: 'interrupted', turnId: interrupted })
       return actions
     },
@@ -409,8 +425,7 @@ export function createClaudeTurnAttribution(options: {
           return actions
         }
         const turnId = hintedTurnId ?? (options.allocateTurnId() as TurnId)
-        activeTurnId = turnId
-        activeTurnParentUuid = undefined
+        openTurn(turnId)
         actions.push({ kind: 'started', turnId })
         return actions
       }
@@ -444,22 +459,12 @@ export function createClaudeTurnAttribution(options: {
       if (inputId !== undefined) {
         queue.removeByIdentity((item) => item.inputId === inputId)
       }
-      // If an interrupt-target turn completed before its C-c produced a marker,
-      // the next turn start proves that marker will not arrive at this boundary.
-      settledInterruptTargets.length = 0
-      activeTurnId = turnId
-      activeTurnParentUuid = undefined
-      drainedBatchTurnId = undefined
+      openTurn(turnId)
       recentDisposedPrompt = undefined
     },
 
     observeTurnTerminal(turnId): void {
-      for (let index = expectedInterrupts.length - 1; index >= 0; index -= 1) {
-        if (expectedInterrupts[index]?.turnId === turnId) {
-          expectedInterrupts.splice(index, 1)
-          settledInterruptTargets.push(turnId)
-        }
-      }
+      if (settleExpectedInterrupts(turnId)) markerOwedByEndedTurn = true
       if (activeTurnId === turnId) {
         clearActiveTurn()
       }
