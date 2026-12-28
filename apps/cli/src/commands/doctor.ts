@@ -63,7 +63,7 @@ async function checkClaude(): Promise<CheckResult> {
  */
 async function checkAspHome(aspHome: string): Promise<CheckResult> {
   try {
-    await ensureAspHome()
+    await ensureAspHome(aspHome)
     return {
       name: 'asp_home',
       status: 'ok',

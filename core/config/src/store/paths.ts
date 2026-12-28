@@ -21,7 +21,8 @@ export const DEFAULT_ASP_HOME = join(homedir(), '.asp')
  * Uses ASP_HOME env var if set, otherwise defaults to ~/.asp
  */
 export function getAspHome(): string {
-  return process.env['ASP_HOME'] ?? DEFAULT_ASP_HOME
+  const envHome = process.env['ASP_HOME']
+  return envHome && envHome.length > 0 ? envHome : DEFAULT_ASP_HOME
 }
 
 /**
@@ -171,16 +172,9 @@ export async function ensureDir(path: string): Promise<void> {
 /**
  * Ensure all ASP_HOME directories exist.
  */
-export async function ensureAspHome(): Promise<void> {
-  const paths = new PathResolver()
-  await Promise.all([
-    ensureDir(paths.repo),
-    ensureDir(paths.sources),
-    ensureDir(paths.snapshots),
-    ensureDir(paths.cache),
-    ensureDir(paths.projects),
-    ensureDir(paths.temp),
-  ])
+export async function ensureAspHome(aspHome?: string | undefined): Promise<void> {
+  const paths = new PathResolver(aspHome !== undefined ? { aspHome } : {})
+  await paths.ensureAll()
 }
 
 /**

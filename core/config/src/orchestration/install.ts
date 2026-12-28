@@ -143,7 +143,7 @@ export interface InstallResult {
  * Ensure registry is available and up to date.
  */
 export async function ensureRegistry(options: InstallOptions): Promise<string> {
-  await ensureAspHome()
+  await ensureAspHome(options.aspHome)
 
   const repoPath = getRegistryPath(options)
 

@@ -205,7 +205,7 @@ export async function materializeFromRefs(
     : (options.immutableRegistryPath ?? registryPath)
 
   // Ensure ASP_HOME directories exist
-  await ensureAspHome()
+  await ensureAspHome(aspHome)
 
   // Load existing lock if available (for pinning)
   const existingLock = await loadLockIfExists(lockPath)
