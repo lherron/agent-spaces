@@ -10,12 +10,7 @@ import {
   getAgentRootsForProject,
   loadProjectManifest,
 } from 'spaces-config'
-import {
-  type HarnessFrontend,
-  type HarnessId,
-  type ProviderDomain,
-  resolveModelFamily,
-} from 'spaces-runtime-contracts'
+import { type HarnessFrontend, type HarnessId, resolveModelFamily } from 'spaces-runtime-contracts'
 
 import { type LoadedAgentProfile, loadAgentProfileForRun } from './agent-profile.js'
 import { planProjectTargetRuntime } from './placement-plan.js'
@@ -58,7 +53,7 @@ export interface AuditProjectModelsOptions {
   }) =>
     | (ResolvedHarnessAdapter & {
         frontend: HarnessFrontend
-        provider?: ProviderDomain | undefined
+        provider?: string | undefined
       })
     | undefined
 }
@@ -68,21 +63,6 @@ interface SelectedModelSource {
   sourceMode: ModelAuditSourceMode
 }
 
-function providerForFrontend(frontend: HarnessFrontend): ProviderDomain | undefined {
-  switch (frontend) {
-    case 'codex-cli':
-      return 'openai'
-    case 'claude-code':
-      return 'anthropic'
-    case 'antigravity-cli':
-      return 'google'
-    case 'muse-cli':
-      return 'meta'
-    default:
-      return undefined
-  }
-}
-
 function findModelInfo(adapter: HarnessAdapter, modelId: string): HarnessModelInfo | undefined {
   return adapter.models.find((model) => model.id === modelId)
 }
@@ -90,7 +70,7 @@ function findModelInfo(adapter: HarnessAdapter, modelId: string): HarnessModelIn
 function classifyModel(
   modelId: string,
   adapter: HarnessAdapter,
-  provider?: ProviderDomain | undefined
+  provider?: string | undefined
 ): Pick<ModelAuditRow, 'resolvedModel' | 'identityMode' | 'status' | 'detail'> {
   const candidateId = provider ? resolveModelFamily(provider, modelId) : modelId
   const info = findModelInfo(adapter, candidateId)
@@ -226,7 +206,6 @@ export async function auditProjectModels(
     }
 
     const { harnessId, adapter, frontend } = execution
-    const provider = execution.provider ?? providerForFrontend(frontend)
 
     const selected = selectTargetModelSource({
       cliModel: options.cliModel,
@@ -263,7 +242,7 @@ export async function auditProjectModels(
             identityMode: 'full' as const,
             status: 'ok' as const,
           }
-        : classifyModel(selected.sourceModel, adapter, provider)),
+        : classifyModel(selected.sourceModel, adapter, execution.provider)),
     })
   }
 

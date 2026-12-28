@@ -245,6 +245,7 @@ async function checkModelAudit(
           harnessId: resolution.selection.harness,
           adapter: harnessRegistry.getOrThrow(resolution.selection.harness),
           frontend: implementation.frontend,
+          provider: resolution.selection.modelProvider,
         }
       },
     })
