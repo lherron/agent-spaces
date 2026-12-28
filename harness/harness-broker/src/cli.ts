@@ -138,7 +138,8 @@ const BROKER_COMMANDS: readonly BrokerCliCommand[] = [
   {
     name: 'desktop-join',
     group: 'operator',
-    usage: 'desktop-join [--harness codex-desktop] --thread <id> [options]',
+    usage:
+      'desktop-join --thread <id> [options] | desktop-join --harness claude-desktop --session <id>',
     run: async (rest) => {
       const { runDesktopJoinCli } = await import('./desktop-join-cli.js')
       await runDesktopJoinCli(rest)
