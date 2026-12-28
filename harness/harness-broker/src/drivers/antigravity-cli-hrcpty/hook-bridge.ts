@@ -1,5 +1,10 @@
-import { realpathSync } from 'node:fs'
-import { parseHookJson, postEnvelopeAndRead, readAll } from '../hook-bridge-transport'
+import { realpathSync, writeSync } from 'node:fs'
+import {
+  armHookBridgeDeadline,
+  parseHookJson,
+  postEnvelopeAndRead,
+  readAll,
+} from '../hook-bridge-transport'
 import { parseHookDecision } from '../hook-callback/decision'
 import { type HookEnvelope, buildHookEnvelopeFromEnv } from '../hook-callback/envelope'
 import { asRecord, getString } from '../hook-json'
@@ -72,6 +77,22 @@ export async function runAntigravityHookBridgeCli(args: string[]): Promise<void>
   const eventOverride = eventIndex === -1 ? undefined : args[eventIndex + 1]
   const env = process.env
   let event = eventOverride ?? ''
+  let replied = false
+  const writeReply = (reply: Record<string, unknown>, sync = false): void => {
+    if (replied) return
+    replied = true
+    const text = JSON.stringify(reply)
+    if (sync) {
+      try {
+        writeSync(1, text)
+      } catch {
+        // stdout closed; fail-open exit still proceeds
+      }
+      return
+    }
+    process.stdout.write(text)
+  }
+  const deadline = armHookBridgeDeadline(() => writeReply(fallbackFor(event), true))
   try {
     const payload = asRecord(parseHookJson(await readAll(process.stdin)))
     event = eventOverride ?? getString(payload, 'hookEventName') ?? ''
@@ -85,12 +106,10 @@ export async function runAntigravityHookBridgeCli(args: string[]): Promise<void>
         ? { expected, actual }
         : undefined
     if (mismatch !== undefined) {
-      process.stdout.write(
-        JSON.stringify({
-          terminationBehavior: 'terminate',
-          injectSteps: [{ errorMessage: { userMessage: WORKSPACE_MISMATCH } }],
-        })
-      )
+      writeReply({
+        terminationBehavior: 'terminate',
+        injectSteps: [{ errorMessage: { userMessage: WORKSPACE_MISMATCH } }],
+      })
     }
 
     if (socketPath) {
@@ -105,13 +124,15 @@ export async function runAntigravityHookBridgeCli(args: string[]): Promise<void>
         })
       })().catch(() => undefined)
       if (mismatch === undefined) {
-        process.stdout.write(JSON.stringify(reply ?? fallbackFor(event)))
+        writeReply(reply ?? fallbackFor(event))
       }
       return
     }
     if (mismatch !== undefined) return
   } catch {
     // A malformed request or missing binding leaves the event's explicit fallback.
+  } finally {
+    clearTimeout(deadline)
   }
-  process.stdout.write(JSON.stringify(fallbackFor(event)))
+  writeReply(fallbackFor(event))
 }

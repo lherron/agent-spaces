@@ -96,12 +96,32 @@ export async function postEnvelopeAndRead(
 }
 
 /**
- * Wall-clock ceiling for one hook bridge process (T-12660). Legitimate work is
- * a stdin read plus at most ~2 s of broker and mail queries; anything still
- * alive at this point is blocked on a stdin writer or a peer that will never
- * finish, and exits quietly.
+ * Wall-clock ceiling for one hook bridge process (T-12660, T-14447). Legitimate
+ * work is a stdin read plus at most ~2 s of broker and mail queries; anything
+ * still alive at this point is blocked on a stdin writer or a peer that will
+ * never finish, and exits quietly.
  */
-const HOOK_BRIDGE_DEADLINE_MS = 30_000
+export const HOOK_BRIDGE_DEADLINE_MS = 30_000
+
+/**
+ * Arm an unref'd wall-clock ceiling for one hook bridge process. It never holds
+ * a finished bridge open; if the bridge is still blocked at the deadline, it
+ * runs `onTimeout` (for fail-open output) and exits 0.
+ */
+export function armHookBridgeDeadline(
+  onTimeout?: () => void,
+  deadlineMs: number = HOOK_BRIDGE_DEADLINE_MS
+): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(() => {
+    try {
+      onTimeout?.()
+    } finally {
+      process.exit(0)
+    }
+  }, deadlineMs)
+  timer.unref()
+  return timer
+}
 
 /**
  * Shared CLI entrypoint for the hook bridges. Resolves `--socket <path>`,
@@ -121,12 +141,13 @@ export async function runHookBridgeCli(options: {
     process.exit(1)
     return
   }
-  // Unref'd: it never holds a finished bridge open, it only ends a blocked one.
-  setTimeout(() => process.exit(0), HOOK_BRIDGE_DEADLINE_MS).unref()
+  const deadline = armHookBridgeDeadline()
   try {
     await run({ socketPath })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     process.stderr.write(`${commandName} delivery failed: ${message}\n`)
+  } finally {
+    clearTimeout(deadline)
   }
 }

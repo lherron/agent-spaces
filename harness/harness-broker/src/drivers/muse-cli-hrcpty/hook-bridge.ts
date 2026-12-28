@@ -1,5 +1,11 @@
+import { writeSync } from 'node:fs'
 import { readFlag } from '../../cli-args'
-import { parseHookJson, postEnvelopeAndRead, readAll } from '../hook-bridge-transport'
+import {
+  armHookBridgeDeadline,
+  parseHookJson,
+  postEnvelopeAndRead,
+  readAll,
+} from '../hook-bridge-transport'
 import { parseHookDecision } from '../hook-callback/decision'
 import { asRecord, getString } from '../hook-json'
 
@@ -90,5 +96,16 @@ export async function runMuseHookBridge(options: MuseHookBridgeOptions): Promise
 }
 
 export async function runMuseHookBridgeCli(args: string[]): Promise<void> {
-  await runMuseHookBridge({ args })
+  const deadline = armHookBridgeDeadline(() => {
+    try {
+      writeSync(1, '{}')
+    } catch {
+      // stdout closed; fail-open exit still proceeds
+    }
+  })
+  try {
+    await runMuseHookBridge({ args })
+  } finally {
+    clearTimeout(deadline)
+  }
 }
