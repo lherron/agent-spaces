@@ -17,7 +17,7 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   `var/spaces-repo` by hand, not the init default.
 - `aspd-activate <ns> <releaseId>`: retire the running daemon, record the selection, start the release, and finish
   only when `aspc.hello` answers with that release's identity; it returns `{activation, beganAt, retired, started,
-  completedAt, executableMode, retention}` plus `stableExecutables` in fixed mode and `raspdRetired`/`raspdStarted` when fronted. `aspd-start` (a second start returns `alreadyRunning`; a running release other than the selection
+  completedAt, executableMode}` plus `stableExecutables` in fixed mode and `raspdRetired`/`raspdStarted` when fronted. `aspd-start` (a second start returns `alreadyRunning`; a running release other than the selection
   refuses `activate instead`), `aspd-stop` (`{stopped: false, reason: "not running"}` when stopped), `aspd-restart`.
 - `supervise <ns> <label>` (script only, no recipe) hands the namespace to launchd (the system namespace is
   `com.praesidium.aspd`): it writes `~/Library/LaunchAgents/<label>.plist` and `service/launchd-run.sh`, adopts the
@@ -58,7 +58,10 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   Kept: active, rollback, newest three, any a process names or holds open, any HRC lists. `activations.ndjson` gets a
   `releases.reclaimed` line with `kept`, `removed`, `inUse` and `failed`, or `releases.reclaim-skipped` with the
   reason, and stderr warns. The activation succeeds either way. A scratch namespace has no HRC beside it, so it keeps
-  everything and logs the skip. Release builds still prune their separate output root.
+  everything and logs the skip. Release builds still prune their separate output root. Driven on a scratch namespace with a
+  stub HRC at `<scratch>/run/hrc/hrc.sock` that listed one of five planted old releases: that one and the newest three stayed
+  and the other two went (2026-12-28, `T-17844/06-aspd/drive.txt`, `reclaim-stub.ts`). On max3 it took the system namespace
+  from 58 releases to 16.
 - `aspd-status <ns>`: `namespace`, `socketPath`, `supervisor` (with `enabled`: null on launchd, the unit's
   `is-enabled` on systemd), `supervisorPid` (dfa8e838) and `launchdPid` (launchd or unsupervised only; omitted on
   systemd, where `frontDoor` reports `raspdSupervisor`/`raspdSupervisorPid`) (all null when unsupervised),
@@ -99,7 +102,7 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   "all-projects", driver}`; Claude drivers are accepted only for `rector` (`invalid ASP worker policy override`
   otherwise). An invalid file refuses (`invalid ASP worker policy`, exit 1) at the verb and at `activate`, before
   anything stops. The system file on 2026-12-07: faber on `codex-app-server`, rector on `claude-code-hrcpty` and
-  `claude-code-tmux` (unchanged on 2026-12-21, `T-17076/06-aspd/drive.txt`).
+  `claude-code-tmux` (unchanged on 2026-12-28, `T-17844/06-aspd/drive.txt`).
 - Methods: `aspc.hello`, `catalogAgents`, `inspectAgent`, `catalogAgentInspection`, `inspectAgentSelection`,
   `compileHarnessInvocation` (v2 requests only), `resolveRuntimeDeclaration`, `inspectRuntimePlacement`,
   `observeRuntimeCapability`, `observeContinuationArtifact`, `prepareProcessInvocation`. Refusals: `-32601 Method
@@ -127,14 +130,14 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   `~/praesidium/var/logs/aspd/kernel.log`. Since 6012bc3a aspd-service starts every other namespace's raspd with
   `--kernel-root <ns>/kernel`, whatever `HOME` is (`scripts/aspd-service/raspd.ts#startRaspd`), so its record, log and
   graphs stay under `<ns>/kernel/{run,logs,state}` (2026-12-21, `T-17076/06-aspd/drive.txt`). The aspc listener serves
-  independently of mount startup. On 2026-12-21 the system record named pid 17863 = `raspdLaunchdPid`, protocol 3.12, cardo
-  lattice-v1.40; the pin has been lattice-v1.41 (b167a18) since then. raspd holds `aspd.json.lock` beside the record while it serves
+  independently of mount startup. On 2026-12-28 the system record named pid 53502 = `raspdLaunchdPid`, protocol 3.12, cardo
+  lattice-v1.41 (b167a18). raspd holds `aspd.json.lock` beside the record while it serves
   (6c4c2ef9); the lock file stays after a stop. `just conform-aspd` grades the kernel on a built release (feature 7).
 - **Windows worker (51ef5e23..6012bc3a).** `just aspd-deploy-windows alphawin <sha>` (Mable primary) and `just
   aspd-status-windows alphawin` run `scripts/aspd-service/windows.sh` over ssh; any other host refuses `Expected alphawin`,
   a short sha `Expected full source SHA`, exit 1. The HRC keeper's per-user `aspd` task supervises it, not
   `config.supervisor`. Status is a read: one JSON line `{ok, role, sourceCommit, releaseId, runningEqualsSelected,
-  keeperOwned, stopped, …}`, `sole` on `asp-335d8f601e07-20261220T104656Z-113d76` on 2026-12-21. Deploy and everything Windows-side is source only
+  keeperOwned, stopped, …}`, `sole` on `asp-8abddc329d71-20261227T162625Z-0ab4ed` on 2026-12-28. Deploy and everything Windows-side is source only
   (`docs/aspd.md` "Windows worker").
 - **raspd compile changes in the 335d8f60 release (source only, `T-17076/sources/06.md`).** Placement inspection runs
   each prompt exec section once, not three times (780fd98a); a timed-out exec section has its whole process tree killed
@@ -143,6 +146,9 @@ validators in `contracts/aspc-protocol/src/{types,schemas,inspection-params}.ts`
   macOS Claude and Codex compiles get the `zdotdir/bin/git` guard (9de511c9); Windows seats pass more system variables
   (c4fda0e8). Driven: `catalogAgentInspection` with `agentsRoot` refuses `-32602` `params.agentsRoot is not accepted`
   (`forbidden_input`, f1bf8a35; 2026-12-21).
+- **raspd compile changes through d4ee2111 (source only, `T-17844/sources/06.md`).** raspd compiles Muse seats (`muse-hrcpty` to the
+  `muse-cli-hrcpty` driver, contributor mode on; 6f21b91b, d4ee2111; their homes are in feature 2). Codex home directories are
+  updated in place (2f89f787). A failed OS random read is a compile diagnostic, not a panic (b18a0103).
 - `aspc manifest|verify-release` (the compiler CLI) produces and checks the frozen release manifest.
 - `just build-aspd-pilot-client <abs root>` builds the T-08539 aspd pilot client (the historical HRC stand-in for
   `scripts/aspd-pilot/scenario.ts --client`) after a source-closure gate; it refuses a dirty checkout (source,
@@ -191,7 +197,7 @@ grep raspd.kernel_failed <scratch>/lk/r.log                # … aspd.json.lock 
 bash scripts/aspd-service/windows.sh status alphawin       # ok, keeperOwned, runningEqualsSelected true, stopped false
 just aspd-status ~/praesidium/var/aspd                     # same raspdLaunchdPid (launchdPid null in sole): untouched
 jq .pid ~/praesidium/var/run/cardo/kernels/aspd.json; stat -f %m ~/praesidium/var/run/cardo/kernels/aspd.json   # unchanged
-bun test scripts/aspd-service.test.ts scripts/aspd-service-retention.test.ts   # 15 across both: launch script, stable exec, adoption, error-5 retry, retention
+bun test scripts/aspd-service.test.ts scripts/aspd-service-retention.test.ts   # 24 across both: launch script, stable exec, adoption, error-5 retry, retention
 plutil -extract ProcessType raw ~/Library/LaunchAgents/com.praesidium.raspd.plist  # Interactive; the aspd plist is gone in sole
 # systemd branch on macOS: stub systemctl (logs argv; LoadState loaded, MainPID 0, is-enabled enabled) first on PATH
 NS2=<scratch>/ans2; aspd-service init $NS2; jq '.supervisor={kind:"systemd",unit:"t-aspd.service",unitPath:"<khome>/.config/systemd/user/t-aspd.service",launchScript:"'$NS2'/service/systemd-run.sh"}' …
@@ -220,22 +226,25 @@ inherits no seat variables and signs ad hoc; `T-17076/06-aspd/svc.sh` is that wr
     `raspd-sole-supervised-e2e.ts` registers real launchd jobs (source).
 - **A rollback can reject today's worker policy (source, not driven).** `activate` checks `worker-policy.json` with the
   checkout's parser, not the target release's. Installed releases 135c5d1e, 15d9db68, 749b3a26, 2d54e512, dfbd42b4 and
-  b01e4a8b can't parse the current system file, so one of them would activate and then refuse qualifying Codex
+  b01e4a8b can't parse the current system file (only 135c5d1e is still installed, 2026-12-28), so one of them would activate and then refuse qualifying Codex
   compiles with -32603. Publish a compatible policy first (`docs/standalone-asp-releases.md`).
+- **Activating the already selected release loses the rollback** (product gap T-17849): `previousReleaseId` becomes that same
+  id, and the next reclamation may delete the real rollback. Driven on a scratch namespace: A, C, C left `previousReleaseId`
+  C, and with a stub HRC and three newer releases beside it A was removed (2026-12-28, `T-17844/06-aspd/drive.txt`).
 - **Three identities; keep them apart.** Deployed = `selectedRelease.releaseId` (active.json). Served =
   `serving.release` / `frontDoor.publicRelease` (raspd reads `release.json` at `--release-root`) and
   `frontDoor.bunRelease` (Bun's compiled-in identity, which Bun checks against the root at startup). Code identity of
   the public listener = `frontDoor.publicFrontDoor.sourceCommit` (compiled into `bin/raspd`; raspd does not check it
   against the release), also `version.frontDoor.sourceCommit` over the socket. The signing identity is only in the
   activation record and `codesign -dv <ns>/bin/<prog>`. `just install`'s post-check reads only
-  `runningEqualsSelected` and `serving.release.sourceCommit`. On 2026-12-21 all three named 335d8f60,
-  HEAD (`asp-335d8f601e07-20261220T104123Z-75609a`, fixed, sole).
+  `runningEqualsSelected` and `serving.release.sourceCommit`. On 2026-12-28 all three named d4ee2111
+  (`asp-d4ee21115f48-20261227T183742Z-7a536c`, fixed, sole), three commits behind HEAD.
   `aspd-service.ts` runs from the checkout, so its changes apply to any installed release at once; raspd's need a new one. Another seat's `just install` can move them mid-pass (it
   did at 10:04Z on 2026-11-02); re-read status at the end of a pass before quoting the deployed release
   (`T-12763/06-aspd/drive.txt`, `live/system-aspd-final.txt`).
 - `$CTX` for the catalog is feature 4's evaluation-context file; over the socket the same agents come back as from
-  `asp agents catalog`, from both the system and the scratch daemon: 26 on 2026-12-21 (helios added), 25 on 2026-12-14
-  (`T-17076/06-aspd/drive.txt`).
+  `asp agents catalog`, from both the system and the scratch daemon: 27 on 2026-12-28 (muse added), 26 on 2026-12-21
+  (`T-17844/06-aspd/drive.txt`).
 - **The system namespace is sole and supervised** (every activation since asp-6c4b50bb at 2026-12-17T05:10Z records
   `role: sole`, `activations.ndjson`; fronted from 2026-10-26 until then). Only `com.praesidium.raspd` is loaded, execing
   `<ns>/bin/raspd` with `--release-root`; the `com.praesidium.aspd` plist is gone and `run/` holds no `aspd-bun.sock`.
@@ -256,12 +265,12 @@ inherits no seat variables and signs ad hoc; `T-17076/06-aspd/svc.sh` is that wr
   `~/praesidium/var/asp-release-builds/asp-61486292ffee-20260929T233520Z-570989`. It has no raspd, so use it as `$LEGACY`
   only while the namespace is direct (2026-11-16: `legacy-release`, one fallback line, `T-13644/06-aspd/drive.txt`).
   Otherwise build one in a scratch clone at a commit before c9f35e8f. **No pre-sole release with raspd survives**:
-  the 51 system releases on 2026-12-21 all list `raspd.sole/v1`. On a fronted namespace the legacy release refuses first (`namespace is fronted and
+  the 16 system releases on 2026-12-28 all list `raspd.sole/v1`. On a fronted namespace the legacy release refuses first (`namespace is fronted and
   release … does not contain raspd`), so the "sole-enable refuses on a pre-sole release" leg is out of reach: a build from
   before a7bc2bf7 has no `--kernel-root` (d6417322 added it), so its raspd should exit on the flag aspd-service now passes
   (source).
 - To exercise reclamation, put a private HRC at `<root>/run/hrc` and at least two installed releases older than the
-  newest three beside it: one that HRC lists for an archived runtime and one it does not. Only the second may go, and
+  newest three beside it (a stub HRC and empty planted directories do for the keep and remove rules): one that HRC lists for an archived runtime and one it does not. Only the second may go, and
   the first must still run `evidence-read`.
 - A scratch activation in fixed mode writes and signs `<ns>/bin/*` inside the scratch, with no system write
   (2026-11-02, `T-12323/06-aspd/drive.txt`, when it signed ad hoc). It looks for the signing keychain under
@@ -291,24 +300,24 @@ The system status shows `role: sole`, `runningEqualsSelected: true`, `frontDoor 
 with 13 native ops, `runningProcess` and `launchdPid` null, and a `serving.release.sourceCommit` that `git log` resolves
 and equals `version.frontDoor.sourceCommit` (`role: sole`); hello and catalog answer over the socket, the refusals carry
 their codes, and `raspd.log` shows the catalog call and the unknown method both `servedBy: native` (the unknown method
-`relay: refused`; 0 `bun` lines since the last rotation, 1904 native on 2026-12-21). The scratch
-namespace, run with an isolated `HOME`, goes unavailable → activated on a fixed-exec release (`role: direct`,
+`relay: refused`; 0 `bun` lines since the last rotation, 5091 native on 2026-12-28). The scratch
+namespace, run with an isolated `HOME`, logs `releases.reclaim-skipped` (or `reclaimed` with a stub HRC beside it) after each activation and goes unavailable → activated on a fixed-exec release (`role: direct`,
 `executableMode: fixed`, ad-hoc `com.praesidium.aspd` copy, `--release-root`) → sole-enable refused → fronted (13
 native ops, catalog `servedBy: native`) → sole-enable refused on a pre-sole release → sole (no Bun socket,
 `runningProcess` null, unknown method refused natively) → the sole-mode refusals → fronted from sole → direct →
 activated on a pre-c9f35e8f release (`legacy-release`, one fallback line, in-place launcher) → stopped → `not
 running`. Across all of it the system raspd pid and the system kernel record's pid and mtime (or its absence) are unchanged. The
 system raspd plist's ProgramArguments start with `praesidium-launch` and carry `ProcessType` `Interactive`, and the aspd-service unit
-tests pass (15, none on systemd). With a stub `systemctl` and a pre-seeded systemd supervisor, `supervise` writes the
+tests pass (24, none on systemd). With a stub `systemctl` and a pre-seeded systemd supervisor, `supervise` writes the
 unit and calls `enable --no-reload` then `daemon-reload`, `status` shows `enabled: true` and no `launchdPid`, a
 second unit name refuses `already supervised by`, and no LaunchAgent appears. An invalid worker policy refuses at the
 verb and at `activate` with the daemon's pid unchanged. Each scratch raspd's record sits under its own `<ns>/kernel`, and a
 second raspd on a held mount serves aspc without a kernel.
 
-Driven 2026-12-21 against system release asp-335d8f601e07-20261220T104123Z-75609a (sole, read-only) and scratch namespaces
-holding that release, legacy 61486292 and a build of HEAD 335d8f60, through `T-17076/06-aspd/svc.sh` (`env -i`,
-`HOME=<scratch>/khome`) and `svc-systemd.sh` (T-17076): `var/wrkq-artifacts/T-17076/06-aspd/drive.txt`,
-`activate-{sole-cap,legacy}.json`. The system raspd pid (17863) and kernel record (mtime 1797763311) held throughout;
+Driven 2026-12-28 against system release asp-d4ee21115f48-20261227T183742Z-7a536c (sole, read-only) and scratch namespaces
+holding that release, legacy 61486292 and a build of HEAD 25aebfe8, through `T-17844/06-aspd/svc.sh` (`env -i`,
+`HOME=<scratch>/khome`) and `svc-systemd.sh` (T-17844): `var/wrkq-artifacts/T-17844/06-aspd/drive.txt`,
+`activate-{sole-cap,legacy}.json`. The system raspd pid (53502) and kernel record (mtime 1798396746) held throughout;
 the base legs' khome record reads fail there because the record moved to `<ns>/kernel`. Not driven: the sole-enable
 refusal on a pre-sole release (see Gotchas; legacy refuses earlier, on the fronted precondition), a live
 `supervise` (see Gotchas), a signing failure (the namespace would stay stopped on the old selection; source

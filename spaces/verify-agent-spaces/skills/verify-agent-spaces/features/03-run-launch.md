@@ -8,7 +8,7 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
 
 ## Sub-features
 
-- `asp run <target|space ref|path> [prompt] --harness agent-harness|claude|claude-hrcpty|codex|codex-hrcpty|antigravity-hrcpty|antigravity|muse`
+- `asp run <target|space ref|path> [prompt] --harness agent-harness|claude|claude-hrcpty|codex|codex-hrcpty|antigravity-hrcpty|antigravity|muse-hrcpty|muse`
   (`--help` still lists four), plus `--model`,
   `--model-reasoning-effort`, `--permission-mode`, `--yolo`, `--inherit-*`, `--no-refresh`, `--no-interactive`,
   and the rest of `asp run --help` (`--resume`, `--remote-control`, `--name-prefix`, `--settings`, `--extra-args`,
@@ -16,7 +16,8 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
   `-c 'model_reasoning_effort="<e>"'`, also from the profile.
 - `--dry-run` prints the assembled system prompt (for profiled agents) and `── command ──` with the env prefix and
   argv; `--print-command` prints only the command (for agent-harness, a bare `agent-harness tui …` line).
-- Claude argv always has `--chrome`, and `--disallowedTools AskUserQuestion` unless the profile or target sets
+- Claude argv always has `--chrome` (a profile's `[provisioning.claude] args` follow it, so clod's carries `--no-chrome`
+  after it, 2026-12-28), and `--disallowedTools AskUserQuestion` unless the profile or target sets
   `[claude] ask_user_question = true` (`drivers/harness-claude/src/adapters/claude-adapter.ts#ClaudeAdapter.buildRunArgs`; every profile that sets it, heather, mable, rector and vesta, sets
   `false` on 2026-11-16; a scratch target with `true` drops the deny, `T-12763/03-run-launch/drive.txt`); a yolo profile adds
   `--dangerously-skip-permissions --permission-mode bypassPermissions`. Codex argv has `--enable goals` and
@@ -30,8 +31,8 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
   `claude-hrcpty` prints the `claude` argv with a `.../claude-hrcpty/` bundle and keeps the profile model (`asp run
   clod --harness claude-hrcpty` has clod's `--model opus`). Two divergences from the base harness (product gap
   T-12329): a profile or target whose harness is hrcpty loses every `supports`-gated space (`asp run clod`, profile
-  `claude-hrcpty`, gets 5 plugins without `defaults`, `prae-only` and `seat-asks`; `--harness claude` gets 8 on
-  2026-12-14), and `codex-hrcpty` sets `CODEX_HOME` to the immutable bundle template
+  `claude-hrcpty`, gets 5 plugins without `defaults`, `prae-only`, `seat-asks` and `lean-claude`; `--harness claude` gets 9 on
+  2026-12-28), and `codex-hrcpty` sets `CODEX_HOME` to the immutable bundle template
   `<bundle>/codex-hrcpty/codex.home` instead of the per-project runtime home `codex-homes/<project>_<target>`
   (2026-11-02, `T-12323/03-run-launch/drive.txt`).
 - `antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) have no direct launch: `asp run <target> --harness antigravity-hrcpty --dry-run`
@@ -39,8 +40,14 @@ muse,pi}`. Repo notes: `docs/closeout-evidence.md#cli-dry-run-smoke`.
   refuses `Harness "antigravity-hrcpty" has no direct foreground process implementation; use hosted v2 compilation
   instead.`, both exit 1. Only HRC/raspd launch agy (2026-12-07, `T-15950/03-run-launch/drive.txt`); the second Antigravity
   profile, `helios` (model `helium`), refuses the same way (2026-12-21, `T-17076/03-run-launch/drive.txt`).
-- Muse takes only `muse-spark-1.3` since a916d384: it is the default `--model`, and `muse-spark-1.3-contributor` and the
-  adapter's leftover `muse-spark-1.2` both refuse `Harness muse does not support model … from meta`, exit 1 (2026-12-21).
+- `muse-hrcpty` (6f21b91b) refuses on `asp run` too (`Muse hrcpty compilation requires raspd.`), but `asp agent` maps such a
+  profile to plain `muse`: `asp agent muse@…` (model `wonder`) refuses `Model not supported for frontend muse-cli:
+  muse-wonder-1.0`, exit 1, while `--model spark` prints a plain `muse` command (2026-12-28).
+- Plain `muse` takes only `muse-spark-1.3` (or its family `spark`) since a916d384; `muse-spark-1.3-contributor` and the
+  adapter's leftover `muse-spark-1.2` both refuse `Harness muse does not support model … from meta`, exit 1 (2026-12-28). **An
+  interactive launch then drops the accepted `--model` and `--model-reasoning-effort`**: the argv is `muse --trust-workspace
+  [prompt]`, while `--no-interactive` (`muse exec`) carries both (product gap T-17847, `drivers/harness-muse/src/adapters/muse-adapter.ts#buildInteractiveArgs`,
+  `T-17844/03-run-launch/drive.txt`).
 - Since T-14373 (574b8301) `asp agent … resolve --json` carries no `claimsTask`, and a profile that still sets
   `claims_task` refuses `/claims_task: unknown property "claims_task"`, exit 1 (scratch `--agent-root` copy of cody). `[placement]
   launch = "self-brokered"` refuses too since 10693958: `/placement/launch: must be "participant-only" when set`
@@ -87,7 +94,7 @@ asp run stella --harness claude --model sonnet --print-command | tr ' ' '\n' | g
 asp run cody --print-command | tr ' ' '\n' | grep CODEX_HOME=   # codex-hrcpty profile: bundle template (T-12329)
 asp agent cody@agent-spaces:avs-probe query 'hello' --print-command --project-root ~/praesidium/agent-spaces
 asp agent cody@agent-spaces:avs-probe query 'hello' --harness claude --print-command …   # refuses: model astra
-asp run clod --print-command | tr ' ' '\n' | grep -A1 -- '^--plugin-dir$'   # 5 plugins, no defaults (T-12329); --harness claude: 8
+asp run clod --print-command | tr ' ' '\n' | grep -A1 -- '^--plugin-dir$'   # 5 plugins, no defaults (T-12329); --harness claude: 9
 asp gui cody --print-command
 ```
 
@@ -132,6 +139,6 @@ Each harness's dry-run prints `── command ──` with the bundle path under
 argv; the agent-harness refusal and the model refusal print their reasons with exit 1; `asp agent … --print-command`
 puts the prompt after the profile priming; `asp gui --print-command` names the scratch `CODEX_HOME`.
 
-Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076; the T-16552 commands gave the same results):
-`var/wrkq-artifacts/T-17076/03-run-launch/drive.txt` (every T-15950 leg rerun; T-11379, T-12329 and T-14446 reproduce; new:
-families in the argv and project priming). Not driven: a real (non-dry-run) launch, which needs a model login and belongs to HRC's own verification.
+Driven 2026-12-28 on scratch `t-17844` against checkout 25aebfe8 (T-17844; the T-17076 commands gave the same results):
+`var/wrkq-artifacts/T-17844/03-run-launch/drive.txt` (every T-17076 leg rerun; T-11379, T-12329 and T-14446 reproduce; new:
+the Muse legs above). Not driven: a real (non-dry-run) launch, which needs a model login and belongs to HRC's own verification.

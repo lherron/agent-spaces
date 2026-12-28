@@ -19,22 +19,32 @@ plugin-artifacts,build}.ts` and `core/config/src/materializer/`, harness layouts
   a codex or muse bundle of `demo` holds `avs-probe` alone). Each bundle's `.asp-materialized.json` names the
   `materializerVersion` (`target-materializer-v9-codex-skill-descriptions` on 2026-12-25); a version bump
   rematerializes every bundle once. Install prunes old bundle versions itself (keeps 3, 15 min).
-- `--harness` accepts eight ids (`--help` still lists four): `claude-hrcpty` and `codex-hrcpty` lay out
+- `--harness` accepts nine ids (`--help` still lists four): `claude-hrcpty` and `codex-hrcpty` lay out
   `<bundle>/<target>/claude-hrcpty|codex-hrcpty/` with the base adapter's content, but the `[harness] supports`
   filter is an exact match (`core/config/src/orchestration/plugin-artifacts.ts#materializeSpaceEntry`) and no space lists an hrcpty id, so every
   `supports`-declaring space is dropped: the scratch `demo` claude-hrcpty bundle holds `000-avs-demo` only, against
   `000-avs-demo 001-defaults` for claude (product gap T-12329). HRC compiles materialize hrcpty seats as `claude`/`codex`
   (live clod and smokey bundles), so this hits only the direct CLI (2026-11-02, `T-12323/02-install-build/drive.txt`).
-  Three shared spaces gate on `supports` now: `defaults` (claude, agent-harness), `prae-only` and `seat-asks` (claude,
-  codex, agent-harness; `seat-asks` is in 16 profiles on 2026-12-14), so a direct hrcpty install drops all three (2026-11-30,
-  `T-14890/02-install-build/drive.txt`).
+  Five shared spaces gate on `supports` (2026-12-28): `defaults`, `lean-claude` and `handoff-hint` (claude, agent-harness),
+  `prae-only` and `seat-asks` (claude, codex, agent-harness), so a direct hrcpty install drops every one a target composes.
 - `--harness antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) are accepted but the TS compiler refuses them: `✘ unsupported_harness:
   Antigravity compilation requires raspd.`, exit 1, nothing written (2026-11-23, `T-14445/02-install-build/drive.txt`).
+  `muse-hrcpty` (6f21b91b) refuses the same way, `Muse hrcpty compilation requires raspd.` (2026-12-28).
   Only raspd compiles Antigravity seats, into `ASP_HOME/antigravity-bundles/` and `antigravity-homes/`, not
   `codex-homes/`. raspd filters `supports` on the exact id, so neon's bundles carry neither `defaults` (supports claude,
   agent-harness) nor `prae-only` (claude, codex, agent-harness) (read-only, source note `T-14445/sources/02.md`). neon's
   newest bundle on 2026-12-14 holds `chrome-devtools`, `console-defaults`, `praesidium-broker`, `praesidium-defaults` and
   `worker-defaults` (`T-16552/02-install-build/drive.txt`).
+- **Muse seats are raspd's too (6f21b91b).** A bundle is `ASP_HOME/muse-bundles/<seat key>/bundles/.versions/<v>/<agent>/muse/`
+  (`mcp_servers.json`, `space-hooks.json`, `owned/skills/`), and the seat's home `ASP_HOME/muse-homes/<seat key>/` links
+  `config/muse/auth.json` to the operator's. `data/muse/feature-config` is a link (d7febd90) and `contributor_mode_enabled`
+  true (d4ee2111) only in homes compiled since: 4 and 3 of 8 on 2026-12-28 (read-only, `T-17844/02-install-build/drive.txt`).
+  `asp gc` walks `codex-homes` only (source, `core/config/src/store/gc.ts`).
+- **Codex home directories are ordinary (2f89f787).** `skills`, `prompts` and `space-hooks` in a runtime home are real
+  directories updated in place, no longer links into versioned copies; an old linked home converts once at its next launch and
+  keeps `skills/.system`, its old version directory stays, and an edited skill lands in the same directory (2026-12-28,
+  scratch, `T-17844/02-install-build/drive.txt`). On that day 164 live homes were converted and 164 still linked. Every Codex
+  `config.toml` also gets `features.omit_skill_descriptions = false` (266aae81) unless a profile sets it.
 - Plain `install` reuses the existing lock's selector graph (T-11963); only `asp upgrade` (`--update` without ids)
   re-resolves. It validates the lock first: a reordered `loadOrder` refuses `Inconsistent lock load order for target
   demo; run a full update`, exit 1. A partial install (`--targets`, add, remove, run) that would change a shared space
@@ -127,10 +137,10 @@ mkdir <root>/init-probe && cd <root>/init-probe && asp init && cat project-agent
 
 - **A Codex bundle keeps the default model it was built with** (product gap T-16554). The default (`gpt-6.1-terra` since
   2c135c59, `gpt-5.6-terra` before) goes into `codex.home/config.toml` but not into the bundle fingerprint
-  (`core/config/src/orchestration/materialize-target.ts#computeTargetFingerprint`). A bundle installed from 2c135c59~1 still
-  says `gpt-5.6-terra` after an install from HEAD into the same ASP_HOME; a fresh ASP_HOME gets the new one. It matters
-  only for a direct launch with no model, which passes no `--model`; HRC passes it (2026-12-14,
-  `T-16552/02-install-build/cmds-new2.txt`).
+  (`core/config/src/orchestration/materialize-target.ts#computeTargetFingerprint`). The gap is hidden since 266aae81 bumped
+  the materializer version, which is in the fingerprint: a bundle from 2c135c59~1 now gets a `gpt-6.1-terra` successor at
+  the next install from HEAD (2026-12-28, `T-17844/02-install-build/drive.txt`). The next default change brings it back. It matters
+  only for a direct launch with no model, which passes no `--model`; HRC passes it.
 
 ## Proven when
 
@@ -140,9 +150,9 @@ project-space plugins); `gc --dry-run` deletes nothing and prints both locks und
 it, and `--scope-roots` keeps reachable homes and verifies archives before retiring unreachable ones. `upgrade` updates
 both targets. The add/remove legs keep the other target locked, leave the file unchanged on failure and keep its comments.
 
-Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076; the T-16552 commands gave the same results,
+Driven 2026-12-28 on scratch `t-17844` against checkout 25aebfe8 (T-17844; the T-17076 commands gave the same results,
 helios's raspd-built Antigravity bundle composes the same five spaces as neon's, and a muse bundle bakes no model):
-`var/wrkq-artifacts/T-17076/02-install-build/drive.txt` (every T-15950 leg rerun; T-11377, T-12329 and T-13647
+`var/wrkq-artifacts/T-17844/02-install-build/drive.txt` (every T-17076 leg rerun; T-11377, T-12329 and T-13647
 reproduce; scope-root maintenance on planted homes retired the one old unreachable home, verified its archive and kept
 the reachable, young, open and ambiguous ones; the no-lock `build` fetched the agents clone, not the shared root; new: the
 legacy-manifest and default-model legs). Source only: the `add`/`remove`

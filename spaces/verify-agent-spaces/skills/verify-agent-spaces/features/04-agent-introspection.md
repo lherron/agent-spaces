@@ -56,7 +56,7 @@ asp resources plan mneme --project agent-spaces         # CROSS_OWNER_TARGET, ex
 asp resources plan clod                                 # required option '--project <project>', exit 2
 asp resources plan foundry --project foundry --include schedules/foundry-daily-report.toml   # SCHEDULE_MODULE_OWNED, exit 1
 asp self memory paths; asp self memory inspect  # memory, user, persona with zone labels and chars/budget
-asp agents catalog --context $CTX --json        # 26 agents (helios added), 0 errors on 2026-12-21
+asp agents catalog --context $CTX --json        # 27 agents (muse added), 0 errors on 2026-12-28
 asp agents inspect --request $REQ --context $CTX --json   # with stella's or vega's ids/root: ok false, agent_participant_only, exit 1
 asp agents inspect --request $REQ --context $CTX --json
 ```
@@ -72,7 +72,8 @@ asp agents inspect --request $REQ --context $CTX --json
   2026-11-23 (its `infra` schedule no longer compiles, T-14268). Plan each agent with the project its resources target.
 - An `antigravity-hrcpty` identity (neon) is valid inspection input, but the TS compiler refuses it: `ok: false`, 0
   parts, `unsupported_harness: Antigravity compilation requires raspd.`, exit 1 (2026-11-23); helios too, with its own context
-  file (2026-12-21, `T-17076/04-agent-introspection/context-helios.json`).
+  file (2026-12-21, `T-17076/04-agent-introspection/context-helios.json`), and muse with `Muse hrcpty compilation requires
+  raspd.` (2026-12-28, `T-17844/04-agent-introspection/context-muse.json`).
 - `asp agents inspect` replays the context file strictly. With `serviceProbeInputs.responses: []` it returns 8 parts for cody
   (7 for larry before 2026-11-23): the prompt part `failed` (`Missing recorded service probe response for "HRC" at
   "unix://…/hrc.sock", occurrence 1`), the rest `effective`, `ok: true`. Pin `{name, endpoint, up}` responses for HRC, ACP
@@ -90,8 +91,8 @@ asp agents inspect --request $REQ --context $CTX --json
   `T-12323/04-agent-introspection/`). The aspd/ACP `inspectAgentSelection` path instead probes the three services
   live, connect-only (f675918e; source, feature 6).
 - **The shared template is prae now (2026-11-23).** `var/agents/context-template.toml` has no `wrkq`/`wrkc` sections
-  (`grep -c` 0) and clod has no agent-local template; `resolve-reminder clod` is 1125 bytes and `resolve-reminder cody`
-  1675 bytes with or without `~/.local/bin` on PATH on 2026-12-21 (1104/1654 before var/agents 9e8fb73 named `--text` on
+  (`grep -c` 0) and clod has no agent-local template; `resolve-reminder clod` is 1200 bytes and `resolve-reminder cody`
+  1750 bytes with or without `~/.local/bin` on PATH on 2026-12-28 (1125/1675 on 2026-12-21; 1104/1654 before var/agents 9e8fb73 named `--text` on
   the reminder's `prae describe` commands, 2026-12-20) (1582/2132 on 2026-11-23: the `ready-promises`
   exec section renders `## Ready promises` only while `ready-promises-context.sh` prints something, so the byte counts
   follow live promise state). The next bullet is the history before that.
@@ -106,6 +107,7 @@ asp agents inspect --request $REQ --context $CTX --json
   while `asp run`/`asp agent` still print a launch (feature 3). Its catalog row has 0 errors (2026-11-16,
   `T-13644/04-agent-introspection/{request,context}-stella.json`). `launch = "self-brokered"` was removed on 2026-11-30
   (foundry moved to codex-hrcpty seats); a profile still carrying it is now `agent_profile_invalid`.
+  arris sets the same `launch` value (2026-12-28, profile only).
   vega (Claude Desktop participant, var/agents bcbb68d) refuses `agent_participant_only` too, beside a
   `prompt_resolution_failed` (`Required context template file section "soul" is missing`): its instructions are
   `agent-root:///DESKTOP_SESSION.md` and it has no SOUL.md, which matters only if something compiles its prompt
@@ -122,7 +124,7 @@ asp agents inspect --request $REQ --context $CTX --json
   inspect, no literal `{{agentProjectScopeRef}}` there, in `resolve-reminder clod` or in `self prompt reminder
   --recompute`). `asp self inspect --raw-env` does not list `SCRATCH`, although HRC sets it on every seat (946d366c)
   (2026-11-23).
-- A profile's `[seats] thread` boolean (98cab080) marks an agent thread-capable: 15 of 26 on 2026-12-21, the same count
+- A profile's `[seats] thread` boolean (98cab080) marks an agent thread-capable: 15 of 27 on 2026-12-28, the same count
   aspd's `catalogAgentInspection` reports. A non-boolean refuses `/seats/thread: must be a boolean`, exit 1
   (`T-15950/04-agent-introspection/drive.txt`).
 - `asp resolve-reminder <agent> --debug` prints the ASP_HOME, agents root, agent root and template path it used on stderr
@@ -139,8 +141,8 @@ returns `ok: true` with parts and dispositions (foundry too, now that it is not 
 `agent_participant_only` for stella and vega; `resources plan` prints a v1 plan for the project its resources
 target, and refuses a mismatched project (`CROSS_OWNER_TARGET`) and a schedule include (`SCHEDULE_MODULE_OWNED`).
 
-Driven 2026-12-21 from seat `clod@agent-spaces:T-17076` against checkout 335d8f60 (T-17076; the T-16552 commands gave the same results apart from the counts above):
-`var/wrkq-artifacts/T-17076/04-agent-introspection/` (`drive.txt`, the cody, foundry, stella, neon and vega
+Driven 2026-12-28 from seat `clod@agent-spaces:T-17844` against checkout 25aebfe8 (T-17844; the T-17076 commands gave the same results apart from the counts above):
+`var/wrkq-artifacts/T-17844/04-agent-introspection/` (`drive.txt`, the cody, foundry, stella, neon, muse and vega
 request/context files and the three `inspect-*.json`; empty responses: 8 parts, prompt `failed`; re-pinned: 28 parts, 16
 effective / 8 skipped / 4 failed; re-pinned with env: 20 effective / 8 skipped; foundry `ok: true`; the desktop caller env
 through `asp self`). The first three pinned records in `drive.txt` are the stale pin.

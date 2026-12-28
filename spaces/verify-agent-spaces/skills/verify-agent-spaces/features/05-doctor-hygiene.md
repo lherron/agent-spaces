@@ -10,9 +10,10 @@ the agent-hygiene lint over skills and agent roots (`asp lint --hygiene`), and t
 - `asp doctor [--json]`: claude binary and version, ASP_HOME, cache and snapshot writability, the shared spaces
   root (a plain directory; no git-remote probe since T-10370), the project, agent roots, the profile-model audit.
 - `asp harnesses [--json]`: each harness (`agent-harness` default, `claude`, `claude-hrcpty`, `codex` experimental,
-  `codex-hrcpty`, `antigravity-hrcpty`, `antigravity`, `muse`; `claude-hrcpty` and `codex-hrcpty` reuse the base detection;
+  `codex-hrcpty`, `antigravity-hrcpty`, `antigravity`, `muse-hrcpty`, `muse`; `claude-hrcpty` and `codex-hrcpty` reuse the base detection;
   `antigravity-hrcpty` (e5b290be) and `antigravity` (47b7dd0b) have no base: each finds `agy` on PATH (`/opt/homebrew/bin/agy`) and reports no version,
-  no capabilities and google models, and with `agy` off PATH it reads `available: false`, `agy was not found on PATH`) with path, version, capabilities and models per
+  no capabilities and google models, and with `agy` off PATH it reads `available: false`, `agy was not found on PATH`; `muse-hrcpty` likewise finds `muse`, but takes any `ASP_MUSE_PATH` unchecked, so a path that does
+  not exist still reads `available: true` (product gap T-17848, 2026-12-28)) with path, version, capabilities and models per
   provider. JSON shape `{defaultHarness, harnesses: [{id, name,
   detection: {available, version, path, capabilities}, modelProviders[],
   supportsToolPolicyNone, experimental}]}` (`codex` alone is
@@ -47,7 +48,7 @@ token-rent reads the HRC DB read-only. Pass `--now` to token-rent so two runs co
 
 ```bash
 cd $AVS_PROJECT && asp doctor                                   # All checks passed!
-asp harnesses                                                    # 8/8 available
+asp harnesses                                                    # 9/9 available
 asp lint --hygiene ~/praesidium/var/agents/clod | tail           # W410/W412/W413 info findings on 2026-11-23
 asp lint --hygiene $AVS_PROJECT/spaces/avs-demo/skills/avs-probe # Scanned 1 unit, no findings
 asp lint --hygiene $AVS_PROJECT/spaces/avs-demo --strict; echo $? # Scanned 0 units, exit 0
@@ -63,21 +64,23 @@ sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
 ## Gotchas
 
 - **`asp doctor` fails on the canonical project** (product gap T-16553): its model audit looks the profile's model up without
-  resolving families, so cody (`astra`), foundry and faber (`sol`) read `unsupported`, `Some checks failed`, exit 1, while
+  resolving families, so cody and foundry (`astra`) and faber (`sol`) read `unsupported`, `Some checks failed`, exit 1, while
   `asp run` launches all three. A scratch passes because its targets have no profile
-  (`drivers/execution/src/run/model-audit.ts#classifyModel`; still so 2026-12-21, `T-17076/05-doctor-hygiene/drive.txt`).
+  (`drivers/execution/src/run/model-audit.ts#classifyModel`; still so 2026-12-28, `T-17844/05-doctor-hygiene/drive.txt`).
 - `asp lint --hygiene <space dir>` scans 0 units and passes, even with `--strict`. Point it at a skill directory,
   an agent root or `var/agents`, never at a space root.
-- The `claude-code-hrcpty` broker driver's invocations carry `launch.systemPromptFile` (1212/1212 on 2026-12-21; since 155a4ad6 raspd passes it by file at `system-prompts/<hh>/<sha256>/system-prompt.md`, and the newest three exist) and
-  report harness `claude-code`, so hrcpty Claude seats price like tmux ones. `antigravity-cli-hrcpty` (114/114) prices the same way with harness `antigravity-cli`: neon matched `rent-check.py` exactly
-  (2026-12-14, `T-16552/05-doctor-hygiene/drive.txt`). token-rent prices any agent HRC still has invocation rows
+- The `claude-code-hrcpty` broker driver's invocations carry `launch.systemPromptFile` (1915/1915 on 2026-12-28; since 155a4ad6 raspd passes it by file at `system-prompts/<hh>/<sha256>/system-prompt.md`, and the newest three exist) and
+  report harness `claude-code`, so hrcpty Claude seats price like tmux ones. `antigravity-cli-hrcpty` (195/195, harness `antigravity-cli`) and `muse-cli-hrcpty` (20/20, `muse-cli`) price the same way:
+  neon and muse matched `rent-check.py` exactly (2026-12-28, `T-17844/05-doctor-hygiene/drive.txt`). token-rent prices any agent HRC still has invocation rows
   for; HRC's own retention, not `var/agents`, decides which archived agents appear (larry and slugger had none on
-  2026-11-30; smokey and curly still did). The HRC driver mix on 2026-12-21:
-  `claude-code-hrcpty` 1212 and `codex-app-server` 2272 are live (codex prices through its AGENTS.md);
-  `codex-desktop` 122, `claude-desktop` 4, `foundry-resident` 14 (last row 12-01; foundry now prices as codex) and
-  `antigravity-acp` 2 carry no prompt file, so an agent with only those is unpriced; `claude-code-tmux` 7 prices.
+  2026-11-30; smokey and curly still did). The HRC driver mix on 2026-12-28:
+  `claude-code-hrcpty` 1915 and `codex-app-server` 2012 are live (codex prices through its AGENTS.md);
+  `codex-desktop` 131, `claude-desktop` 3 and `foundry-resident` 1 (last row 11-30; foundry now prices as codex)
+  carry no prompt file, so an agent with only those is unpriced; `claude-code-tmux` 7 prices.
 - Resident prompts shrank on 2026-12-20: var/agents 9e8fb73 renders the `prae describe` exec sections as text, so clod
-  prices 11,180 resident tokens on 2026-12-21 (27,569 on 2026-12-14) and cody 12,120 (28,175).
+  prices 11,325 resident tokens on 2026-12-28 (27,569 on 2026-12-14) and cody 12,245 (28,175).
+- token-rent labels a second section it can't place `SOUL.md`: daedalus shows two `SOUL.md` rows, the second being the shared
+  MOTD (2026-12-28).
 - A seat's own newest invocation is the one priced while its prompt file exists, so `token-rent --agent <you>`
   shows this seat's task context (`Task ID: T-…`) as a layer.
 - `asp doctor`'s `Shared spaces root found` row is the agents root (`~/praesidium/var/agents`); its `--json` check
@@ -96,16 +99,17 @@ sqlite3 -readonly ~/praesidium/var/state/hrc/state.sqlite \
 
 ## Proven when
 
-`asp doctor` passes on the scratch; `asp harnesses` shows 8/8 with a default per provider; hygiene on a real agent
+`asp doctor` passes on the scratch; `asp harnesses` shows 9/9 with a default per provider; hygiene on a real agent
 root returns findings with file:line and on the probe skill scans 1 unit; token-rent prices every agent whose
 newest invocation carries a prompt (claude and codex drivers in the count above), and `residentTokens` equals the
 sum of `ceil(section chars / 4)` over the priced text for claude agents and codex agents (the codex ones over their
 context block only). `asp harnesses --json` lists `gpt-6.1-terra` (e3bb1213) and `gpt-6.3-astra` (a8eeab1c) for
 agent-harness, codex and codex-hrcpty, and gives codex and codex-hrcpty the default `gpt-6.1-terra` (2c135c59); it never
-lists family names. Muse lists only `muse-spark-1.3` (a916d384), and both Antigravity harnesses `gemini-4-neon`
-(default), `gemini-4-hydrogen`, `gemini-4-carbon` and `gemini-helium` (2026-12-21).
+lists family names. `muse` lists only `muse-spark-1.3` (a916d384), `muse-hrcpty` `muse-wonder-1.0`
+(default), `muse-ember-1.1` and `muse-spark-1.3`, and both Antigravity harnesses `gemini-4-neon`
+(default), `gemini-4-hydrogen`, `gemini-4-carbon` and `gemini-helium` (2026-12-28).
 
-Driven 2026-12-21 on scratch `t-17076` against checkout 335d8f60 (T-17076):
-`var/wrkq-artifacts/T-17076/05-doctor-hygiene/drive.txt` (doctor on the scratch and, red, on the canonical project;
-harnesses 8/8 with claude 2.1.353, codex 0.179.0 and muse 1.5.1; hygiene, baseline and judge refusals; T-11378 reproduces; token-rent on
-the live HRC DB, 21 of 24 agents priced, with clod, mable, cody, foundry and neon equal to `rent-check.py`).
+Driven 2026-12-28 on scratch `t-17844` against checkout 25aebfe8 (T-17844):
+`var/wrkq-artifacts/T-17844/05-doctor-hygiene/drive.txt` (doctor on the scratch and, red, on the canonical project;
+harnesses 9/9 with claude 2.1.358, codex 0.180.0 and muse 1.5.5; hygiene, baseline and judge refusals; T-11378 reproduces; token-rent on
+the live HRC DB, 21 of 22 agents priced, with clod, mable, muse, cody, foundry and neon equal to `rent-check.py`).

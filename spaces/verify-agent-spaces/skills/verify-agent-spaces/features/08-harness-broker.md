@@ -12,8 +12,8 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
 - `harness-broker run --transport stdio|unix`; `broker.hello` answers `brokerInfo`, `protocolVersion`,
   `capabilities` (transports, inspection) and `drivers[]` (`kind`: `codex-app-server`, `codex-desktop`, `muse-serve`,
   `muse-cli-tmux`, `arris-resident`, `claude-code-tmux`, `claude-code-hrcpty`, `antigravity-acp`,
-  `antigravity-cli-hrcpty`) each with `version`, `available`, `capabilities` and `evidenceAuthority`.
-  `turn-bracket` is `hook` for both Claude and both Antigravity drivers, and `native` for the other five.
+  `antigravity-cli-hrcpty`, `muse-cli-hrcpty`) each with `version`, `available`, `capabilities` and `evidenceAuthority`.
+  `turn-bracket` is `hook` for both Claude and both Antigravity drivers, and `native` for the other six.
   `claude-desktop` (2173896b…71dfe13f, T-14465..T-14467) exists only inside a `desktop-join --harness
   claude-desktop` process. Its Unix broker gives it the desktop slot in place of `codex-desktop`
   (`harness/harness-broker/src/desktop-join.ts#runDesktopJoin`). It supports steer-only admission with transcript
@@ -35,10 +35,12 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   The file is absent on max3.
 - **Unknown Claude transcript rows** raise `capture.warning` (`Unknown Claude transcript row type: <type>`) in the Bun broker;
   the Rust one drops them silently (source). Ignored without a warning: `api-request-route` (fee349eb), `call-started` and
-  `data-flow-incomplete` rows and the `system:local_command` subtype (7f79c03c; `native-types.ts`), all in the deployed
-  335d8f60. A broker keeps the release it launched on, so a seat older than the fix keeps warning: on 2026-12-21 every one
-  of 156 `call-started` warnings since 335d8f60 went live came from a broker exec'd from asp-6c4b50bb, -9de511c9 or
-  -950cca92, which lack 7f79c03c (`T-17076/08-harness-broker/drive.txt`; the checkout's reader in process, `route-row.ts`).
+  `data-flow-incomplete` rows and the `system:local_command` subtype (7f79c03c; `native-types.ts`), and the
+  attachments `critical_system_reminder` and `read_truncation_notice` (efab75fd), all in the deployed d4ee2111. A broker keeps
+  the release it launched on, so a seat older than a fix keeps warning. The 27 warnings of the 15 hours after d4ee2111 went
+  live were 25 `command_permissions` attachments, kept loud on purpose (`native-types.ts` says why), one `compact_boundary`
+  system row, which a compaction writes, and one hook with no name (2026-12-28, `T-17844/08-harness-broker/drive.txt`;
+  the checkout's reader in process, `route-row.ts`).
 - **Codex startup is timed per stage (cec2af93, T-14825).** A stalled `codex-app-server` start fails `Startup timed out
   in <initialize|initialized|hook-trust|thread-start|thread-resume> after N ms` (-32006, `invocation.failed` payload
   `{stage, elapsedMs, timeoutMs}`); both compilers default `startupTimeoutMs` to 60 000 per stage
@@ -55,10 +57,22 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   {ANTIGRAVITY_CHILD_EXITED}`, `continuation.cleared{prompt_input_exit}` and `invocation.exited`; a crash or signal omits
   the clear; an exit before ready fails startup (source,
   `harness/harness-broker/src/drivers/antigravity-cli-hrcpty/driver.ts`).
+  An opened turn also proves the start is ready (07adfab5, `test/antigravity-start-ready.test.ts`), subagent hooks are ignored
+  (3a2da80b), and `/remote-control on` is typed after startup (e3d9ff90) (the last two source only).
   Live agy rows are `just smoke-antigravity` (authenticated agy on this host), not a verification pass (source).
 - `antigravity-acp` (47b7dd0b, harness id `antigravity`) runs `agy` headless over stdio ACP, with the same hook bridge and
   no availability check. `smoke-antigravity` does not cover it; its live row is `bun scripts/admission-matrix.ts --row
   antigravity-acp`, which compiles through the live aspd (source).
+- `muse-cli-hrcpty` (dd7e9bcc) hosts Muse Code the same way. Muse's session log owns the turns; its hooks (`muse-hook`,
+  below) bind the session and carry mail only. It needs HRC's terminal lease and has no availability check, so `available:
+  true` doesn't prove Muse is installed. The seat follows `/clear` or `/resume` to the new session once the old one has ended
+  (d9299e80), and a draft scrolled out of view does not read as an empty box (the `selectMuseInput` one-liner in
+  `T-17844/08-harness-broker/cmds-w53.txt`). Live proofs, not a verification pass: `just smoke-muse <out>`,
+  `scripts/muse-hrcpty-live-e2e.py`, and `scripts/hrcpty-scrolled-draft.py` (paid Claude and Muse) (source).
+- **`codex-desktop` steers a running turn (7293ca2f).** Its admission is `queue` and `steer`, with transcript landing evidence.
+  A steer waits on the thread's `steer.sock` for the overlay's hook (feature 9), and the rollout's `[hrc:input <id>]` marker
+  settles it; if the turn ends first, it starts its own turn. `drivers/codex-desktop/turn-steer.ts` has no committed test
+  (source; capabilities driven 2026-12-28).
 - `claude-code-hrcpty` (40e7e29b) hosts Claude in an HRC hrc-pty terminal: it dials the ops socket named by HRC's
   terminal lease at invocation start (never from env), holds broker writes for a 3 s human-keystroke idle window
   (a draft idle 30 s is written over) and fails open at 90 s only while Claude's input box is on screen, and counts a
@@ -67,26 +81,28 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   `driver.notice{INPUT_HELD_PANE_NOT_READY}`; queued submissions get the same hold as steers, and a steer is paste,
   confirm the render, then `\r` (1340de00, `runtime/hrcpty.ts`). The input box is recognised as a bordered box, also in
   a ~40-column terminal (335d8f60, `drivers/tmux-shared.ts`). Source and unit tests only
-  (`bun test test/runtime/ test/drivers/claude-code-hrcpty/ test/ledger-durability.test.ts`, 129 pass on 2026-12-21);
+  (`bun test test/runtime/ test/drivers/claude-code-hrcpty/ test/ledger-durability.test.ts`, 130 pass on 2026-12-28);
   the live proof is the `screens` rig case.
 - **Claude turn attribution (fa6605c0, b740a224, 46fbed91, 304c9a73, 7369945d, c674c473; source only).** Queue matching
   lives in `drivers/claude-code-tmux/submission-queue.ts`; pasted prompts are normalised for matching only
   (`drivers/prompt-normalize.ts`); one Claude prompt can credit several submissions; image and remote-control messages
   record as `user.message`; a mid-turn mail joined to a person's draft records the whole prompt; `/rename` opens no
-  phantom turn. A permission decision the ledger could not record is never released to the provider (cc06eabf). Codex hrcpty seats are not a separate
+  phantom turn. One interrupt marker settles every stop aimed at its turn (ce103767), the transcript is reread 0.25, 1 and
+  3 s after a stop (aa1bd2c1), and a slash command frees the seat for the next message once submitted (2be03bc7); unit
+  suites `test/drivers/claude-code-tmux/ test/drivers/claude-code-hrcpty/` 162 pass on 2026-12-28. A permission decision the ledger could not record is never released to the provider (cc06eabf). Codex hrcpty seats are not a separate
   driver: `codex-app-server` switches to an attach-only remote TUI when given the lease (947f4296). A refused
   admitted execution reports `not_written` on `input.rejected` (9c2012e1). None of this is reachable without HRC and
   a real harness (source, `sources/08.md` in T-12323).
 - Operator verbs against a unix socket: `capture status`, `submission withdraw`, and `capture release`, which is
   retained on the wire but a no-op since T-07883 (every release is refused). `harness-broker drivers [--json]` lists
-  the nine drivers (a JSON array) without a socket. `run --transport unix` needs `--socket <path>`.
+  the ten drivers (a JSON array) without a socket. `run --transport unix` needs `--socket <path>`.
 - The other `cli.ts` verbs are not operator-facing: `run-once` and `validate-start-request` are developer/test debug
   (`validate-start-request --file <json>` refuses an invalid start request, exit 1); `evidence-read` (HRC),
   `desktop-join` (the Codex overlay's discovery hook and, with `--harness claude-desktop`, the Claude Desktop
   overlay's joiner, feature 9; without `--thread`, or with `--harness claude-desktop` and no `--session`, or a
   non-positive `--deadline-ms`, it exits 1 with its two-form usage reported as `desktop-join crashed
   {"kind":"uncaughtException",…}`, before dialing HRC, whose live socket it uses by default (`--hrc-socket`, else
-  `HRC_CALLBACK_SOCKET`, else `~/praesidium/var/run/hrc/hrc.sock`), so pass a scratch `--hrc-socket` in any drive), `claude-hook`, `claude-hook-decision`, `codex-hook`, `antigravity-hook`,
+  `HRC_CALLBACK_SOCKET`, else `~/praesidium/var/run/hrc/hrc.sock`), so pass a scratch `--hrc-socket` in any drive), `claude-hook`, `claude-hook-decision`, `codex-hook`, `antigravity-hook`, `muse-hook`,
   `codex-tui-wrapper`, `tmux-launch` and `renderer` are harness plumbing that drivers and hooks invoke.
 - The hook verbs (`claude-hook`, `claude-hook-decision`, `codex-hook`) refuse `<verb> requires --socket <path>`, exit 1,
   without `--socket`. A delivery failure (no broker at the socket) exits 0 with empty stdout and `<verb> delivery
@@ -100,7 +116,11 @@ operator-cli.ts,invocation-*.ts,drivers/}`, protocol in `contracts/harness-broke
   even a dead one, and a payload `cwd` that is missing or not the seat directory, it answers `terminationBehavior:
   terminate` (`antigravity_workspace_mismatch`), exit 0 (2026-12-07). It also has no wall deadline: with stdin left open it
   was still running when a 40 s alarm killed it (exit 142), while `claude-hook` ended at 30.1 s (product gap T-14447;
-  still so 2026-12-21, `T-17076/08-harness-broker/drive.txt`).
+  still so 2026-12-28, `T-17844/08-harness-broker/drive.txt`).
+- `muse-hook --socket <path> --invocation <id>` prints `{}` and exits 0 with no flags, a dead socket or bad JSON, and says
+  nothing on stderr. It has no wall deadline either: with stdin held open a 40 s alarm killed it, exit 142 (2026-12-28, T-14447).
+- A desktop join takes the next free name when another node owns the one it asked for; a pinned name still refuses
+  (8abddc32; `bun test test/desktop-join-scope.red.test.ts`, 13 pass on 2026-12-28).
 - **Claude Desktop admission refuses before any socket or HRC dial.** `desktop-join --harness claude-desktop --session
   <id>` (agent fixed to `vega`) reads `$HOME/.claude/sessions/$CLAUDE_PID.json` and, failing, exits 0 with one
   `{"event":"not-admitted","reason":…}` line and an `exit` line in `$HOME/.claude/hrc-desktop/<session>/join.log`:
@@ -129,8 +149,8 @@ rows belong to a harness-broker change's own acceptance; a verification pass dri
 ## Driving it
 
 ```bash
-avs broker-hello                                            # harness-broker/0.3, nine drivers available
-harness-broker drivers --json                               # the same nine, available: true
+avs broker-hello                                            # harness-broker/0.3, ten drivers available
+harness-broker drivers --json                               # the same ten, available: true
 env -u CLAUDECODE … bun run smoke:matrix --config fake-codex --json
 env -u CLAUDECODE … bun run smoke:matrix --config unix-jsonrpc-ndjson --compile-transport aspc-rpc --json   # flag redundant: the row forces aspc-rpc
 harness-broker capture status --socket /tmp/avs-no-such.sock --invocation inv-none --json   # one-line error naming the path, exit 1
@@ -180,7 +200,7 @@ The stub, a spinning bridge for the `ulimit -t 3` check and the commands are in 
   `{`. Its `eventTypes` is the sorted set of types seen, not arrival order (2026-10-05,
   `T-10364/08-harness-broker/drive.txt`, `matrix-summary.py` there).
 - Bare `harness-broker` (or an unknown verb) prints three `Usage:` blocks: `run --transport stdio`, `capture` and
-  `submission`; `drivers` and the plumbing verbs are unlisted. Product gap, T-10365 (open; reproduces 2026-12-21).
+  `submission`; `drivers` and the plumbing verbs are unlisted. Product gap, T-10365 (open; reproduces 2026-12-28).
   `harness-broker --help` is not a help verb: `Unknown command: --help`, the same usage, exit 1; `drivers --help`
   ignores the flag and lists the drivers, exit 0.
 - A driver's `broker.hello` entry is its spec-less upper bound (61bbce19): codex-app-server advertises `finalResponse
@@ -204,17 +224,17 @@ events, 1 terminal turn, `continuationObserved: true`, no failures, and the 17-t
 `provider.transcript.reported`, `submission.executed`, `tool.call.{started,delta,completed}`, `turn.{started,
 completed}`, `user.message`; no `usage.updated`, since the fixture reports no tokens); the operator verb refusals
 exit 1; the Claude/Codex hook verbs refuse without `--socket`, exit 0 on a missing broker and at the 30 s deadline, and
-`antigravity-hook` answers fail-open, exit 0; a spinning
+`antigravity-hook` and `muse-hook` answer fail-open, exit 0; a spinning
 statusline bridge is gone within seconds; the stub HRC logs the expected caller per case; `desktop-join`'s Claude
 admission refusals land in the scratch `join.log` with exit 0; a stalled Codex start names its stage; the Rust broker
 lists three drivers and passes the `fake-codex` row.
 
-Driven 2026-12-21 against checkout 335d8f60 and release 335d8f60's two brokers (T-17076):
-`var/wrkq-artifacts/T-17076/08-harness-broker/drive.txt` (row output, `stub-hrc.js`, `spin.js`, `route-row.ts` and
-`stage-timeout/` beside it; the T-16552 commands give the same results apart from pids and timings; T-14447 and
+Driven 2026-12-28 against checkout 25aebfe8 and release d4ee2111's two brokers (T-17844):
+`var/wrkq-artifacts/T-17844/08-harness-broker/drive.txt` (row output, `stub-hrc.js`, `spin.js`, `route-row.ts` and
+`stage-timeout/` beside it; the T-17076 commands give the same results apart from pids and timings; T-14447 and
 T-10365 reproduce).
 Not driven: the hrcpty hold rules and the attribution rewrite above (unit tests only), the five real-harness matrix rows (they need model logins and, for tmux rows, a ghostmux surface), the
-claude-code-hrcpty, antigravity-cli-hrcpty and antigravity-acp drivers and the Rust Claude routes (need HRC's lease or a
+claude-code-hrcpty, antigravity-cli-hrcpty, muse-cli-hrcpty and antigravity-acp drivers and the Rust Claude routes (need HRC's lease or a
 signed-in harness), a live claude-desktop join (needs a Claude Desktop session), agy's exit paths (an exit mid-turn looks to emit no turn terminal, source), the steer duplicate-id and hold paths
 (source), `displayCommand` on `tool.call.started` in a live turn (dfbd42b4; the function itself was driven), agy reasoning diagnostics (b81f5015), and the hint's
 delivery into a PostToolUse `additionalContext` (needs a live broker socket).
