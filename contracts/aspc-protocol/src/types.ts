@@ -373,13 +373,20 @@ export type AspcDeclarationDiagnostic = {
   severity: 'info' | 'warning' | 'error'
   code:
     | 'agent_profile_invalid'
+    | 'placement_defaults_invalid'
     | 'project_targets_invalid'
     | 'selected_target_invalid'
     | 'priming_invalid'
     | 'source_read_failed'
     | 'unsupported_directive'
   message: string
-  source: 'agent-profile' | 'project-targets' | 'selected-target' | 'priming' | 'directive'
+  source:
+    | 'agent-profile'
+    | 'placement-defaults'
+    | 'project-targets'
+    | 'selected-target'
+    | 'priming'
+    | 'directive'
   path?: string | undefined
 }
 
@@ -449,6 +456,7 @@ type AspcDeclarationResolutionFailure = {
     code:
       | 'agent_not_found'
       | 'agent_profile_invalid'
+      | 'placement_defaults_invalid'
       | 'project_targets_invalid'
       | 'selected_target_invalid'
       | 'priming_invalid'

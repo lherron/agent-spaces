@@ -99,9 +99,11 @@ pub enum ProfileError {
 
 type R<T> = Result<T, ProfileError>;
 
+const INVALID_PROFILE: &str = "Invalid agent-profile.toml:";
+
 fn fail<T>(path: &str, message: impl Into<String>) -> R<T> {
     Err(ProfileError::Invalid(format!(
-        "Invalid agent-profile.toml:\n  {path}: {}",
+        "{INVALID_PROFILE}\n  {path}: {}",
         message.into()
     )))
 }
@@ -520,6 +522,34 @@ pub fn catalog_parse(content: &str) -> R<Profile> {
             Err(ProfileError::Invalid(message))
         }
         other => other,
+    }
+}
+
+/// The `[placement.homes]` every agent starts from, declared once in
+/// `placement-defaults.toml` at the agents root. Homes only, held to a
+/// profile's own checks. An error names `file`.
+pub fn parse_placement_defaults(content: &str, file: &str) -> Result<Vec<(String, J)>, String> {
+    let parsed = toml::parse(content).map_err(|error| match error {
+        TomlError::Unsupported(reason) => {
+            format!("Invalid {file}: unsupported TOML ({})", reason.as_str())
+        }
+        TomlError::Unparsed | TomlError::IarnaRejects => format!("Invalid {file}: not valid TOML"),
+    })?;
+    let homes = || {
+        assert_only_keys(&parsed, &["placement"], "")?;
+        let declared = parsed.get("placement");
+        if let Some(table) = declared.filter(|t| t.is_record()) {
+            assert_only_keys(table, &["homes"], "/placement")?;
+        }
+        placement(declared, "/placement")
+    };
+    match homes() {
+        Ok(placement) => Ok(placement.map(|p| p.homes).unwrap_or_default()),
+        Err(ProfileError::Invalid(message)) => {
+            let detail = message.strip_prefix(INVALID_PROFILE).unwrap_or(&message);
+            Err(format!("Invalid {file}:{detail}"))
+        }
+        Err(ProfileError::Forward(reason)) => Err(format!("Invalid {file}: {}", reason.as_str())),
     }
 }
 

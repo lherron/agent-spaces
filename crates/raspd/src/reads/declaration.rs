@@ -737,6 +737,36 @@ fn resolve_steps(request: &J, env: &Env) -> Step<Answer> {
         None => absent(),
     };
 
+    // -- the placement homes ----------------------------------------------------
+    // The agents root's defaults, then the agent's own homes over them. A bad
+    // defaults file refuses: a scope's home is permanent once it is born.
+    let mut homes = vec![];
+    if let Some(root) = configured_agents_root.as_deref().filter(|r| !r.is_empty()) {
+        let path = join(&[root, "placement-defaults.toml"]);
+        if exists(&path) {
+            match profile::parse_placement_defaults(&read_source(&path)?, &path) {
+                Ok(defaults) => homes = defaults,
+                Err(message) => {
+                    let mut fields = vec![("agentSources".to_owned(), agent_sources)];
+                    fields.extend(marker_spread(&marker_project_id));
+                    fields.push(("searchedAgentRoots".into(), strings(&searched)));
+                    let mut source = empty_sources();
+                    set(&mut source, "agentProfile", observed_profile_source);
+                    fields.push(("source".into(), J::Obj(source)));
+                    return Ok(declaration_invalid(
+                        "placement_defaults_invalid",
+                        "placement-defaults",
+                        &message,
+                        fields,
+                    ));
+                }
+            }
+        }
+    }
+    for (task, node) in profile.placement.iter().flat_map(|p| &p.homes) {
+        set(&mut homes, task, node.clone());
+    }
+
     // -- the project target -----------------------------------------------------
     let mut target_source = absent();
     let mut selected_target_source = absent();
@@ -907,14 +937,7 @@ fn resolve_steps(request: &J, env: &Env) -> Step<Answer> {
         "pins".into(),
         J::Obj(placement_policy.map(|p| p.pins.clone()).unwrap_or_default()),
     ));
-    placement_fields.push((
-        "homes".into(),
-        J::Obj(
-            placement_policy
-                .map(|p| p.homes.clone())
-                .unwrap_or_default(),
-        ),
-    ));
+    placement_fields.push(("homes".into(), J::Obj(homes)));
     policy.push(("placement".into(), J::Obj(placement_fields)));
 
     let mut out = vec![

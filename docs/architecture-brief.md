@@ -28,7 +28,9 @@ home. It does not own *where* or *when* an agent runs; that belongs to HRC.
 - **Agent home.** `var/agents/<id>/` describes one agent. `agent-profile.toml` (v4) declares
   its base spaces plus per-mode additions and provisioning. `SOUL.md` is the agent's identity
   prompt. `context-template.toml` shapes the runtime context block. The home may also carry
-  agent-local `skills/` and `spaces/`.
+  agent-local `skills/` and `spaces/`. `var/agents/placement-defaults.toml` holds one
+  `[placement.homes]` table that every agent starts from; an agent's own homes win over it, and
+  an invalid file refuses every declaration read rather than letting a seat start elsewhere.
 - **Project target.** A project root's `project-agents.toml` (schema 2) declares named targets.
   Each target is a composition of spaces plus priming and provisioning. A target composition
   either replaces or merges with the agent profile's composition. A directory that has no
