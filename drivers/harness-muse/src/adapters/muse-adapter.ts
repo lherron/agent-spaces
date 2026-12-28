@@ -307,6 +307,15 @@ export class MuseAdapter implements HarnessAdapter {
   }
 }
 
+function pushModelFlags(args: string[], options: HarnessRunOptions): void {
+  if (options.model) {
+    args.push('--model', options.model)
+  }
+  if (options.modelReasoningEffort) {
+    args.push('--reasoning-effort', options.modelReasoningEffort)
+  }
+}
+
 function buildExecArgs(bundle: ComposedTargetBundle, options: HarnessRunOptions): string[] {
   // Trusted by default: matches `serve --trust-workspace` so project rules
   // (AGENTS.md) and delegation load on the exec path too.
@@ -317,12 +326,7 @@ function buildExecArgs(bundle: ComposedTargetBundle, options: HarnessRunOptions)
     '--workspace',
     options.cwd ?? options.projectPath ?? bundle.rootDir,
   ]
-  if (options.model) {
-    args.push('--model', options.model)
-  }
-  if (options.modelReasoningEffort) {
-    args.push('--reasoning-effort', options.modelReasoningEffort)
-  }
+  pushModelFlags(args, options)
   for (const image of options.imageAttachments ?? []) {
     args.push('--image', image)
   }
@@ -340,7 +344,9 @@ function buildResumeArgs(options: HarnessRunOptions): string[] {
   // TUI invocations operate in the target project, which is freshly
   // materialized for a broker launch. Trust it for this run so the initial
   // compiled prompt is not blocked behind Muse's interactive trust picker.
-  const args = ['resume', '--trust-workspace', key === true ? '--last' : String(key)]
+  const args = ['resume', '--trust-workspace']
+  pushModelFlags(args, options)
+  args.push(key === true ? '--last' : String(key))
   if (options.extraArgs) {
     args.push(...options.extraArgs)
   }
@@ -359,6 +365,7 @@ function buildInteractiveArgs(options: HarnessRunOptions): string[] {
   if (options.yolo) {
     args.push('--yolo')
   }
+  pushModelFlags(args, options)
   if (options.extraArgs) {
     args.push(...options.extraArgs)
   }
