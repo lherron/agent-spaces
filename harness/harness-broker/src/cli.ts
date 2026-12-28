@@ -55,100 +55,236 @@ export interface RunBrokerCliOptions {
   tmuxHelperLauncher?: TmuxHelperLauncher | undefined
 }
 
+type BrokerCommandGroup = 'operator' | 'internal'
+
+interface BrokerCliCommand {
+  name: string
+  group: BrokerCommandGroup
+  usage: string
+  run: (rest: string[], options: RunBrokerCliOptions) => Promise<void>
+}
+
+const BROKER_COMMANDS: readonly BrokerCliCommand[] = [
+  {
+    name: 'run',
+    group: 'operator',
+    usage: 'run --transport stdio | run --transport unix --socket <path> [options]',
+    run: async (rest, options) => {
+      const transportIdx = rest.indexOf('--transport')
+      const transport = transportIdx !== -1 ? rest[transportIdx + 1] : undefined
+
+      if (transport === 'stdio') {
+        await runStdio(rest, options)
+      } else if (transport === 'unix') {
+        await runUnix(rest, options)
+      } else {
+        process.stderr.write(`Unknown or missing transport: ${transport ?? '(none)'}\n`)
+        process.exit(1)
+      }
+    },
+  },
+  {
+    name: 'drivers',
+    group: 'operator',
+    usage: 'drivers [--json]',
+    run: async (rest, options) => {
+      const json = rest.includes('--json')
+      const broker = createDefaultBroker(undefined, undefined, {
+        additionalDrivers: options.additionalDrivers,
+        releaseIdentity: options.releaseIdentity,
+        rendererLauncher: options.rendererLauncher,
+        codexTuiLauncher: options.codexTuiLauncher,
+        tmuxHelperLauncher: options.tmuxHelperLauncher,
+      })
+      const hello = await broker.hello({
+        clientInfo: { name: 'harness-broker-cli' },
+        protocolVersions: [...SUPPORTED_BROKER_PROTOCOL_VERSIONS],
+      })
+      if (json) {
+        process.stdout.write(`${JSON.stringify(hello.drivers, null, 2)}\n`)
+      } else {
+        for (const driver of hello.drivers) {
+          process.stdout.write(
+            `${driver.kind}\t${driver.available ? 'available' : 'unavailable'}\n`
+          )
+        }
+      }
+    },
+  },
+  {
+    name: 'capture',
+    group: 'operator',
+    usage: 'capture <status|release> --socket <path> --invocation <id> [options]',
+    run: async (rest) => {
+      await captureCommand(rest)
+    },
+  },
+  {
+    name: 'submission',
+    group: 'operator',
+    usage: 'submission withdraw (<submissionId> | --envelope <id>) --socket <path> --reason <text>',
+    run: async (rest) => {
+      await submissionCommand(rest)
+    },
+  },
+  {
+    name: 'evidence-read',
+    group: 'operator',
+    usage: 'evidence-read (reads one JSON request from stdin)',
+    run: async (rest, options) => {
+      await runOfflineEvidenceCli(rest, options.releaseIdentity)
+    },
+  },
+  {
+    name: 'desktop-join',
+    group: 'operator',
+    usage: 'desktop-join [--harness codex-desktop] --thread <id> [options]',
+    run: async (rest) => {
+      const { runDesktopJoinCli } = await import('./desktop-join-cli.js')
+      await runDesktopJoinCli(rest)
+    },
+  },
+  {
+    name: 'run-once',
+    group: 'operator',
+    usage: 'run-once (--start-request <file> | --spec <file> --input <file>)',
+    run: async (rest, options) => {
+      await runOnce(rest, options)
+    },
+  },
+  {
+    name: 'validate-start-request',
+    group: 'operator',
+    usage: 'validate-start-request --file <file>',
+    run: async (rest) => {
+      await validateStartRequestCommand(rest)
+    },
+  },
+  {
+    name: 'antigravity-hook',
+    group: 'internal',
+    usage: 'antigravity-hook [--event <name>]',
+    run: async (rest) => {
+      const { runAntigravityHookBridgeCli } = await import(
+        './drivers/antigravity-cli-hrcpty/hook-bridge'
+      )
+      await runAntigravityHookBridgeCli(rest)
+    },
+  },
+  {
+    name: 'muse-hook',
+    group: 'internal',
+    usage: 'muse-hook --socket <path> --invocation <id> [--runtime <id>]',
+    run: async (rest) => {
+      const { runMuseHookBridgeCli } = await import('./drivers/muse-cli-hrcpty/hook-bridge')
+      await runMuseHookBridgeCli(rest)
+    },
+  },
+  {
+    name: 'claude-hook',
+    group: 'internal',
+    usage: 'claude-hook --socket <path> [options]',
+    run: async (rest) => {
+      await runClaudeHookBridgeCli(rest)
+    },
+  },
+  {
+    name: 'claude-hook-decision',
+    group: 'internal',
+    usage: 'claude-hook-decision --socket <path> [options]',
+    run: async (rest) => {
+      await runClaudeHookDecisionBridgeCli(rest)
+    },
+  },
+  {
+    name: 'codex-hook',
+    group: 'internal',
+    usage: 'codex-hook --socket <path> [options]',
+    run: async (rest) => {
+      await runCodexHookBridgeCli(rest)
+    },
+  },
+  {
+    name: 'tmux-launch',
+    group: 'internal',
+    usage: 'tmux-launch [options]',
+    run: async (rest) => {
+      const { runTmuxLaunchCli } = await import('./runtime/tmux-launch-runner.js')
+      await runTmuxLaunchCli(rest)
+    },
+  },
+  {
+    name: 'codex-tui-wrapper',
+    group: 'internal',
+    usage: 'codex-tui-wrapper [options]',
+    run: async (rest) => {
+      const { runCodexTuiWrapper } = await import('./drivers/codex-app-server/codex-tui-wrapper.js')
+      await runCodexTuiWrapper(rest).catch((error) => {
+        process.stderr.write(
+          `codex-tui wrapper failed: ${error instanceof Error ? error.message : String(error)}\n`
+        )
+        process.exit(1)
+      })
+    },
+  },
+  {
+    name: 'renderer',
+    group: 'internal',
+    usage: 'renderer [--driver codex-app-server|muse-serve] [options]',
+    run: async (rest) => {
+      const driverFlag = rest.indexOf('--driver')
+      const driver = driverFlag !== -1 ? rest[driverFlag + 1] : 'codex-app-server'
+      if (driver === 'muse-serve') {
+        const { runMuseRendererEntry } = await import('./drivers/muse-serve/renderer-entry.js')
+        await runMuseRendererEntry(rest)
+      } else if (driver === 'codex-app-server') {
+        const { runRendererEntry } = await import('./drivers/codex-app-server/renderer-entry.js')
+        await runRendererEntry(rest)
+      } else {
+        process.stderr.write(`Unknown renderer driver: ${driver ?? '(missing)'}\n`)
+        process.exit(1)
+      }
+    },
+  },
+]
+
+function formatBrokerUsage(): string {
+  const formatGroup = (group: BrokerCommandGroup): string[] =>
+    BROKER_COMMANDS.filter((cmd) => cmd.group === group).map(
+      (cmd) => `  harness-broker ${cmd.usage}`
+    )
+  return [
+    'Usage: harness-broker <command> [options]',
+    '',
+    'Commands:',
+    ...formatGroup('operator'),
+    '',
+    'Internal / hook commands:',
+    ...formatGroup('internal'),
+    `${CAPTURE_USAGE}${SUBMISSION_USAGE}`,
+  ].join('\n')
+}
+
 export async function runBrokerCli(options: RunBrokerCliOptions): Promise<void> {
   const args = process.argv.slice(2)
   const command = args[0]
 
-  if (command === 'run') {
-    const transportIdx = args.indexOf('--transport')
-    const transport = transportIdx !== -1 ? args[transportIdx + 1] : undefined
-
-    if (transport === 'stdio') {
-      await runStdio(args, options)
-    } else if (transport === 'unix') {
-      await runUnix(args, options)
-    } else {
-      process.stderr.write(`Unknown or missing transport: ${transport ?? '(none)'}\n`)
-      process.exit(1)
-    }
-  } else if (command === 'desktop-join') {
-    const { runDesktopJoinCli } = await import('./desktop-join-cli.js')
-    await runDesktopJoinCli(args.slice(1))
-  } else if (command === 'drivers') {
-    const json = args.includes('--json')
-    const broker = createDefaultBroker(undefined, undefined, {
-      additionalDrivers: options.additionalDrivers,
-      releaseIdentity: options.releaseIdentity,
-      rendererLauncher: options.rendererLauncher,
-      codexTuiLauncher: options.codexTuiLauncher,
-      tmuxHelperLauncher: options.tmuxHelperLauncher,
-    })
-    const hello = await broker.hello({
-      clientInfo: { name: 'harness-broker-cli' },
-      protocolVersions: [...SUPPORTED_BROKER_PROTOCOL_VERSIONS],
-    })
-    if (json) {
-      process.stdout.write(`${JSON.stringify(hello.drivers, null, 2)}\n`)
-    } else {
-      for (const driver of hello.drivers) {
-        process.stdout.write(`${driver.kind}\t${driver.available ? 'available' : 'unavailable'}\n`)
-      }
-    }
-  } else if (command === 'antigravity-hook') {
-    const { runAntigravityHookBridgeCli } = await import(
-      './drivers/antigravity-cli-hrcpty/hook-bridge'
-    )
-    await runAntigravityHookBridgeCli(args.slice(1))
-  } else if (command === 'muse-hook') {
-    const { runMuseHookBridgeCli } = await import('./drivers/muse-cli-hrcpty/hook-bridge')
-    await runMuseHookBridgeCli(args.slice(1))
-  } else if (command === 'claude-hook') {
-    await runClaudeHookBridgeCli(args.slice(1))
-  } else if (command === 'claude-hook-decision') {
-    await runClaudeHookDecisionBridgeCli(args.slice(1))
-  } else if (command === 'codex-hook') {
-    await runCodexHookBridgeCli(args.slice(1))
-  } else if (command === 'run-once') {
-    await runOnce(args.slice(1), options)
-  } else if (command === 'validate-start-request') {
-    await validateStartRequestCommand(args.slice(1))
-  } else if (command === 'tmux-launch') {
-    const { runTmuxLaunchCli } = await import('./runtime/tmux-launch-runner.js')
-    await runTmuxLaunchCli(args.slice(1))
-  } else if (command === 'codex-tui-wrapper') {
-    const { runCodexTuiWrapper } = await import('./drivers/codex-app-server/codex-tui-wrapper.js')
-    await runCodexTuiWrapper(args.slice(1)).catch((error) => {
-      process.stderr.write(
-        `codex-tui wrapper failed: ${error instanceof Error ? error.message : String(error)}\n`
-      )
-      process.exit(1)
-    })
-  } else if (command === 'renderer') {
-    const rest = args.slice(1)
-    const driverFlag = rest.indexOf('--driver')
-    const driver = driverFlag !== -1 ? rest[driverFlag + 1] : 'codex-app-server'
-    if (driver === 'muse-serve') {
-      const { runMuseRendererEntry } = await import('./drivers/muse-serve/renderer-entry.js')
-      await runMuseRendererEntry(rest)
-    } else if (driver === 'codex-app-server') {
-      const { runRendererEntry } = await import('./drivers/codex-app-server/renderer-entry.js')
-      await runRendererEntry(rest)
-    } else {
-      process.stderr.write(`Unknown renderer driver: ${driver ?? '(missing)'}\n`)
-      process.exit(1)
-    }
-  } else if (command === 'capture') {
-    await captureCommand(args.slice(1))
-  } else if (command === 'submission') {
-    await submissionCommand(args.slice(1))
-  } else if (command === 'evidence-read') {
-    await runOfflineEvidenceCli(args.slice(1), options.releaseIdentity)
-  } else {
-    process.stderr.write(
-      `Unknown command: ${command ?? '(none)'}\nUsage: harness-broker run --transport stdio\n${CAPTURE_USAGE}${SUBMISSION_USAGE}`
-    )
-    process.exit(1)
+  if (command === '--help' || command === '-h' || command === 'help') {
+    process.stdout.write(formatBrokerUsage())
+    return
   }
+
+  const entry =
+    command !== undefined
+      ? BROKER_COMMANDS.find((candidate) => candidate.name === command)
+      : undefined
+  if (entry) {
+    await entry.run(args.slice(1), options)
+    return
+  }
+
+  process.stderr.write(`Unknown command: ${command ?? '(none)'}\n${formatBrokerUsage()}`)
+  process.exit(1)
 }
 
 /**
