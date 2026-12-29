@@ -28,10 +28,13 @@ import {
 } from './conversation-title'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { createAntigravityHookEvents } from './hook-events'
-import { selectAntigravityInput } from './input-box'
+import { isAntigravityRecoveryMenu, selectAntigravityInput } from './input-box'
 import { ANTIGRAVITY_DRIVER_KIND, buildAntigravityLaunch } from './launch'
 
 const DEFAULT_READY_TIMEOUT_MS = 30_000
+// agy looks up the account's plan between the failed turn and the menu.
+const RECOVERY_MENU_WAIT_MS = 5_000
+const RECOVERY_MENU_POLL_MS = 100
 const REMOTE_CONTROL_ENV = 'HARNESS_BROKER_REMOTE_CONTROL'
 const REMOTE_CONTROL_FALLBACK_DELAY_MS = 20_000
 
@@ -93,7 +96,22 @@ export function createAntigravityHrcptyDriver(
     return pending
   }
 
+  /** Close agy's quota or credits menu, which otherwise holds every later input. */
+  async function closeRecoveryMenu(pty: HrcptyPtyController, waitMs = 0): Promise<void> {
+    const deadline = Date.now() + waitMs
+    for (;;) {
+      const snapshot = await pty.captureInputSnapshot()
+      if (snapshot !== undefined && isAntigravityRecoveryMenu(snapshot)) {
+        await pty.sendNamedKey('Escape')
+        return
+      }
+      if (stopping || Date.now() >= deadline) return
+      await new Promise((resolve) => setTimeout(resolve, RECOVERY_MENU_POLL_MS))
+    }
+  }
+
   async function paste(pty: HrcptyPtyController, text: string): Promise<void> {
+    await closeRecoveryMenu(pty)
     if (!(await pty.waitForInputReady(selectAntigravityInput, DEFAULT_READY_TIMEOUT_MS))) {
       throw new TmuxPaneNotQuiescentError('before_paste')
     }
@@ -223,6 +241,22 @@ export function createAntigravityHrcptyDriver(
           callbackSocket,
           titleSync,
           onTurnSettled: enableRemoteControl,
+          // Queued ahead of any retry, so nothing is pasted just before the
+          // menu covers the box.
+          onTurnFailed: () => {
+            void serializeDelivery(async () => {
+              try {
+                await closeRecoveryMenu(requireController(), RECOVERY_MENU_WAIT_MS)
+              } catch (error) {
+                if (stopping || controller === undefined) return
+                ctx.emit('diagnostic', {
+                  level: 'warn',
+                  source: 'driver',
+                  message: `Could not close the Antigravity recovery menu: ${String(error)}`,
+                })
+              }
+            })
+          },
           onReady: (rawType, provenance) => {
             ctx.emit(
               'invocation.ready',

@@ -12,6 +12,16 @@ pub(super) const DRIVER: &str = "antigravity-cli-hrcpty";
 pub(super) const HOOK_BIN_DIR: &str = "HARNESS_BROKER_HOOK_BIN_DIR";
 const HOOK_COMMAND: &str = r#""${HARNESS_BROKER_HOOK_BIN_DIR:?}/harness-broker" antigravity-hook"#;
 
+/// agy redraws its status line about every 300 ms while it works, and a broker
+/// process per redraw is expensive with many seats. The shell itself drops a
+/// redraw that repeats the last state. Idle always goes through: it is what
+/// ends an interrupted turn.
+fn status_line_command() -> String {
+    format!(
+        r#"IFS= read -r p; s=${{p##*'"agent_state":"'}}; s=${{s%%'"'*}}; f="${{HARNESS_BROKER_CALLBACK_SOCKET:?}}.status"; l=; [ -r "$f" ] && read -r l <"$f"; if [ "$s" = "$l" ] && [ "$s" != idle ]; then echo '{{}}'; else echo "$s" >"$f"; printf '%s\n' "$p" | {HOOK_COMMAND} --event StatusLine; fi"#
+    )
+}
+
 pub(crate) fn find_binary(env: &BTreeMap<String, String>) -> Option<String> {
     super::seat_home::find_on_path(env, "agy")
 }

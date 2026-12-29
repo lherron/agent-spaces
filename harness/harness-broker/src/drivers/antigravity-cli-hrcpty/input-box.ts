@@ -37,6 +37,19 @@ function inAntigravityInputBox(snapshot: TmuxPaneInputSnapshot): boolean {
   return false
 }
 
+// agy opens one of these over the input box after the provider refuses a turn.
+// The first choices buy something; its own footer offers esc to close it.
+const RECOVERY_MENU_TITLE =
+  /^(?:Quota limit reached|Out of AI credits|Upgrade to keep going)(?: |$)/u
+const MENU_CLOSE_HINT = /^Keyboard: .*\besc Close$/u
+
+export function isAntigravityRecoveryMenu(snapshot: TmuxPaneInputSnapshot): boolean {
+  if (snapshot.cursorVisible !== false) return false
+  const lines = (snapshot.lines ?? []).map((line) => line.trimEnd())
+  const title = lines.findIndex((line) => RECOVERY_MENU_TITLE.test(line))
+  return title !== -1 && lines.slice(title).some((line) => MENU_CLOSE_HINT.test(line))
+}
+
 export const selectAntigravityInput: TmuxPaneInputSelector = (snapshot) => {
   const line = snapshot.line.trimEnd()
   const prompt = inAntigravityInputBox(snapshot)

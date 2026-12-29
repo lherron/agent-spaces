@@ -47,8 +47,12 @@ type Turn = {
   producedContent: boolean
   sawOpeningUserRow: boolean
   mailContinuation?: { text: string; firstStep: number } | undefined
-  terminal?: 'completed' | 'interrupted'
+  terminal?: 'completed' | 'interrupted' | 'failed'
 }
+
+// The status line reports only state changes, so an open turn reads its
+// transcript on this timer in case a native change notification is late.
+const TRANSCRIPT_POLL_MS = 1_000
 
 // Same bound as Codex reasoning summaries: forensics evidence, not a stream.
 const MAX_REASONING_SUMMARY_CHARS = 4_096
@@ -71,6 +75,7 @@ export function createAntigravityHookEvents(options: {
   callbackSocket: string
   titleSync?: AntigravityTitleSync | undefined
   onTurnSettled?: (() => void) | undefined
+  onTurnFailed?: (() => void) | undefined
   onReady: (rawType: string, provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
@@ -92,6 +97,10 @@ export function createAntigravityHookEvents(options: {
         message: `Antigravity transcript watch lost (${path}): ${detail}; rows now arrive with hooks only`,
       }),
   })
+  const poll = setInterval(() => {
+    if (!closed && active !== undefined) drainTranscript(active)
+  }, TRANSCRIPT_POLL_MS)
+  poll.unref()
   const tools = new Map<number, Tool>()
   let turnNumber = 0
   let humanSubmissions = 0
@@ -277,7 +286,12 @@ export function createAntigravityHookEvents(options: {
     }
   }
 
-  function endTurn(turn: Turn, terminal: 'completed' | 'interrupted', extra: EmitExtra): void {
+  function endTurn(
+    turn: Turn,
+    terminal: 'completed' | 'interrupted' | 'failed',
+    extra: EmitExtra,
+    error = ''
+  ): void {
     if (active !== turn) return
     drainTranscript(turn)
     settleTools(turn, extra, true)
@@ -300,6 +314,20 @@ export function createAntigravityHookEvents(options: {
         options.titleSync?.onTurnCompleted(conversationId)
       }
       options.onTurnSettled?.()
+      interaction.terminalMail(turn)
+    } else if (terminal === 'failed') {
+      ctx.emit(
+        'turn.failed',
+        {
+          turnId: turn.id,
+          status: terminal,
+          message: error,
+          code: 'provider_api_error',
+          finalOutput: turn.finalOutput,
+        },
+        extra
+      )
+      options.onTurnFailed?.()
       interaction.terminalMail(turn)
     } else {
       ctx.emit(
@@ -542,6 +570,14 @@ export function createAntigravityHookEvents(options: {
     if (closed) return {}
     const { event, payload, startedAt } = envelope
     if (event === 'Stop') {
+      // agy stops with its executor's error when the provider refuses the turn
+      // (quota, no network). Continuing it for a steer or mail would only ask
+      // the same provider again, so both stay pending for a later turn.
+      const error = getString(payload, 'error')
+      if (error && turn !== undefined && turn.latestHook.startedAt === startedAt) {
+        endTurn(turn, 'failed', extraFor('Stop', turn, provenance), error)
+        return { decision: 'stop' }
+      }
       return interaction.decideStop(payload, turn, startedAt, () => {
         if (turn !== undefined) endTurn(turn, 'completed', extraFor('Stop', turn, provenance))
       })
@@ -574,6 +610,7 @@ export function createAntigravityHookEvents(options: {
     holdSteer: interaction.holdSteer,
     close(): void {
       closed = true
+      clearInterval(poll)
       pendingDeliveries.length = 0
       options.titleSync?.close()
       wakeup.close()

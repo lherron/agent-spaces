@@ -1,6 +1,6 @@
 //! Persistent home keyed by the canonical seat scope and lane. Only the paths
 //! listed in the compile's plugin inventory are retired on a later compile.
-use super::HOOK_COMMAND;
+use super::status_line_command;
 use crate::compile::fs_tree::io_fwd;
 use crate::compile::lockfile::{MATERIALIZATION, with_lock};
 use crate::compile::materialize::atomic_write;
@@ -65,10 +65,7 @@ pub(in crate::compile) fn prepare(
                 "statusLine",
                 J::obj([
                     ("type", J::str("command")),
-                    (
-                        "command",
-                        J::str(format!("{HOOK_COMMAND} --event StatusLine")),
-                    ),
+                    ("command", J::str(status_line_command())),
                 ]),
             );
         }

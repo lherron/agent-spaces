@@ -43,6 +43,7 @@ import {
 import { assertAbsolute, releasePaths, removeTree, sealAndRename } from './release-tree.ts'
 
 const windows = process.platform === 'win32'
+const WINDOWS_MIN_BUN = '1.4.5'
 const payloadPath = (name: ExecutableName) => `libexec/${name}${windows ? '.exe' : ''}`
 
 const WORKER_BINDINGS = {
@@ -225,6 +226,10 @@ export async function buildRelease(
     fail('Windows raspd input is required exclusively for Windows releases')
   if (windows && (rustCodexCanary || rustClaudeCanary))
     fail('Rust workers are unavailable on Windows')
+  // Bun 1.3.8 on Windows leaks a thread handle, with its memory, for each
+  // garbage-collection helper that exits. A broker embeds the Bun that built it.
+  if (windows && Bun.semver.order(Bun.version, WINDOWS_MIN_BUN) < 0)
+    fail(`Windows releases need Bun ${WINDOWS_MIN_BUN} or newer; this is ${Bun.version}`)
   const outputRoot = assertAbsolute(outputRootInput, 'output root')
   mkdirSync(outputRoot, { recursive: true })
   const sourceCommit = assertCleanSource()
