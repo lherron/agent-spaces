@@ -196,6 +196,7 @@ function workerRouting(
   if (windows)
     return {
       workerBindings: {
+        'antigravity-cli-hrcpty': 'harness-broker',
         'claude-code-hrcpty': 'harness-broker',
         'codex-app-server': 'harness-broker',
       },

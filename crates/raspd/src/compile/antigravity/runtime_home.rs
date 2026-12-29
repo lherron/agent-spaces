@@ -1,6 +1,6 @@
 //! Persistent home keyed by the canonical seat scope and lane. Only the paths
 //! listed in the compile's plugin inventory are retired on a later compile.
-use super::status_line_command;
+use super::status_line_script;
 use crate::compile::fs_tree::io_fwd;
 use crate::compile::lockfile::{MATERIALIZATION, with_lock};
 use crate::compile::materialize::atomic_write;
@@ -61,11 +61,20 @@ pub(in crate::compile) fn prepare(
             J::Arr(vec![J::str(trusted_workspace.to_string_lossy())]),
         )]);
         if !acp {
+            #[cfg(unix)]
+            let status_line = status_line_script();
+            // agy runs the status line with `cmd /c` here, so the script needs a file.
+            #[cfg(windows)]
+            let status_line = {
+                let path = join(&[&cli, "praesidium-status-line.sh"]);
+                atomic_write(&path, &status_line_script())?;
+                crate::compile::windows_hooks::command(&path)?
+            };
             settings.set(
                 "statusLine",
                 J::obj([
                     ("type", J::str("command")),
-                    ("command", J::str(status_line_command())),
+                    ("command", J::str(status_line)),
                 ]),
             );
         }

@@ -50,6 +50,15 @@ export function isAntigravityRecoveryMenu(snapshot: TmuxPaneInputSnapshot): bool
   return title !== -1 && lines.slice(title).some((line) => MENU_CLOSE_HINT.test(line))
 }
 
+// agy asks the terminal about synchronized output (`ESC[?2026$p`) as it starts.
+// On Windows it sometimes reads only the front of the answer, and the rest,
+// such as `26;2$y`, lands in the input box as if typed.
+const TERMINAL_REPLY_REMNANT = /^> [[?\d;$y]*\$y$/u
+
+export function holdsTerminalReplyRemnant(snapshot: TmuxPaneInputSnapshot): boolean {
+  return snapshot.cursorVisible !== false && TERMINAL_REPLY_REMNANT.test(snapshot.line.trimEnd())
+}
+
 export const selectAntigravityInput: TmuxPaneInputSelector = (snapshot) => {
   const line = snapshot.line.trimEnd()
   const prompt = inAntigravityInputBox(snapshot)

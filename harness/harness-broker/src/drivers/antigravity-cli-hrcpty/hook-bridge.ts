@@ -54,7 +54,9 @@ function sameDirectory(expected: string | undefined, actual: string | undefined)
   if (expected === undefined || actual === undefined) return false
   if (expected === actual) return true
   try {
-    return realpathSync(expected) === realpathSync(actual)
+    const [left, right] = [realpathSync(expected), realpathSync(actual)]
+    if (process.platform === 'win32') return left.toLowerCase() === right.toLowerCase()
+    return left === right
   } catch {
     return false
   }

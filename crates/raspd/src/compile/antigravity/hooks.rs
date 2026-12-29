@@ -1,5 +1,5 @@
 //! Antigravity named hook groups and the static broker bridge.
-use super::HOOK_COMMAND;
+use super::hook_command;
 use crate::compile::Fwd;
 use crate::compile::seat_home::select_pre_tool_use_hooks;
 use crate::json::J;
@@ -17,7 +17,7 @@ pub(in crate::compile) fn bridge(acp: bool) -> J {
         if acp && !matches!(event, "PreInvocation" | "Stop") {
             continue;
         }
-        let handler = command(HOOK_COMMAND);
+        let handler = command(hook_command());
         let entry = match event {
             "PreToolUse" | "PostToolUse" => matched("*", handler),
             _ => handler,
@@ -34,15 +34,16 @@ pub(super) fn space(name: &str, hooks: &[J]) -> Result<Option<J>, Fwd> {
         &["antigravity", super::HARNESS_ID],
         crate::reason!("antigravity_space_hook_unsafe"),
     )? {
+        #[cfg(windows)]
+        let run = crate::compile::windows_hooks::command(&format!("./hooks/{}", hook.script))?;
+        #[cfg(unix)]
+        let run = format!("exec ./hooks/{}", hook.script);
         let matchers = match hook.tools {
             None => vec!["*"],
             Some(tools) => tools.into_iter().map(tool_name).collect(),
         };
         for matcher in matchers {
-            groups.push(matched(
-                matcher,
-                command(&format!("exec ./hooks/{}", hook.script)),
-            ));
+            groups.push(matched(matcher, command(&run)));
         }
     }
     Ok((!groups.is_empty()).then(|| J::obj([(name, J::obj([("PreToolUse", J::Arr(groups))]))])))

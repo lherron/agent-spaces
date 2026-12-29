@@ -31,9 +31,15 @@ pub(super) fn bypass_enabled(req: &J, yolo: bool) -> bool {
 }
 
 pub(crate) fn find_on_path(env: &BTreeMap<String, String>, binary: &str) -> Option<String> {
-    std::env::split_paths(env.get("PATH")?)
+    // Windows spells the variable `Path` and its executables `<name>.exe`.
+    let path = env
+        .iter()
+        .find(|(name, _)| *name == "PATH" || cfg!(windows) && name.eq_ignore_ascii_case("PATH"))
+        .map(|(_, value)| value)?;
+    let binary = format!("{binary}{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(path)
         .filter(|entry| entry.is_absolute())
-        .map(|entry| entry.join(binary))
+        .map(|entry| entry.join(&binary))
         .find(|candidate| candidate.metadata().is_ok_and(|m| executable(&m)))
         .and_then(|path| path.into_os_string().into_string().ok())
 }

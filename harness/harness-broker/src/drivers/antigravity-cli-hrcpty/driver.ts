@@ -28,7 +28,11 @@ import {
 } from './conversation-title'
 import { type AntigravityHookEnvelope, WORKSPACE_MISMATCH } from './hook-bridge'
 import { createAntigravityHookEvents } from './hook-events'
-import { isAntigravityRecoveryMenu, selectAntigravityInput } from './input-box'
+import {
+  holdsTerminalReplyRemnant,
+  isAntigravityRecoveryMenu,
+  selectAntigravityInput,
+} from './input-box'
 import { ANTIGRAVITY_DRIVER_KIND, buildAntigravityLaunch } from './launch'
 
 const DEFAULT_READY_TIMEOUT_MS = 30_000
@@ -112,6 +116,10 @@ export function createAntigravityHrcptyDriver(
 
   async function paste(pty: HrcptyPtyController, text: string): Promise<void> {
     await closeRecoveryMenu(pty)
+    const snapshot = await pty.captureInputSnapshot()
+    if (snapshot !== undefined && holdsTerminalReplyRemnant(snapshot)) {
+      await pty.sendNamedKey('C-u')
+    }
     if (!(await pty.waitForInputReady(selectAntigravityInput, DEFAULT_READY_TIMEOUT_MS))) {
       throw new TmuxPaneNotQuiescentError('before_paste')
     }
