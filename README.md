@@ -93,6 +93,23 @@ asp install    # Resolve and lock dependencies
 asp run default --harness claude # Launch Claude with composed spaces
 ```
 
+### Giving agents a project skill
+
+To give an agent a skill in one project only, put a project space in that repo and add it to the agent's target. A target named after an agent applies to that agent's seats in this project.
+
+```
+spaces/my-helpers/space.toml
+spaces/my-helpers/skills/<skill>/SKILL.md
+```
+
+```toml
+[targets.clod]
+compose_mode = "merge"   # add to the agent's own spaces; without it, compose replaces them
+compose = ["space:project:my-helpers"]
+```
+
+Every agent that should have the skill needs its own target; one target makes it a one-agent skill. A skill an agent needs in every project goes in `<agentRoot>/skills/<skill>/SKILL.md` instead. An agent's home has no per-project skills: its profile's `priming_append_by_project` adds only text.
+
 ## Commands Overview
 
 | Command | Description |
