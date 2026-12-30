@@ -1,0 +1,445 @@
+version = 1
+
+[[entities]]
+id = "cli:asp"
+kind = "cli"
+name = "asp"
+value = "Project runner"
+path = "apps/cli/src/commands/run.ts"
+symbol = "registerRunCommand"
+
+[[entities.edges]]
+relation = "calls"
+target_id = "registry:harnesses"
+target_label = "Harness registry"
+
+[[entities]]
+id = "registry:harnesses"
+kind = "registry"
+name = "Harness registry"
+value = "Execution adapters"
+path = "drivers/execution/src/harness/index.ts"
+symbol = "harnessRegistry"
+
+[[entities.edges]]
+relation = "registers"
+target_id = "adapter:pi"
+target_label = "Pi"
+
+[[entities]]
+id = "adapter:pi"
+kind = "adapter"
+name = "Pi"
+value = "agent-harness"
+path = "drivers/harness-pi/src/adapters/pi-adapter.ts"
+symbol = "PiAdapter"
+
+[[entities]]
+id = "service:aspd"
+kind = "service"
+name = "aspd"
+value = "raspd listener"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[entities.edges]]
+relation = "provisions-for"
+target_id = "project:hrc-runtime"
+target_label = "hrc-runtime"
+
+[[entities.edges]]
+relation = "references"
+target_id = "project:spaces-repo"
+target_label = "spaces-repo"
+
+[[entities]]
+id = "project:spaces-repo"
+kind = "project"
+name = "spaces-repo"
+value = "Git registry"
+path = "crates/raspd/src/compile/spaces.rs"
+symbol = "portable_registry"
+
+[[entities]]
+id = "project:hrc-runtime"
+kind = "project"
+name = "hrc-runtime"
+value = "AspSession client"
+path = "scripts/raspd-front-door-e2e.ts"
+
+# --- Behaviour: space-materialization ---
+
+[[states]]
+machine = "space-materialization"
+name = "profile"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "classify_with"
+
+[[states]]
+machine = "space-materialization"
+name = "selected"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "classify_with"
+
+[[states]]
+machine = "space-materialization"
+name = "resolved"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "classify_with"
+
+[[states]]
+machine = "space-materialization"
+name = "checked"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "check_global_lock"
+
+[[states]]
+machine = "space-materialization"
+name = "forward"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "check_global_lock"
+
+[[states]]
+machine = "space-materialization"
+name = "staged"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[states]]
+machine = "space-materialization"
+name = "published"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[states]]
+machine = "space-materialization"
+name = "emitted"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "resolve_selection"
+from = "profile"
+to = "selected"
+effect = "apply target defaults"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "classify_with"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "closure"
+from = "selected"
+to = "resolved"
+effect = "resolve space dependencies"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "classify_with"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "check_global_lock"
+from = "resolved"
+to = "checked"
+guard = "missing || schema_valid"
+effect = "accept global lock"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "check_global_lock"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "check_global_lock"
+from = "resolved"
+to = "forward"
+guard = "unreadable || invalid"
+effect = "return forward reason"
+path = "crates/raspd/src/compile/plan.rs"
+symbol = "check_global_lock"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "stage_space"
+from = "checked"
+to = "staged"
+guard = "preflight_ok"
+effect = "stage plugin artifacts"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "publish"
+from = "staged"
+to = "published"
+effect = "publish target bundle"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "prepare_runtime_home"
+from = "published"
+to = "emitted"
+guard = "Codex && !runtime_home_read_only"
+effect = "prepare Codex home"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "antigravity.prepare"
+from = "published"
+to = "emitted"
+guard = "Antigravity && !runtime_home_read_only"
+effect = "prepare Antigravity home"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "muse.prepare"
+from = "published"
+to = "emitted"
+guard = "Muse && !runtime_home_read_only"
+effect = "prepare Muse home"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "emit"
+from = "published"
+to = "emitted"
+guard = "runtime_home_read_only && !Claude"
+effect = "reuse home path"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+[[transitions]]
+machine = "space-materialization"
+trigger = "emit_claude"
+from = "published"
+to = "emitted"
+guard = "Claude"
+effect = "emit Claude launch"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "materialize_and_emit"
+
+# --- Behaviour: aspd-lifecycle ---
+
+[[states]]
+machine = "aspd-lifecycle"
+name = "starting"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[states]]
+machine = "aspd-lifecycle"
+name = "listening"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[states]]
+machine = "aspd-lifecycle"
+name = "serving"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[states]]
+machine = "aspd-lifecycle"
+name = "retiring"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[states]]
+machine = "aspd-lifecycle"
+name = "exited"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[transitions]]
+machine = "aspd-lifecycle"
+trigger = "bind"
+from = "starting"
+to = "listening"
+effect = "bind local socket"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[transitions]]
+machine = "aspd-lifecycle"
+trigger = "serve"
+from = "listening"
+to = "serving"
+effect = "start accept loop"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[transitions]]
+machine = "aspd-lifecycle"
+trigger = "signal"
+from = "serving"
+to = "retiring"
+guard = "SIGTERM || SIGINT"
+effect = "stop admission"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+[[transitions]]
+machine = "aspd-lifecycle"
+trigger = "retire"
+from = "retiring"
+to = "exited"
+effect = "drain metrics"
+path = "crates/raspd/src/main.rs"
+symbol = "serve"
+
+# --- Behaviour: harness-activation ---
+
+[[states]]
+machine = "harness-activation"
+name = "requested"
+path = "apps/cli/src/commands/run.ts"
+symbol = "resolveRunExecution"
+
+[[states]]
+machine = "harness-activation"
+name = "selected"
+path = "apps/cli/src/commands/run.ts"
+symbol = "resolveRunExecution"
+
+[[states]]
+machine = "harness-activation"
+name = "rejected"
+path = "apps/cli/src/commands/run.ts"
+symbol = "resolveRunExecution"
+
+[[states]]
+machine = "harness-activation"
+name = "project_run"
+path = "apps/cli/src/commands/run.ts"
+symbol = "runProjectMode"
+
+[[states]]
+machine = "harness-activation"
+name = "direct_plan"
+path = "apps/cli/src/commands/run.ts"
+symbol = "planDirectAgentHarness"
+
+[[states]]
+machine = "harness-activation"
+name = "preview"
+path = "apps/cli/src/commands/run.ts"
+symbol = "registerRunCommand"
+
+[[states]]
+machine = "harness-activation"
+name = "spawned"
+path = "apps/cli/src/commands/run.ts"
+symbol = "executeDirectAgentHarness"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "resolveHarnessExecution"
+from = "requested"
+to = "selected"
+guard = "resolution.ok"
+effect = "look up adapter"
+path = "apps/cli/src/commands/run.ts"
+symbol = "resolveRunExecution"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "resolveHarnessExecution"
+from = "requested"
+to = "rejected"
+guard = "!resolution.ok"
+effect = "throw selection error"
+path = "apps/cli/src/commands/run.ts"
+symbol = "resolveRunExecution"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "runProjectMode"
+from = "selected"
+to = "project_run"
+guard = "project && !agent-harness"
+effect = "pass selected adapter"
+path = "apps/cli/src/commands/run.ts"
+symbol = "registerRunCommand"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "planDirectAgentHarness"
+from = "selected"
+to = "direct_plan"
+guard = "project && agent-harness && profile"
+effect = "build Pi arguments"
+path = "apps/cli/src/commands/run.ts"
+symbol = "planDirectAgentHarness"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "throwDirectAgentProfileError"
+from = "selected"
+to = "rejected"
+guard = "agent-harness && (!project || !profile)"
+effect = "require project profile"
+path = "apps/cli/src/commands/run.ts"
+symbol = "throwDirectAgentProfileError"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "preview"
+from = "direct_plan"
+to = "preview"
+guard = "printCommand || dryRun"
+effect = "print launch command"
+path = "apps/cli/src/commands/run.ts"
+symbol = "registerRunCommand"
+
+[[transitions]]
+machine = "harness-activation"
+trigger = "spawn"
+from = "direct_plan"
+to = "spawned"
+guard = "!printCommand && !dryRun"
+effect = "start agent-harness"
+path = "apps/cli/src/commands/run.ts"
+symbol = "executeDirectAgentHarness"
+
+# --- Facts ---
+
+[[facts]]
+group = "materialization"
+label = "Global lock"
+value = "merge under lock"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "write_global_lock"
+
+[[facts]]
+group = "materialization"
+label = "Lock validation"
+value = "JSON then schema"
+path = "crates/raspd/src/compile/materialize.rs"
+symbol = "parse_global_lock"
+
+[[facts]]
+group = "harnesses"
+label = "Registered adapters"
+value = "Claude Codex Antigravity Pi Muse"
+path = "drivers/execution/src/harness/index.ts"
+symbol = "harnessRegistry"
+
+[[facts]]
+group = "harnesses"
+label = "Pi modes"
+value = "print or tui"
+path = "apps/cli/src/commands/run.ts"
+symbol = "planDirectAgentHarness"
+
+[[facts]]
+group = "aspd"
+label = "Retirement limit"
+value = "175 seconds"
+path = "crates/raspd/src/main.rs"
+symbol = "RETIRE_LIMIT"
