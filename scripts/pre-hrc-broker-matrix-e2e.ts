@@ -221,14 +221,14 @@ export function matrixRowSelection(row: RowName): {
       return {
         harness: 'codex',
         modelProvider: 'openai-codex',
-        model: 'gpt-5.6-terra',
+        model: 'terra',
         presentation: false,
       }
     case 'codex-tui':
       return {
         harness: 'codex',
         modelProvider: 'openai-codex',
-        model: 'gpt-5.6-terra',
+        model: 'terra',
         presentation: true,
       }
     case 'real-claude-tmux':
@@ -490,6 +490,15 @@ export function verifyBrokerEventFloor(
     failures.push({
       code: 'terminal_turn_count_invalid',
       message: `expected one initial terminal turn, observed ${terminals.length}`,
+    })
+  }
+
+  for (const terminal of terminals) {
+    if (terminal.type !== 'turn.failed') continue
+    const { code, message } = terminal.payload as { code?: string; message?: string }
+    failures.push({
+      code: 'turn_failed',
+      message: `${code ?? 'no code'}: ${message ?? 'no message'}`,
     })
   }
 
@@ -799,6 +808,7 @@ export async function runPreHrcBrokerMatrixE2e(
         ? 'OK'
         : `FAIL ${result.failures.map((failure) => failure.code).join(',')}`
     console.log(`${row}: ${outcome}`)
+    for (const failure of result.failures) console.log(`  ${failure.code}: ${failure.message}`)
   }
   const report: MatrixReport = {
     schemaVersion: 'pre-hrc-broker-matrix-e2e/v2',

@@ -284,7 +284,7 @@ const REQUESTED: Record<string, RuntimeCompileRequest['requested']> = {
   'codex-hrcpty': {
     harness: 'codex-hrcpty',
     modelProvider: 'openai-codex',
-    model: 'gpt-5.6-terra',
+    model: 'terra',
     reasoningEffort: 'medium',
     presentation: true,
   },
@@ -303,7 +303,7 @@ const REQUESTED: Record<string, RuntimeCompileRequest['requested']> = {
   'codex-app-server': {
     harness: 'codex',
     modelProvider: 'openai-codex',
-    model: 'gpt-5.6-terra',
+    model: 'terra',
     reasoningEffort: 'medium',
     presentation: false,
   },

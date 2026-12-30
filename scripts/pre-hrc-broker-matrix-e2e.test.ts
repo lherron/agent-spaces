@@ -113,10 +113,10 @@ describe('pre-HRC broker matrix v2 catalog', () => {
   })
 
   test.each([
-    ['fake-codex', 'codex', 'openai-codex', 'gpt-5.6-terra', false],
-    ['unix-jsonrpc-ndjson', 'codex', 'openai-codex', 'gpt-5.6-terra', false],
-    ['real-codex', 'codex', 'openai-codex', 'gpt-5.6-terra', false],
-    ['codex-tui', 'codex', 'openai-codex', 'gpt-5.6-terra', true],
+    ['fake-codex', 'codex', 'openai-codex', 'terra', false],
+    ['unix-jsonrpc-ndjson', 'codex', 'openai-codex', 'terra', false],
+    ['real-codex', 'codex', 'openai-codex', 'terra', false],
+    ['codex-tui', 'codex', 'openai-codex', 'terra', true],
     ['real-claude-tmux', 'claude', 'anthropic', 'sonnet', true],
     ['real-muse-serve', 'muse', 'meta', 'muse-spark-1.3', false],
     ['muse-tmux', 'muse', 'meta', 'muse-spark-1.3', true],
