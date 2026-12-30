@@ -55,6 +55,9 @@ export async function listenForHookEnvelopes<TEnvelope>(
   const server = createServer({ allowHalfOpen: true }, (conn) => {
     connections.add(conn)
     conn.once('close', () => connections.delete(conn))
+    // A client may leave before its reply, as the Codex terminal wrapper does when
+    // it quits. The reply then fails with EPIPE; 'close' follows and cleans up.
+    conn.on('error', () => undefined)
     const chunks: Buffer[] = []
     let responded = false
     const respond = (body: string) => {
