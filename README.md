@@ -109,7 +109,7 @@ To remove a skill from one agent in one project, name it in that agent's `agent-
 
 ```toml
 [exclude_skills_by_project]
-bstat = ["blood"]
+hemostat = ["blood"]
 ```
 
 This removes the skill whatever its source: the project folder, a space or the agent's own `skills/`. The rest of the space stays. A name that matches nothing gives a compile warning.
