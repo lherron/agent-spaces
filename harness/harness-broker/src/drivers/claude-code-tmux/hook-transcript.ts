@@ -540,7 +540,10 @@ export function createClaudeHookTranscriptReader(
   }
 
   /** `type:'system'` rows, dispositioned per pinned subtype (T-07873 §B). */
-  const classifySystemRow = (entry: Record<string, unknown>): NormalizeOutcome => {
+  const classifySystemRow = (
+    entry: Record<string, unknown>,
+    turnIdText?: string | undefined
+  ): NormalizeOutcome => {
     const subtype = getString(entry, 'subtype')
     if (subtype === undefined || !CLAUDE_KNOWN_SYSTEM_SUBTYPES.has(subtype)) {
       return {
@@ -555,6 +558,25 @@ export function createClaudeHookTranscriptReader(
       // interrupted turn and is written only after the Stop hooks return.
       // The measurement is on CLAUDE_CODE_TMUX_AUTHORITY.
       return { disposition: 'duplicate', detail: describeTurnTerminalRow(entry, subtype) }
+    }
+    if (subtype === 'compact_boundary') {
+      // Same kind as the Codex driver's, so HRC records both as one fact.
+      const { trigger, preTokens, postTokens } = asRecord(entry['compactMetadata']) ?? {}
+      options.emit(
+        'diagnostic',
+        {
+          level: 'info',
+          source: 'harness',
+          kind: 'compaction',
+          message: 'Claude compacted the conversation',
+          data: { trigger, preTokens, postTokens },
+        },
+        {
+          ...(turnIdText !== undefined ? { turnId: turnIdText as TurnId } : {}),
+          driver: { kind: CLAUDE_CODE_TMUX_DRIVER_KIND, rawType: 'transcript.system' },
+        }
+      )
+      return { disposition: 'normalized', detail: 'compact_boundary' }
     }
     return { disposition: 'ignored-known', detail: `system:${subtype}` }
   }
@@ -725,7 +747,7 @@ export function createClaudeHookTranscriptReader(
     }
 
     if (entryType === 'cost-state') return processCostStateRow(entry, turnIdText)
-    if (entryType === 'system') return classifySystemRow(entry)
+    if (entryType === 'system') return classifySystemRow(entry, turnIdText)
 
     if (entryType === 'queue-operation' || entryType === 'attachment' || entryType === 'user') {
       // `tool_result` blocks are the primary evidence for `tool.call.completed`
