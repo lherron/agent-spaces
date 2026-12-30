@@ -47,6 +47,11 @@ export type ProbeCase = {
   teardown?: (ctx: Ctx) => void
   params: (ctx: Ctx) => unknown
   rawFrames?: (ctx: Ctx) => string[]
+  /**
+   * Judge the reply of a case raspd answers and the frozen Bun compiler can't:
+   * the problems found. Such a case is in neither the table nor native.json.
+   */
+  check?: (reply: any) => string[]
   note?: string
 }
 

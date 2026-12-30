@@ -550,6 +550,8 @@ export function parseAgentProfile(content: string, filePath?: string): AgentRunt
       'priming',
       'priming_file',
       'priming_append_by_project',
+      // Read by raspd only.
+      'exclude_skills_by_project',
       'instructions',
       'session',
       'spaces',

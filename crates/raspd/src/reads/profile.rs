@@ -5,6 +5,7 @@ use super::Forward;
 use super::patterns::{is_node_id, is_space_ref, is_token_chars, validate_token};
 use super::toml::{self, TomlError};
 use crate::json::J;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const HARNESS_IDS: [&str; 9] = [
     "agent-harness",
@@ -55,7 +56,9 @@ pub struct Profile {
     pub identity_avatar: Option<String>,
     pub priming: Option<String>,
     pub priming_file: Option<String>,
-    pub priming_append_by_project: std::collections::BTreeMap<String, String>,
+    pub priming_append_by_project: BTreeMap<String, String>,
+    /// Skill directory names the agent's seats go without, by project id.
+    pub exclude_skills_by_project: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Profile {
@@ -485,6 +488,25 @@ fn codex_options(value: &J, path: &str) -> R<()> {
     Ok(())
 }
 
+/// The entries of a table keyed by project id, each with its path.
+fn by_project<'a>(parsed: &'a J, key: &str) -> R<Vec<(String, &'a J, String)>> {
+    let Some(table) = parsed.get(key) else {
+        return Ok(vec![]);
+    };
+    if !table.is_record() {
+        return fail(&format!("/{key}"), "must be a table");
+    }
+    let mut entries = vec![];
+    for (project_id, value) in table.js_entries() {
+        let path = format!("/{key}/{project_id}");
+        if let Some(error) = validate_token(project_id, "projectId") {
+            return fail(&path, &error);
+        }
+        entries.push((project_id.to_owned(), value, path));
+    }
+    Ok(entries)
+}
+
 /// Catalog diagnostics for the EOF-after-opening-array case. The parser remains
 /// `toml::parse`; this only renders iarna's measured diagnostic after it rejects.
 pub fn catalog_parse(content: &str) -> R<Profile> {
@@ -578,6 +600,7 @@ pub fn parse(content: &str) -> R<Profile> {
             "priming",
             "priming_file",
             "priming_append_by_project",
+            "exclude_skills_by_project",
             "instructions",
             "session",
             "spaces",
@@ -638,23 +661,19 @@ pub fn parse(content: &str) -> R<Profile> {
     if profile.priming.is_some() && profile.priming_file.is_some() {
         return fail("/priming_file", "cannot set both priming and priming_file");
     }
-    if let Some(additions) = parsed.get("priming_append_by_project") {
-        let path = "/priming_append_by_project";
-        if !additions.is_record() {
-            return fail(path, "must be a table");
-        }
-        for (project_id, value) in additions.js_entries() {
-            let entry_path = format!("{path}/{project_id}");
-            if let Some(error) = validate_token(project_id, "projectId") {
-                return fail(&entry_path, &error);
-            }
-            let J::Str(prompt) = value else {
-                return fail(&entry_path, "must be a string");
-            };
-            profile
-                .priming_append_by_project
-                .insert(project_id.to_owned(), prompt.clone());
-        }
+    for (project_id, value, path) in by_project(&parsed, "priming_append_by_project")? {
+        let J::Str(prompt) = value else {
+            return fail(&path, "must be a string");
+        };
+        profile
+            .priming_append_by_project
+            .insert(project_id, prompt.clone());
+    }
+    for (project_id, value, path) in by_project(&parsed, "exclude_skills_by_project")? {
+        let skills = string_array(Some(value), &path)?.unwrap_or_default();
+        profile
+            .exclude_skills_by_project
+            .insert(project_id, skills.into_iter().collect());
     }
     if let Some(instructions) = parsed.get("instructions") {
         if !instructions.is_record() {

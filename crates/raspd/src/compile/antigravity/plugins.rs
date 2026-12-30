@@ -118,7 +118,12 @@ pub(in crate::compile) fn compose(
     Ok(manifests)
 }
 
-fn write_manifest(dir: &str, name: &str, version: &str, description: &str) -> Result<(), Fwd> {
+pub(in crate::compile) fn write_manifest(
+    dir: &str,
+    name: &str,
+    version: &str,
+    description: &str,
+) -> Result<(), Fwd> {
     if name.is_empty()
         || !name.as_bytes()[0].is_ascii_lowercase()
         || !name

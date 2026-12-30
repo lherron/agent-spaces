@@ -95,7 +95,28 @@ asp run default --harness claude # Launch Claude with composed spaces
 
 ### Giving agents a project skill
 
-To give an agent a skill in one project only, put a project space in that repo and add it to the agent's target. A target named after an agent applies to that agent's seats in this project.
+Put the skill in the project's `agent-skills/` folder:
+
+```
+agent-skills/<skill>/SKILL.md
+```
+
+Every agent seat that starts in the project has it, on every harness. It needs no `space.toml`, target or manifest entry. An agent that composes no spaces, such as tabularasa, gets no project skills.
+
+When two skills share a name, the agent's own copy wins, then the project folder's, then a composed space's. A project can therefore replace a shared skill by reusing its name.
+
+To remove a skill from one agent in one project, name it in that agent's `agent-profile.toml`, under the project's id:
+
+```toml
+[exclude_skills_by_project]
+bstat = ["blood"]
+```
+
+This removes the skill whatever its source: the project folder, a space or the agent's own `skills/`. The rest of the space stays. A name that matches nothing gives a compile warning.
+
+Both take effect when a seat next starts. `asp run`, `asp describe`, `asp explain` and the Codex desktop overlay don't read either one.
+
+Use a project space and a target instead when only one agent should have the skill, or when it comes with commands, hooks or MCP servers. A target named after an agent applies to that agent's seats in this project:
 
 ```
 spaces/my-helpers/space.toml
@@ -108,7 +129,7 @@ compose_mode = "merge"   # add to the agent's own spaces; without it, compose re
 compose = ["space:project:my-helpers"]
 ```
 
-Every agent that should have the skill needs its own target; one target makes it a one-agent skill. A skill an agent needs in every project goes in `<agentRoot>/skills/<skill>/SKILL.md` instead. An agent's home has no per-project skills: its profile's `priming_append_by_project` adds only text.
+A skill an agent needs in every project goes in `<agentRoot>/skills/<skill>/SKILL.md`.
 
 ## Commands Overview
 

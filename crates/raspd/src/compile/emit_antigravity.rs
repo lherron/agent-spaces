@@ -155,7 +155,7 @@ pub(super) fn emit(
         set_initial_input(plan, &mut start_request, content, format)?;
     }
 
-    let mut warnings = plan.tool_warnings.clone();
+    let mut warnings = plan.warnings.clone();
     if acp && *remote {
         warnings.push(
             "Antigravity remote control is only available for interactive sessions; ignoring remote = true for headless ACP.".into(),

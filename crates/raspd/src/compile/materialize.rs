@@ -13,14 +13,14 @@ use super::util::{self, sanitize_segment, sha256_hex};
 use super::workspace_trust::workspace_trust;
 use super::{
     Fwd, Phases, antigravity, codex, emit_antigravity, emit_claude, emit_codex, emit_muse, fwd,
-    lock_fwd, lock_schema, lockfile, muse, path_filter, spaces, stage,
+    lock_fwd, lock_schema, lockfile, muse, path_filter, project_skills, spaces, stage,
 };
 use crate::json::J;
 use crate::reads::jspath::{basename, dirname, join, resolve};
 use crate::release::Release;
 
 pub(super) fn materialize_and_emit(
-    plan: Plan,
+    mut plan: Plan,
     release: &Release,
     phases: &mut Phases,
 ) -> Result<J, Fwd> {
@@ -38,50 +38,35 @@ pub(super) fn materialize_and_emit(
     );
     write_global_lock(asp_home, &plan.lock_path, &new_lock)?;
 
-    // Plugin artifacts, the agent-local plugin, then the bundle.
+    // The plugin artifacts, then the bundle.
     let mut artifacts = vec![];
-    let mut permissions = vec![];
     let cleanup = |artifacts: &Vec<stage::Artifact>| {
         for a in artifacts {
             let _ = std::fs::remove_dir_all(&a.path);
         }
     };
-    for sp in &plan.space_plans {
-        match stage::stage_space(sp, asp_home, plan.selection.harness) {
-            Ok(a) => {
-                artifacts.push(a);
-                permissions.push(sp.permissions.clone());
-            }
-            Err(e) => {
-                cleanup(&artifacts);
-                return Err(e);
-            }
-        }
-    }
-    if let Some(local) = &plan.agent_local {
-        match stage::stage_agent_local(local, asp_home) {
-            Ok(Some(a)) => {
-                artifacts.push(a);
-                permissions.push(None);
-            }
-            Ok(None) => {}
-            Err(e) => {
-                cleanup(&artifacts);
-                return Err(e);
-            }
-        }
-    }
-    let hashes = match artifacts
-        .iter()
-        .map(|a| bundle_publish::hash_directory(&a.path))
-        .collect::<Result<Vec<_>, _>>()
-    {
-        Ok(h) => h,
+    let staged = stage_artifacts(&plan, &mut artifacts).and_then(|warnings| {
+        let hashes = artifacts
+            .iter()
+            .map(|a| bundle_publish::hash_directory(&a.path))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((warnings, hashes))
+    });
+    let (warnings, hashes) = match staged {
+        Ok(staged) => staged,
         Err(e) => {
             cleanup(&artifacts);
             return Err(e);
         }
     };
+    plan.warnings.extend(warnings);
+    // Only spaces carry a permissions.toml, and they come first.
+    let mut permissions: Vec<_> = plan
+        .space_plans
+        .iter()
+        .map(|sp| sp.permissions.clone())
+        .collect();
+    permissions.resize(artifacts.len(), None);
     let lock_target = new_lock
         .get("targets")
         .and_then(|t| t.get(&target_name))
@@ -250,7 +235,7 @@ pub(super) fn materialize_and_emit(
             let mut warnings = workspace_trust(&plan.cwd)?;
             // Agent tool runtime env (mkdirs under the agent's var/) and its warnings.
             let (tool_env, path_prepend) = agent_tool_env(&plan)?;
-            warnings.extend(plan.tool_warnings.iter().cloned());
+            warnings.extend(plan.warnings.iter().cloned());
             let emitted = emit_claude::emit_claude(
                 &plan,
                 release,
@@ -339,7 +324,7 @@ pub(super) fn materialize_and_emit(
             }
             phases.lap("codex-home");
             let (tool_env, path_prepend) = agent_tool_env(&plan)?;
-            let mut warnings = plan.tool_warnings.clone();
+            let mut warnings = plan.warnings.clone();
             let emitted = emit_codex::emit_codex(
                 &plan,
                 release,
@@ -356,6 +341,39 @@ pub(super) fn materialize_and_emit(
             emitted
         }
     }
+}
+
+/// Stage the composed spaces, the project's `agent-skills/` and the agent's
+/// own components, in that order, then settle which skills the seat keeps.
+/// Whatever was staged is in `artifacts`, also on an error. Returns warnings.
+fn stage_artifacts(plan: &Plan, artifacts: &mut Vec<stage::Artifact>) -> Result<Vec<String>, Fwd> {
+    let harness = plan.selection.harness;
+    for sp in &plan.space_plans {
+        artifacts.push(stage::stage_space(sp, &plan.asp_home, harness)?);
+    }
+    // A tool-free seat can't use skills. An agent that composes no space
+    // (tabularasa, narrator) is meant to start bare.
+    let project_root = plan
+        .project_root
+        .as_deref()
+        .filter(|_| !plan.selection.tool_free && !plan.compose.is_empty());
+    let mut project = None;
+    if let Some(root) = project_root
+        && let Some(a) = project_skills::stage(root, &plan.asp_home, harness)?
+    {
+        project = Some(artifacts.len());
+        artifacts.push(a);
+    }
+    if let Some(local) = &plan.agent_local {
+        artifacts.extend(stage::stage_agent_local(local, &plan.asp_home)?);
+    }
+    if let Some(project) = project {
+        project_skills::keep_most_specific(artifacts, project)?;
+    }
+    if plan.selection.tool_free {
+        return Ok(vec![]);
+    }
+    project_skills::exclude(artifacts, &plan.excluded_skills)
 }
 
 /// The global lock JSON, judged by the lock schema like Bun's readLockJson.

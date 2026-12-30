@@ -116,7 +116,7 @@ pub(super) fn emit(
     spec.set("correlation", broker_correlation(req)?);
     let start_request = J::obj([("spec", spec)]);
 
-    let mut warnings = plan.tool_warnings.clone();
+    let mut warnings = plan.warnings.clone();
     if plan
         .system_prompt
         .as_ref()

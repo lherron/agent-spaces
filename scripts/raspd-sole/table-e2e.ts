@@ -30,6 +30,9 @@
  * `departures` lists the case; a listed departure that matches fails too.
  * Cases marked bothModes also run against fronted raspd with an absent upstream.
  *
+ * A case with a `check` covers behaviour newer than the frozen Bun compiler: it
+ * runs on the first rig and judges raspd's reply itself.
+ *
  * Usage: bun scripts/raspd-sole/table-e2e.ts --raspd <binary>
  *          [--scratch <dir>] [--only <case-id regex>] [--out <results.json>] [--keep]
  *          [--locks] [--no-native] [--native-only]
@@ -467,12 +470,30 @@ try {
     console.log(`${problems.length === 0 ? 'PASS' : 'FAIL'} ${id} ${problems.join(' | ')}`)
     if (problems.length > 0) failures.push(`${id}: ${problems.join(' | ')}`)
   }
+  // Behaviour newer than the frozen Bun compiler: each case judges its own reply.
+  let checkedCases = 0
+  for (const [id, pc] of flag('--native-only') ? [] : cases) {
+    if (pc.check === undefined || (only && !only.test(id))) continue
+    checkedCases++
+    const c = ctxFor(stage, bases, scratch, id)
+    pc.setup?.(c)
+    const [, reply] = await drive(socket, [
+      frame(1, 'aspc.hello', HELLO_PARAMS),
+      frame(2, pc.method, pc.params(c)),
+    ])
+    pc.teardown?.(c)
+    const problems = pc.check(reply)
+    results.push({ id, reason: pc.reason, method: pc.method, problems })
+    console.log(`${problems.length === 0 ? 'PASS' : 'FAIL'} ${id} ${problems.join(' | ')}`)
+    if (problems.length > 0) failures.push(`${id}: ${problems.join(' | ')}`)
+  }
   await rig.stop()
   const native = flag('--no-native') ? [] : await nativeHalf('sole')
   const frontedNative = flag('--no-native') ? [] : await nativeHalf('fronted')
   const summary = {
     rowsRun: [...new Set(results.map((r) => r.reason))].length,
     casesRun: results.length,
+    checkedCases,
     rowsWithoutRunnableCase: unrunRows,
     lockRowsNotRun: [...UNRUN_LOCK_CASES],
     nativeCasesRun: native.length,

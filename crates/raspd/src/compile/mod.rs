@@ -44,6 +44,7 @@ mod plan;
 mod plugin_conflicts;
 mod preflight;
 mod profile_target;
+mod project_skills;
 mod prompt;
 mod prompt_size;
 mod provisioning;

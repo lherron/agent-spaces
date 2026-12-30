@@ -18,6 +18,7 @@ use crate::json::J;
 use crate::reads::Env;
 use crate::reads::jspath::{basename, dirname, join, resolve};
 use crate::release::Release;
+use std::collections::BTreeSet;
 
 /// Everything a compile reads and decides before its first write.
 pub(super) struct Plan {
@@ -47,7 +48,10 @@ pub(super) struct Plan {
     pub(super) handle: Handle,
     pub(super) effective_environment_hash: String,
     pub(super) correlation_env: Vec<(String, String)>,
-    pub(super) tool_warnings: Vec<String>,
+    /// Reported as `prepare_runtime_warning` diagnostics.
+    pub(super) warnings: Vec<String>,
+    /// The profile's `exclude_skills_by_project` for this seat's project.
+    pub(super) excluded_skills: BTreeSet<String>,
     /// Inspections compute the runtime home's path without writing to it.
     pub(super) runtime_home_read_only: bool,
 }
@@ -218,7 +222,7 @@ fn classify_with(
     phases.lap("resolve");
 
     // resolvePlacementContext({ ...placement, dryRun: true }).
-    let priming_project_id = if src.has_session_ref() {
+    let project_id = if src.has_session_ref() {
         scoped.project_id.clone()
     } else {
         src.project_root
@@ -228,9 +232,14 @@ fn classify_with(
     let effective_priming = provisioning::effective_priming(
         &profile,
         &agent_root,
-        priming_project_id.as_deref(),
+        project_id.as_deref(),
         project_target,
     )?;
+    let excluded_skills = project_id
+        .as_deref()
+        .and_then(|id| profile.typed.exclude_skills_by_project.get(id))
+        .cloned()
+        .unwrap_or_default();
     let compose = provisioning::compose(&profile.raw, src.run_mode.as_deref(), project_target);
     let claude = provisioning::claude_defaults(&profile, project_target);
     let defaults = match selection.harness {
@@ -289,7 +298,7 @@ fn classify_with(
     phases.lap("harness-detect");
     let agent_local = stage::AgentLocal::detect(&agent_root);
     // validateAgentTools throws in Bun after writes; judged here, before any.
-    let tool_warnings = match &agent_local {
+    let warnings = match &agent_local {
         Some(l) if l.has_tools => agent_tools::validate_agent_tools(&agent_root)?,
         _ => vec![],
     };
@@ -451,7 +460,8 @@ fn classify_with(
         handle,
         effective_environment_hash: prep.effective_environment_hash,
         correlation_env: prep.correlation_env,
-        tool_warnings,
+        warnings,
+        excluded_skills,
         runtime_home_read_only: false,
     })
 }
