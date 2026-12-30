@@ -439,6 +439,30 @@ describe('claude-code-tmux transcript reading through the driver', () => {
 })
 
 describe('createClaudeHookTranscriptReader', () => {
+  test('reports a compact boundary once with its turn and token counts', async () => {
+    const create = await loadFactory()
+    const path = tempTranscript()
+    const reader = create({ now: () => new Date(), invocationId, getCurrentTurnId: () => 'turn_1' })
+    reader.handleHook(sessionStart(path))
+    const compactMetadata = { trigger: 'manual', preTokens: 257556, postTokens: 9353 }
+    appendFileSync(path, jsonl({ type: 'system', subtype: 'compact_boundary', compactMetadata }))
+    expect<unknown>(reader.drain()).toMatchObject([
+      {
+        type: 'diagnostic',
+        turnId: 'turn_1',
+        driver: { kind: 'claude-code-tmux', rawType: 'transcript.system' },
+        payload: {
+          level: 'info',
+          source: 'harness',
+          kind: 'compaction',
+          message: 'Claude compacted the conversation',
+          data: compactMetadata,
+        },
+      },
+    ])
+    expect(reader.drain()).toHaveLength(0)
+  })
+
   test('resumed transcripts retain rows appended after SessionStart but before watcher attachment', async () => {
     const create = await loadFactory()
     const path = tempTranscript()
