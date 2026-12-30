@@ -276,7 +276,7 @@ export function createClaudeCodeHrcptyDriver(options: ClaudeCodeHrcptyDriverOpti
   ): Promise<void> {
     if (!inputReady && awaitReady === 'await-ready') {
       if (!(await pty.waitForInputReady(selectClaudeCodePaneInput, inputReadyTimeoutMs))) {
-        throw new TmuxPaneNotQuiescentError('before_paste')
+        throw await pty.inputBoxRefusal(selectClaudeCodePaneInput)
       }
       inputReady = true
     }

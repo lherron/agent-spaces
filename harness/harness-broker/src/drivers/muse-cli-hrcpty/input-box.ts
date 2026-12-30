@@ -1,3 +1,4 @@
+import { onlyHintAfterPrompt, styledRuns } from '../../runtime/styled-row'
 import type { TmuxPaneInputSelector } from '../../runtime/tmux'
 
 const RULE = /^─{10,}/u
@@ -20,7 +21,8 @@ function isUpperRule(row: string): boolean {
  * spaces, with the terminal cursor visible on one of them. The upper rule may
  * carry a title (`── Voice input …`) and background commands may follow the
  * lower rule. The box is empty when the cursor sits at column 2 of the `❯` row
- * and the remainder of that row is blank or a dim placeholder hint. A draft
+ * and the remainder of that row is blank or a hint: Muse draws its rotating tips
+ * dim or in the grey of the box's own rule, and typed text in neither. A draft
  * taller than the composer scrolls its `❯` row away, leaving continuation rows
  * directly under the upper rule.
  */
@@ -43,12 +45,14 @@ export const selectMuseInput: TmuxPaneInputSelector = (snapshot) => {
     }
   }
   let prompt = false
+  let ruleColour: string | undefined
   if (top > 0) {
     if (isUpperRule(lines[top - 1] ?? '')) {
       for (let y = snapshot.cursorY + 1; y < lines.length; y += 1) {
         const candidate = (lines[y] ?? '').trimEnd()
         if (RULE.test(candidate)) {
           prompt = true
+          ruleColour = styledRuns(snapshot.styledLines?.[y] ?? '')[0]?.foreground
           break
         }
         if (!isContinuationRow(candidate)) break
@@ -60,7 +64,11 @@ export const selectMuseInput: TmuxPaneInputSelector = (snapshot) => {
     top === snapshot.cursorY &&
     PROMPT_LINE.test(row) &&
     snapshot.cursorX === 2 &&
-    (row === '❯' || snapshot.styledLine.includes('\x1b[2m') || /Tab queues|esc|to /.test(row))
+    (row === '❯' ||
+      onlyHintAfterPrompt(
+        snapshot.styledLine,
+        ({ dim, foreground }) => dim || (ruleColour !== undefined && foreground === ruleColour)
+      ))
   return {
     prompt,
     empty,

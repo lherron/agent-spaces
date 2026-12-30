@@ -20,6 +20,9 @@ export interface SteerDeliveryDeps {
   terminals: Pick<SubmissionTerminals, 'rejectAdmittedExecution' | 'rejectQueueInput'>
   /** Delay between steer attempts a pane refused before paste. */
   steerRetryIntervalMs: number
+  now: () => Date
+  /** How long a body waits for a covered input box before it is refused. */
+  paneHoldLimitMs: number
 }
 
 export type SteerDelivery = ReturnType<typeof createSteerDelivery>
@@ -36,13 +39,30 @@ const STEER_CLOSED_STATES = new Set(['stopping', 'exited', 'failed', 'disposed']
  */
 type SteerAttempt =
   | { kind: 'delivered'; started?: { turnId?: TurnId | undefined } | undefined }
-  | { kind: 'retry' }
+  | { kind: 'retry'; error: unknown }
   | { kind: 'again' }
   | { kind: 'final'; error: unknown; evidence: DeliveryEvidence }
 
-/** Report once that a body waits for the harness's input box, so a long hold can be explained. */
-export function reportPaneHold(emit: EmitFn, inv: Invocation, record: SubmissionRecord): void {
-  if (record.paneHoldReported === true) return
+/**
+ * Note that the harness's input box refused a body before the paste, and report
+ * it once with what the box showed. Returns the refusal that ends the hold once
+ * the box has refused everything for `limitMs` since this body began waiting.
+ */
+export function holdForPane(
+  emit: EmitFn,
+  inv: Invocation,
+  record: SubmissionRecord,
+  error: unknown,
+  hold: { heldFrom: number; now: number; limitMs: number }
+): BrokerError | undefined {
+  inv.paneHeldSince ??= hold.now
+  if (hold.now - Math.max(inv.paneHeldSince, hold.heldFrom) >= hold.limitMs) {
+    return new BrokerError(
+      BrokerErrorCode.InvalidInvocationState,
+      `The harness input box was not ready for ${Math.round(hold.limitMs / 60_000)} minutes, for example because a menu is open in the console. Nothing was written`
+    )
+  }
+  if (record.paneHoldReported === true) return undefined
   record.paneHoldReported = true
   emit(
     inv,
@@ -51,10 +71,16 @@ export function reportPaneHold(emit: EmitFn, inv: Invocation, record: Submission
       code: 'INPUT_HELD_PANE_NOT_READY',
       message:
         'Input is held: the harness input box is not ready, for example because a menu is open in the console. Nothing was written; it is delivered when the box is back',
-      data: { submissionId: record.submissionId },
+      data: {
+        submissionId: record.submissionId,
+        ...(error instanceof TmuxPaneNotQuiescentError && error.box !== undefined
+          ? { box: error.box }
+          : {}),
+      },
     },
     { inputId: record.submissionId as InputId }
   )
+  return undefined
 }
 
 /** Whether this driver lacks a steer door and so takes steers through its queue. */
@@ -186,7 +212,7 @@ function closedWhileHeld(): BrokerError {
  * pane retries, the own-turn fallback, and the legacy one-shot busy steer.
  */
 export function createSteerDelivery(deps: SteerDeliveryDeps) {
-  const { emit, steerRetryIntervalMs } = deps
+  const { emit, now, steerRetryIntervalMs, paneHoldLimitMs } = deps
   const { applyAndEmit } = deps.delivery
   const { rejectAdmittedExecution, rejectQueueInput } = deps.terminals
 
@@ -252,12 +278,16 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
     inv.heldSteers ??= new Set()
     const held = inv.heldSteers
     held.add(record)
+    const heldFrom = now().getTime()
     return withSteerLock(inv, async () => {
       const progress = { possiblyWritten: false }
       try {
         for (;;) {
           if (record.terminal) return
           if (!progress.possiblyWritten) held.add(record)
+          // A prompt or guarded turn holds the steer on purpose; only the box's own
+          // refusals count toward the hold limit.
+          if (!steerGateOpen(inv)) inv.paneHeldSince = undefined
           const open = await waitForSteerGate(inv)
           if (record.terminal) return
           if (!open) {
@@ -266,6 +296,7 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
           }
           held.delete(record)
           const attempt = await attemptSteerOnce(inv, record.input, progress, true)
+          if (attempt.kind !== 'retry') inv.paneHeldSince = undefined
           if (attempt.kind === 'delivered') return
           if (attempt.kind === 'final') {
             // Teardown may already have settled it while the attempt waited.
@@ -277,7 +308,16 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
             return
           }
           if (attempt.kind === 'retry') {
-            reportPaneHold(emit, inv, record)
+            if (record.terminal) return
+            const refusal = holdForPane(emit, inv, record, attempt.error, {
+              heldFrom,
+              now: now().getTime(),
+              limitMs: paneHoldLimitMs,
+            })
+            if (refusal !== undefined) {
+              finishSteer(inv, record, refusal, progress.possiblyWritten)
+              return
+            }
             if (!progress.possiblyWritten) held.add(record)
             if (!(await waitForSteerRetry(inv))) {
               if (!record.terminal) {
@@ -332,7 +372,7 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
     try {
       await inv.driver.applySteerNow(input)
     } catch (err) {
-      if (paneNotReadyBeforePaste(err)) return { kind: 'retry' }
+      if (paneNotReadyBeforePaste(err)) return { kind: 'retry', error: err }
       let failure = err
       if (steerRequiresOwnTurnOf(err)) {
         if (deliveryEvidenceOf(err) !== 'not_written') progress.possiblyWritten = true
@@ -363,12 +403,16 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
         evidence: deliveryEvidenceOf(failure) ?? 'possibly_written',
       }
     }
-    emit(
-      inv,
-      'input.accepted',
-      { inputId: input.inputId, disposition: 'attempted_steer' },
-      { inputId: input.inputId }
-    )
+    const record = inv.submissions.get(input.inputId)
+    if (record?.acceptedEmitted !== true) {
+      if (record !== undefined) record.acceptedEmitted = true
+      emit(
+        inv,
+        'input.accepted',
+        { inputId: input.inputId, disposition: 'attempted_steer' },
+        { inputId: input.inputId }
+      )
+    }
     return { kind: 'delivered' }
   }
 
@@ -381,7 +425,7 @@ export function createSteerDelivery(deps: SteerDeliveryDeps) {
       const result = await applyAndEmit(inv, input)
       return { kind: 'delivered', started: { turnId: result.turnId } }
     } catch (error) {
-      if (paneNotReadyBeforePaste(error)) return { kind: 'retry' }
+      if (paneNotReadyBeforePaste(error)) return { kind: 'retry', error }
       return { kind: 'final', error, evidence: deliveryEvidenceOf(error) ?? 'possibly_written' }
     }
   }

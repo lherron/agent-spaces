@@ -41,6 +41,7 @@ import { BrokerError } from './errors'
 import { createInvocationAdmission } from './invocation-admission'
 import {
   DEFAULT_MAX_INPUT_QUEUE_DEPTH,
+  DEFAULT_PANE_HOLD_LIMIT_MS,
   DEFAULT_STEER_RETRY_INTERVAL_MS,
   REASON_UNSUPPORTED_FINAL_RESPONSE,
   TERMINAL_STATES,
@@ -123,6 +124,7 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
   })
   const admission = createInvocationAdmission({ emit, authorizeSubmission, terminals })
   const steerRetryIntervalMs = options.steerRetryIntervalMs ?? DEFAULT_STEER_RETRY_INTERVAL_MS
+  const paneHoldLimitMs = options.paneHoldLimitMs ?? DEFAULT_PANE_HOLD_LIMIT_MS
   const heldQueue = createHeldQueue({
     emit,
     now,
@@ -130,12 +132,15 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
     delivery,
     terminals,
     paneRetryIntervalMs: steerRetryIntervalMs,
+    paneHoldLimitMs,
   })
   const steer = createSteerDelivery({
     emit,
     delivery,
     terminals,
+    now,
     steerRetryIntervalMs,
+    paneHoldLimitMs,
   })
   const events = createInvocationEvents({ sequencer, onEvent, delivery, heldQueue, terminals })
   const { brokerProvenance, emitEvent, emitTerminal } = events

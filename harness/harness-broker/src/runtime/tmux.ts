@@ -51,6 +51,8 @@ export type TmuxPaneInputSnapshot = {
   styledLine: string
   /** Plain viewport rows when the terminal host captured the full screen. */
   lines?: readonly string[] | undefined
+  /** The same rows with their SGR, when the host's styled capture is row-aligned. */
+  styledLines?: readonly string[] | undefined
   /** Terminal cursor visibility when reported by the host (hidden in modal menus). */
   cursorVisible?: boolean | undefined
   cursorX: number
@@ -115,6 +117,18 @@ export class TmuxPastedLineConfirmationError extends Error {
   }
 }
 
+/** What a refused write found in place of an empty input box. */
+export type InputBoxReport =
+  | {
+      row: string
+      cursorX: number
+      cursorY: number
+      cursorVisible?: boolean | undefined
+      prompt?: boolean | undefined
+      empty: boolean
+    }
+  | { captureError: string }
+
 /**
  * Typed, fail-closed steer rejection. The broker publishes {@link reason} as
  * the submission rejection reason so HRC can redeliver by policy.
@@ -122,11 +136,14 @@ export class TmuxPastedLineConfirmationError extends Error {
 export class TmuxPaneNotQuiescentError extends Error {
   readonly reason = PANE_NOT_QUIESCENT_REASON
   readonly phase: 'before_paste' | 'after_submit'
+  /** What the input box showed when a write was refused, so a long hold can be explained. */
+  readonly box: InputBoxReport | undefined
 
-  constructor(phase: 'before_paste' | 'after_submit') {
+  constructor(phase: 'before_paste' | 'after_submit', box?: InputBoxReport) {
     super(PANE_NOT_QUIESCENT_REASON)
     this.name = 'TmuxPaneNotQuiescentError'
     this.phase = phase
+    this.box = box
   }
 }
 

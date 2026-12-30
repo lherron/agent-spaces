@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { BrokerErrorCode } from 'spaces-harness-broker-protocol'
 import { BrokerError } from '../errors'
 import {
+  type InputBoxReport,
   type TmuxPaneInputSelector,
   type TmuxPaneInputSnapshot,
   TmuxPaneNotQuiescentError,
@@ -251,6 +252,8 @@ const POLL_INTERVAL_MS = 100
 const HUMAN_WINDOW_BUDGET_MS = 90_000
 const HUMAN_IDLE_MS = 3_000
 const DRAFT_IDLE_MS = 30_000
+// Enough of the box to recognise a hint or a menu, not a whole draft.
+const REFUSAL_ROW_CHARS = 200
 const HUMAN_WINDOW_POLL_MS = 250
 const STEER_QUIESCENCE_TIMEOUT_MS = 5_000
 const STEER_QUIESCENCE_POLL_INTERVAL_MS = 250
@@ -391,7 +394,7 @@ export class HrcptyPtyController {
     } else {
       const snapshot = await this.captureInputSnapshot()
       before = snapshot === undefined ? undefined : options.selectInput(snapshot)
-      if (before?.prompt === false) throw new TmuxPaneNotQuiescentError('before_paste')
+      if (before?.prompt === false) throw await this.inputBoxRefusal(options.selectInput)
       await this.write(bracketedPaste(text))
     }
     return this.confirmPasteAndSubmit(text, before, options, intervalMs)
@@ -426,7 +429,7 @@ export class HrcptyPtyController {
       options.quiescenceTimeoutMs ?? STEER_QUIESCENCE_TIMEOUT_MS,
       options.quiescencePollIntervalMs ?? STEER_QUIESCENCE_POLL_INTERVAL_MS
     )
-    if (!quiescent) throw new TmuxPaneNotQuiescentError('before_paste')
+    if (!quiescent) throw await this.inputBoxRefusal(options.selectInput)
     await this.write(bracketedPaste(text))
     await this.confirmPasteAndSubmit(
       text,
@@ -522,7 +525,7 @@ export class HrcptyPtyController {
         const result = await this.write(text, ifIdleMs)
         if (result.written !== 0) return before
       } else if (performance.now() >= deadline) {
-        throw new TmuxPaneNotQuiescentError('before_paste')
+        throw await this.inputBoxRefusal(selectInput)
       }
       await sleep(Math.min(HUMAN_WINDOW_POLL_MS, Math.max(0, deadline - performance.now())))
     }
@@ -560,7 +563,7 @@ export class HrcptyPtyController {
       this.humanWindowBudgetMs,
       HUMAN_WINDOW_POLL_MS
     )
-    if (box.last?.prompt === false) throw new TmuxPaneNotQuiescentError('before_paste')
+    if (box.last?.prompt === false) throw await this.inputBoxRefusal(selectInput)
   }
 
   /**
@@ -600,7 +603,7 @@ export class HrcptyPtyController {
         return { restored: true, ctrlU: attempt }
       }
     }
-    throw new TmuxPaneNotQuiescentError('before_paste')
+    throw await this.inputBoxRefusal(selectInput)
   }
 
   /** Send a key by its tmux name. `C-c` is hrc-pty's own `interrupt`. */
@@ -652,6 +655,21 @@ export class HrcptyPtyController {
     } catch {
       return undefined
     }
+  }
+
+  /** The `before_paste` refusal, carrying what the input box shows now. */
+  async inputBoxRefusal(selectInput: TmuxPaneInputSelector): Promise<TmuxPaneNotQuiescentError> {
+    let box: InputBoxReport
+    try {
+      const snapshot = inputSnapshotFrom(await this.captureRaw(), await this.captureRaw(true))
+      const { prompt, empty } = selectInput(snapshot)
+      const { cursorX, cursorY, cursorVisible } = snapshot
+      const row = snapshot.line.trimEnd().slice(0, REFUSAL_ROW_CHARS)
+      box = { row, cursorX, cursorY, cursorVisible, prompt, empty }
+    } catch (error) {
+      box = { captureError: error instanceof Error ? error.message : String(error) }
+    }
+    return new TmuxPaneNotQuiescentError('before_paste', box)
   }
 
   async resize(size: { columns?: number | undefined; rows?: number | undefined }): Promise<void> {
@@ -803,11 +821,12 @@ export function inputSnapshotFrom(
   const lines = plain.text.split('\n')
   const line = lines[cursorY] ?? ''
   if (styled.layout === 'styled-rows') {
-    const styledLine = styled.text.split('\n')[cursorY] ?? ''
+    const styledLines = styled.text.split('\n')
     return {
       line,
-      styledLine,
+      styledLine: styledLines[cursorY] ?? '',
       lines,
+      styledLines,
       cursorVisible,
       cursorX,
       cursorY,

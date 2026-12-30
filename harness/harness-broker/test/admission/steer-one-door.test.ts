@@ -424,6 +424,32 @@ describe('T-13689 steer one door: every live seat state', () => {
     expect(terminalsFor(run.events, steered.submissionId)).toEqual(['submission.executed'])
   })
 
+  test('a held input is announced once and a lasting hold ends in a visible refusal', async () => {
+    const refuse = async () => {
+      throw withDeliveryEvidence(new TmuxPaneNotQuiescentError('before_paste'), 'not_written')
+    }
+    const run = await setup(
+      'inv_one_door_hold_limit',
+      { beforeApplyInput: refuse },
+      { steerRetryIntervalMs: 5, paneHoldLimitMs: 60 }
+    )
+    const { invocationId } = run
+    const steered = await run.broker.steer({ invocationId, origin, body: 'steer' })
+    await until(() => terminalsFor(run.events, steered.submissionId).length > 0, 'steer hold limit')
+    const queued = await run.broker.enqueue({ invocationId, origin, body: 'queue' })
+    await until(() => terminalsFor(run.events, queued.submissionId).length > 0, 'queue hold limit')
+
+    for (const { submissionId } of [steered, queued]) {
+      expect(terminalsFor(run.events, submissionId)).toEqual(['submission.rejected'])
+      expect(inputRejectedFor(run.events, submissionId)).toMatchObject([
+        { payload: { deliveryEvidence: 'not_written' } },
+      ])
+      expect(
+        eventsFor(run.events, 'input.accepted').filter((e) => e.payload.inputId === submissionId)
+      ).toHaveLength(1)
+    }
+  })
+
   test('pane failure after submit is possibly_written, reported once and never re-pasted', async () => {
     let attempts = 0
     const run = await setup(

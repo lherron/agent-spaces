@@ -95,6 +95,8 @@ export interface SubmissionRecord {
   terminal: boolean
   /** The pane refused this body before the paste and the hold has been reported. */
   paneHoldReported?: boolean | undefined
+  /** `input.accepted` has been emitted, so a retry of a held body stays silent. */
+  acceptedEmitted?: boolean | undefined
   /**
    * Canonical form of the public submission request, so a repeat carrying a
    * caller-minted submissionId can be told apart from a conflicting reuse
@@ -108,6 +110,7 @@ export interface SubmissionRecord {
 export interface BrokerHeldSubmission {
   record: SubmissionRecord
   class: 'queue' | 'preempt'
+  heldFrom: number
   ttlMs?: number | undefined
   expiresAt?: number | undefined
   timer?: ReturnType<typeof setTimeout> | undefined
@@ -239,6 +242,8 @@ export interface Invocation {
    * or the invocation closes.
    */
   steerWatchers?: Set<(event: { type: string }) => void> | undefined
+  /** When the input box began refusing every body; cleared once it takes one. */
+  paneHeldSince?: number | undefined
   /** True once start() has applied any launch input; steers are held until then. */
   startSettled?: boolean | undefined
   /**
@@ -354,6 +359,8 @@ export interface InvocationManagerOptions {
   isOperator?: ((principalRef: string) => boolean) | undefined
   /** Delay between pane-not-ready steer attempts (T-13689). Defaults to 1 s. */
   steerRetryIntervalMs?: number | undefined
+  /** How long a body waits for a covered input box before it is refused. Defaults to 10 min. */
+  paneHoldLimitMs?: number | undefined
   authorizeQueueJump?:
     | ((context: {
         invocationId: InvocationId

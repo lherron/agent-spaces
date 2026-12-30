@@ -48,7 +48,8 @@ export function createInvocationDelivery(deps: InvocationDeliveryDeps) {
   ): Promise<{ turnId?: TurnId | undefined }> {
     // Broker owns input.accepted emission — before the driver applies the input
     const { inputId } = input
-    if (inv.submissions.has(inputId)) {
+    const record = inv.submissions.get(inputId)
+    if (record !== undefined) {
       if (
         inv.pendingOwnTurnSubmissionId !== undefined &&
         inv.pendingOwnTurnSubmissionId !== inputId
@@ -67,7 +68,13 @@ export function createInvocationDelivery(deps: InvocationDeliveryDeps) {
       inv.pendingOwnTurnUncorrelatableTurnId = undefined
       inv.stalePendingProbeReported = false
     }
-    emit(inv, 'input.accepted', { inputId, disposition: 'started' }, { inputId })
+    // A held body comes back here on every retry; it is announced once.
+    if (record?.acceptedEmitted !== true) {
+      if (record !== undefined) record.acceptedEmitted = true
+      emit(inv, 'input.accepted', { inputId, disposition: 'started' }, { inputId })
+    } else if (inv.driver.bracketMintingMode !== 'observed') {
+      inv.currentInputId = inputId
+    }
     let result: ApplyInputResult
     try {
       result = await inv.driver.applyInputNow(input)

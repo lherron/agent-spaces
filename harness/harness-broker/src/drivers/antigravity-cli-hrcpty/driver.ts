@@ -121,7 +121,7 @@ export function createAntigravityHrcptyDriver(
       await pty.sendNamedKey('C-u')
     }
     if (!(await pty.waitForInputReady(selectAntigravityInput, DEFAULT_READY_TIMEOUT_MS))) {
-      throw new TmuxPaneNotQuiescentError('before_paste')
+      throw await pty.inputBoxRefusal(selectAntigravityInput)
     }
     await pty.sendPastedLine(text, { selectInput: selectAntigravityInput })
   }

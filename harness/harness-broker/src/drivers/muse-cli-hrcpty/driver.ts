@@ -128,7 +128,7 @@ export function createMuseCliHrcptyDriver(
 
   async function paste(pty: HrcptyPtyController, text: string): Promise<void> {
     if (!(await pty.waitForInputReady(selectMuseInput, DEFAULT_READY_TIMEOUT_MS))) {
-      throw new TmuxPaneNotQuiescentError('before_paste')
+      throw await pty.inputBoxRefusal(selectMuseInput)
     }
     await pty.sendPastedLine(text, {
       selectInput: selectMuseInput,

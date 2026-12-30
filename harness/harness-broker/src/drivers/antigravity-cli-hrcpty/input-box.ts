@@ -1,3 +1,4 @@
+import { onlyHintAfterPrompt } from '../../runtime/styled-row'
 import type { TmuxPaneInputSelector, TmuxPaneInputSnapshot } from '../../runtime/tmux'
 
 const PROMPT_LINE = /^>(?: |$)/u
@@ -59,13 +60,19 @@ export function holdsTerminalReplyRemnant(snapshot: TmuxPaneInputSnapshot): bool
   return snapshot.cursorVisible !== false && TERMINAL_REPLY_REMNANT.test(snapshot.line.trimEnd())
 }
 
+// agy names its mode in the empty box, in this grey; typed text has no colour.
+const HINT_COLOUR = '38;5;8'
+
 export const selectAntigravityInput: TmuxPaneInputSelector = (snapshot) => {
   const line = snapshot.line.trimEnd()
   const prompt = inAntigravityInputBox(snapshot)
-  const modeHint = snapshot.styledLine.includes('\x1b[38;5;8m') && line.startsWith('> Auto mode:')
+  const hint = onlyHintAfterPrompt(
+    snapshot.styledLine,
+    ({ foreground }) => foreground === HINT_COLOUR
+  )
   return {
     prompt,
-    empty: prompt && PROMPT_LINE.test(line) && snapshot.cursorX === 2 && (line === '>' || modeHint),
+    empty: prompt && PROMPT_LINE.test(line) && snapshot.cursorX === 2 && (line === '>' || hint),
     fingerprint: JSON.stringify([line, snapshot.cursorX, snapshot.cursorY]),
   }
 }

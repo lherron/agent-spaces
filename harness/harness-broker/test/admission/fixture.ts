@@ -21,7 +21,11 @@ export const origin: SubmissionOrigin = {
 export async function setup(
   rawInvocationId: string,
   options: Parameters<typeof createTestDriver>[0] = {},
-  brokerOptions: { authorizeSubmission?: () => boolean; steerRetryIntervalMs?: number } = {}
+  brokerOptions: {
+    authorizeSubmission?: () => boolean
+    steerRetryIntervalMs?: number
+    paneHoldLimitMs?: number
+  } = {}
 ) {
   const invocationId = invocationIdFrom(rawInvocationId)
   const events: InvocationEventEnvelope[] = []
@@ -34,6 +38,7 @@ export async function setup(
     onEvent: (event) => events.push(event),
     authorizeSubmission: brokerOptions.authorizeSubmission,
     steerRetryIntervalMs: brokerOptions.steerRetryIntervalMs,
+    paneHoldLimitMs: brokerOptions.paneHoldLimitMs,
   })
   await broker.start({ spec: testDriverSpec(invocationId) })
   return { broker, controller, driver, events, invocationId }
