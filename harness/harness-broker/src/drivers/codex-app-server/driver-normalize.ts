@@ -372,7 +372,32 @@ export function createCodexDriverNormalizer(
     return { disposition: 'normalized', detail: 'error' }
   }
 
+  /**
+   * Whether this frame belongs to a helper agent. Codex runs helpers as threads
+   * on the seat's connection, and none of their frames say so: only the
+   * parent's `subAgentActivity` item names the thread, before its first frame.
+   * A helper can report activity on the thread that started it, so frames of a
+   * helper add only the helpers it starts itself.
+   */
+  function isHelperFrame(notification: JsonRpcNotification): boolean {
+    const params = asFrameRecord(notification.params)
+    const threadId = frameString(params['threadId'])
+    const fromHelper = threadId !== undefined && s.helperThreads.has(threadId)
+    const item = asFrameRecord(params['item'])
+    if (item['type'] === 'subAgentActivity' && (!fromHelper || item['kind'] === 'started')) {
+      const helper = frameString(item['agentThreadId'])
+      if (helper !== undefined) s.helperThreads.add(helper)
+    }
+    return fromHelper
+  }
+
   function normalizeNotification(notification: JsonRpcNotification): NormalizeOutcome {
+    // A helper's turns, prose, usage and errors are not the seat's. Its turn end
+    // would close the seat's turn, and the seat's own end would then be dropped.
+    if (isHelperFrame(notification)) {
+      return { disposition: 'ignored-known', detail: `helper-thread:${notification.method}` }
+    }
+
     if (notification.method === 'error') return normalizeErrorNotification(notification.params)
 
     // After any invocation-terminal event, drop further native events so a late

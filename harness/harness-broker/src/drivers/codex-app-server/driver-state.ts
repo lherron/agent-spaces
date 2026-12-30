@@ -168,6 +168,8 @@ export interface CodexDriverState {
   readonly attributionByTurn: Map<TurnId, TurnAttribution>
   readonly firstItemSeen: Set<TurnId>
   threadId: string | undefined
+  /** Threads of this seat's helper agents, whose frames share its connection. */
+  readonly helperThreads: Set<string>
   currentInputId: InputId | undefined
   currentTurnId: TurnId | undefined
   /**
@@ -266,6 +268,7 @@ export function createCodexDriverState(): CodexDriverState {
     attributionByTurn: new Map(),
     firstItemSeen: new Set(),
     threadId: undefined,
+    helperThreads: new Set(),
     currentInputId: undefined,
     currentTurnId: undefined,
     acknowledgedTurnId: undefined,
