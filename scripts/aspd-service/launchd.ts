@@ -7,8 +7,8 @@
  * and launchd's SIGTERM is the existing graceful retire.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { RETIRE_TIMEOUT_MS, awaitPidExit } from './daemon-process.ts'
 import { type LaunchdSupervisor, fail } from './namespace.ts'
 
@@ -74,19 +74,27 @@ export function launchAgentJob(label: string, launchScript: string): LaunchdSupe
 }
 
 /**
- * Write and adopt the job's plist. launchd reads it only on bootstrap, so
- * callers write it while the job is unloaded or accept that it takes effect at
- * the next load.
+ * Write the job's plist, adopted before it reaches LaunchAgents: macOS scans
+ * that folder as soon as a file lands in it, and would register the unadopted
+ * job as "sh" and notify the user. The draft sits in the folder above, which is
+ * on the same volume. launchd reads the plist only on bootstrap, so callers
+ * write it while the job is unloaded or accept that it takes effect at the next
+ * load.
  */
 export function writeLaunchdPlist(job: LaunchdSupervisor, logPath: string): void {
-  mkdirSync(dirname(job.plistPath), { recursive: true })
-  const plistTmp = `${job.plistPath}.tmp-${process.pid}`
-  writeFileSync(
-    plistTmp,
-    renderLaunchdPlist({ label: job.label, launchScript: job.launchScript, logPath })
-  )
-  renameSync(plistTmp, job.plistPath)
-  adoptLaunchdPlist(job.plistPath)
+  const agentsDir = dirname(job.plistPath)
+  mkdirSync(agentsDir, { recursive: true })
+  const draft = join(dirname(agentsDir), `.${basename(job.plistPath)}.tmp-${process.pid}`)
+  try {
+    writeFileSync(
+      draft,
+      renderLaunchdPlist({ label: job.label, launchScript: job.launchScript, logPath })
+    )
+    adoptLaunchdPlist(draft)
+    renameSync(draft, job.plistPath)
+  } finally {
+    rmSync(draft, { force: true })
+  }
 }
 
 function launchctl(args: string[]): { status: number; output: string } {

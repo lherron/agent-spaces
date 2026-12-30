@@ -105,8 +105,9 @@ restart or activation. A loaded launchd job keeps its plist's
 `~/praesidium/var/logs/agent-spaces` (logging.md L1) for the system namespace
 before it activates.
 
-When available on PATH, `praesidium-adopt` adopts the plist; adoption failure
-aborts the operation. Every unloaded-job start re-adopts before bootstrap.
+When available on PATH, `praesidium-adopt` adopts the plist before it enters
+`~/Library/LaunchAgents`, because macOS registers whatever lands there at once.
+Adoption failure aborts the operation. Every unloaded-job start re-adopts before bootstrap.
 Bootstrap retries only exit status 5 or output matching `5: Input/output error`,
 with at most four attempts separated by two seconds. Other failures stop
 immediately. The same start/stop/restart/activate verbs then use launchd:

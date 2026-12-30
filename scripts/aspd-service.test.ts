@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -17,6 +18,7 @@ import {
   prepareActivatedExecutables,
   renderLaunchdPlist,
   renderLaunchdScript,
+  writeLaunchdPlist,
 } from './aspd-service/launchd.ts'
 import { namespacePaths, serviceLogPaths } from './aspd-service/namespace.ts'
 import { FIXED_EXECUTABLE_RELEASE_ROOT_CAPABILITY } from './aspd-service/release-compatibility.ts'
@@ -326,6 +328,28 @@ describe('aspd launchd-jobs adoption and bootstrap', () => {
     })
     const plistPath = writeScratchPlist(dir)
     expect(() => adoptLaunchdPlist(plistPath)).toThrow(/praesidium-adopt failed .*adopt broke on/)
+  })
+
+  test("launchd's folder never holds an unadopted plist, even when adoption fails", () => {
+    const { dir, bin } = scratchBin({
+      'praesidium-adopt':
+        '#!/bin/sh\nls -A "$(dirname "$0")/../LaunchAgents" > "$0.seen"\n[ -e "$0.fail" ] && exit 3\necho adopted > "$1"\n',
+    })
+    const agents = join(dir, 'LaunchAgents')
+    const job = {
+      kind: 'launchd' as const,
+      label: 'com.example.aspd',
+      plistPath: join(agents, 'com.example.aspd.plist'),
+      launchScript: '/ns/service/launchd-run.sh',
+    }
+    writeLaunchdPlist(job, '/ns/logs/aspd.log')
+    expect(readFileSync(join(bin, 'praesidium-adopt.seen'), 'utf8')).toBe('')
+    expect(readFileSync(job.plistPath, 'utf8')).toBe('adopted\n')
+
+    writeFileSync(join(bin, 'praesidium-adopt.fail'), '')
+    expect(() => writeLaunchdPlist(job, '/ns/logs/aspd.log')).toThrow(/praesidium-adopt failed/)
+    expect(readFileSync(job.plistPath, 'utf8')).toBe('adopted\n')
+    expect(readdirSync(dir).sort()).toEqual(['LaunchAgents', 'bin'])
   })
 
   const flakyLaunchctl = (failures: number, output: string, code: number) =>
