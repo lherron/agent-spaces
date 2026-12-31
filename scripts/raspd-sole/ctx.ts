@@ -7,6 +7,11 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import type {
+  AspcCompileHarnessInvocationRequest,
+  AspcCompileHarnessInvocationResponse,
+} from 'spaces-aspc-protocol'
+import type { JsonRpcResponse } from 'spaces-harness-broker-protocol'
 
 export type Stage = {
   base: string
@@ -19,6 +24,17 @@ export type Stage = {
 }
 
 export type BaseCase = { id: string; method: string; params: unknown }
+
+// The compare runner adds these fields to the open RuntimePlacement contract.
+type CompileFixture = AspcCompileHarnessInvocationRequest & {
+  compileRequest: {
+    placement: {
+      bundle?: { agentName?: string }
+      correlation?: { sessionRef?: { scopeRef: string } }
+      dispatchEnv?: Record<string, string>
+    }
+  }
+}
 
 export type Ctx = {
   stage: Stage
@@ -51,7 +67,7 @@ export type ProbeCase = {
    * Judge the reply of a case raspd answers and the frozen Bun compiler can't:
    * the problems found. Such a case is in neither the table nor native.json.
    */
-  check?: (reply: any) => string[]
+  check?: (reply: JsonRpcResponse<AspcCompileHarnessInvocationResponse> | undefined) => string[]
   note?: string
 }
 
@@ -90,7 +106,7 @@ export function ctxFor(
     return root
   }
   const compileFor = (agentName: string, from = 'compile:claude-code:dev') => {
-    const p = base(from)
+    const p = base(from) as CompileFixture
     const req = p.compileRequest
     const oldAgent = req.agent.id
     req.agent.id = agentName

@@ -5,6 +5,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import type { HarnessInvocationSpec } from 'spaces-harness-broker-protocol'
 import type { Ctx, ProbeCase } from '../ctx.ts'
 
 const PROJECT = 'assigned'
@@ -16,14 +17,16 @@ const skill = (name: string, text: string) =>
   `---\nname: ${name}\ndescription: ${text}\n---\n\n${text}\n`
 
 /** Skill name to its text, as the compiled seat's harness will find them. */
-function seatSkills(spec: any): Record<string, string> {
-  const args: string[] = spec.process.args
+function seatSkills(spec: HarnessInvocationSpec): Record<string, string> {
+  const { args, lockedEnv } = spec.process
+  if (args === undefined) throw new Error('Expected a child harness process')
   const roots =
     spec.harness.provider === 'openai'
-      ? [spec.process.lockedEnv.CODEX_HOME]
-      : args.flatMap((arg, i) => (arg === '--plugin-dir' ? [args[i + 1] as string] : []))
+      ? [lockedEnv?.CODEX_HOME]
+      : args.flatMap((arg, i) => (arg === '--plugin-dir' ? [args[i + 1]] : []))
   const found: Record<string, string> = {}
   for (const root of roots) {
+    if (root === undefined) throw new Error('Missing skill root in harness invocation')
     const dir = join(root, 'skills')
     if (!existsSync(dir)) continue
     for (const name of readdirSync(dir)) {
@@ -116,9 +119,9 @@ function probe(c: Case, harness: 'claude' | 'codex'): ProbeCase {
     },
     params: (ctx) => paramsFor(ctx, agent, harness, c.tools),
     check: (reply) => {
-      const result = reply?.result
-      const spec = result?.plan?.execution?.dispatchRequest?.startRequest?.spec
-      if (spec === undefined) return [`refused: ${JSON.stringify(reply).slice(0, 400)}`]
+      const result = reply && 'result' in reply ? reply.result : undefined
+      const spec = result?.ok ? result.plan.execution.dispatchRequest.startRequest.spec : undefined
+      if (spec === undefined) return [`refused: ${JSON.stringify(reply)?.slice(0, 400)}`]
       const problems: string[] = []
       const got = seatSkills(spec)
       if (!Bun.deepEquals(got, c.want))
