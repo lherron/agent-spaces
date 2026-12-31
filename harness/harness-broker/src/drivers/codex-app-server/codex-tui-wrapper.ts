@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { dirname, extname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -128,17 +128,29 @@ export function codexTuiModelArgs(
   ]
 }
 
-/** Codex CLI flags for the wrapper's TUI model and effort. */
-export function codexTuiModelFlags(options: {
+/**
+ * Codex CLI flags for the wrapper's TUI model and effort.
+ *
+ * Codex has no effort flag and deprecated `-c`, so the effort goes in a config
+ * profile that `-p` layers over the seat's config.toml. The TUI treats it as a
+ * launch choice, so a thread opened with `/new` keeps the seat's effort; with
+ * no flag at all it would take config.toml's. Seats of one agent share the
+ * home, so each effort has its own file, written whole by rename.
+ */
+export async function codexTuiModelFlags(options: {
   tuiModel?: string | undefined
   tuiReasoningEffort?: string | undefined
-}): string[] {
-  return [
-    ...(options.tuiModel ? ['-m', options.tuiModel] : []),
-    ...(options.tuiReasoningEffort
-      ? ['-c', `model_reasoning_effort=${JSON.stringify(options.tuiReasoningEffort)}`]
-      : []),
-  ]
+  codexHome: string | undefined
+}): Promise<string[]> {
+  const flags = options.tuiModel ? ['-m', options.tuiModel] : []
+  const effort = options.tuiReasoningEffort
+  if (!effort || !options.codexHome) return flags
+  const profile = `seat-effort-${effort}`
+  const path = join(options.codexHome, `${profile}.config.toml`)
+  const staged = `${path}.${process.pid}.tmp`
+  await writeFile(staged, `model_reasoning_effort = ${JSON.stringify(effort)}\n`, 'utf8')
+  await rename(staged, path)
+  return [...flags, '-p', profile]
 }
 
 function parseArgs(argv: readonly string[]): WrapperArgs {
@@ -407,6 +419,10 @@ export async function runCodexTuiWrapper(argv: readonly string[]): Promise<void>
     })
     process.exit(1)
   }
+  const modelFlags = await codexTuiModelFlags({
+    ...options,
+    codexHome: process.env['CODEX_HOME'],
+  })
   const result = await runCodexTuiAttachRetry({
     // The attach race retries against a live server; a gone one never answers.
     ...(options.attachOnly ? { retryable: () => appServerReachable(options.socketPath) } : {}),
@@ -415,13 +431,7 @@ export async function runCodexTuiWrapper(argv: readonly string[]): Promise<void>
         const stderr: Buffer[] = []
         tui = spawn(
           options.command,
-          [
-            ...codexTuiModelFlags(options),
-            '--remote',
-            `unix://${options.socketPath}`,
-            'resume',
-            threadId,
-          ],
+          [...modelFlags, '--remote', `unix://${options.socketPath}`, 'resume', threadId],
           {
             cwd: process.cwd(),
             env: process.env,

@@ -12,7 +12,8 @@
  *   turn         the launch input completes through thread/queue/add
  *   read-only    a read-only attach spawns nothing
  *   read-write   the first read-write attach spawns exactly one TUI, which
- *                shows the turn through `resume`
+ *                shows the turn through `resume`, opens on the seat's effort
+ *                and reports no startup warning (a deprecated launch flag)
  *   detach       the TUI keeps running; a reattach spawns nothing new
  *   quit         Ctrl-C twice, 0.1 s apart (one quits; the second is a
  *                SIGINT the wrapper ignores) ends the invocation with
@@ -461,6 +462,12 @@ async function main(): Promise<void> {
         'seat1 TUI shows the turn via resume',
         showsTurn,
         'pane capture contains READY (seat1.rw1.pane.txt)'
+      )
+      const status = capturePane('rw1', 'seat1.rw1.pane.txt').split('\n').slice(-4).join(' ')
+      check(
+        'seat1 TUI opens on the seat effort with no startup warning',
+        / medium\b/.test(status) && !/\bwarnings?\b/i.test(status),
+        status.replace(/\s+/g, ' ').trim()
       )
 
       tmux('kill-window', '-t', 'outer:rw1')
