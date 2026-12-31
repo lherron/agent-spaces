@@ -23,9 +23,10 @@ real-behavior claim closed on weaker evidence is NOT done.
 [`ToolCallStartedPayload`](../contracts/harness-broker-protocol/src/events.ts).
 Its optional `displayCommand` string is the script left after stripping a known
 wrapper from an exec call. The broker preserves the original `input.command`
-or `input.cmd`. When `displayCommand` is absent, render the raw input. Absence
-covers unmatched or malformed wrappers, older events, and events where the
-derived field would exceed the broker's payload budget.
+or `input.cmd`. When `displayCommand` is absent, render the raw input. This
+can happen with older events or unmatched or malformed wrappers. The
+[TypeScript broker](../harness/harness-broker/src/runtime/event-normalize.ts)
+also drops the derived field first if the event exceeds its payload budget.
 
 Edit [display-command-rules.json](../harness/harness-broker/src/runtime/display-command-rules.json)
 to add a wrapper rule. Both the TypeScript and Rust brokers embed this file.
@@ -34,10 +35,14 @@ Version 1 tries rules in order. Each rule has a stable `id`, an anchored
 horizontal whitespace, and an `unquote` boolean. Use syntax supported by
 both JavaScript and Rust regular expressions. After the prefix, a string must
 have one quoted shell argument. Adjacent quoted fragments and escaped quotes
-can form that argument. An argv command must have exactly one argument after
-the prefix and already carries the decoded argument. `unquote` controls whether
-string-form quoting is decoded. Display normalization never executes shell
-expansions.
+can form that argument. `unquote` controls whether string-form quoting is
+decoded. Display normalization never executes shell expansions.
+
+The [TypeScript broker](../harness/harness-broker/src/runtime/display-command.ts)
+also accepts an argv array in `input.command`. Exactly one argument must
+follow the wrapper, and that argument is already decoded. The
+[experimental Rust broker](../crates/harness-broker-experimental/src/events.rs)
+derives `displayCommand` only from strings, so an argv array alone leaves it absent.
 
 ### Harness broker matrix
 
