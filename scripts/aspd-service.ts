@@ -41,6 +41,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   WORKER_POLICY_FILE,
@@ -83,6 +84,7 @@ import {
 } from './aspd-service/raspd.ts'
 import { supportsFixedExecutableReleaseRoot } from './aspd-service/release-compatibility.ts'
 import { reclaimReleases } from './aspd-service/release-retention.ts'
+import { restartNotice } from './aspd-service/restart-notice.ts'
 import {
   jobName,
   jobPid,
@@ -114,8 +116,16 @@ async function stop(p: NamespacePaths, config: ServiceConfig): Promise<Record<st
   return { raspd, bun: await stopBun(p, config) }
 }
 
+/** Warn whoever is at the screen, for the machine's own aspd only, when it is up. */
+async function warnBeforeRestart(p: NamespacePaths, config: ServiceConfig): Promise<void> {
+  if (p.ns !== join(userInfo().homedir, 'praesidium', 'var', 'aspd')) return
+  if ('unavailable' in (await readback(config.socketPath))) return
+  process.stderr.write(`[aspd-service] restart notice ${restartNotice()}\n`)
+}
+
 /** A supervised direct namespace restarts through its supervisor. */
 async function restart(p: NamespacePaths, config: ServiceConfig): Promise<Record<string, unknown>> {
+  await warnBeforeRestart(p, config)
   const role = serviceRole(config)
   if (role === 'direct' && config.supervisor !== undefined) {
     return restartSupervisedBun(p, config, selectedRelease(p))
@@ -220,6 +230,7 @@ async function activate(nsInput: string, releaseId: string): Promise<Record<stri
       })}\n`
     )
   }
+  await warnBeforeRestart(p, config)
   // A fronted namespace retires raspd first and starts it last, on the newly
   // selected release, so it never fronts a Bun from another release.
   const raspdRetired = fronted ? await stopRaspd(p, config) : undefined
