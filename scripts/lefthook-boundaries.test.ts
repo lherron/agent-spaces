@@ -59,7 +59,7 @@ const temporaryRoots: string[] = []
 
 afterEach(async () => {
   await Promise.all(
-    temporaryRoots.splice(0).map(async (root) => await rm(root, { recursive: true }))
+    temporaryRoots.splice(0).map(async (root) => await rm(root, { recursive: true, force: true }))
   )
 })
 

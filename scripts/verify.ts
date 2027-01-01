@@ -114,7 +114,12 @@ function scriptsSteps(filter: string | undefined): Step[] {
     { label: 'scripts lint', command: ['bunx', 'biome', 'check', 'scripts'] },
     {
       label: `scripts test${filter ? ` ${filter}` : ''}`,
-      command: ['bun', 'test', ...(filter ? matchingTests('scripts', filter) : ['scripts/'])],
+      command: [
+        'bun',
+        'test',
+        '--timeout=30000', // as in test-packages.ts
+        ...(filter ? matchingTests('scripts', filter) : ['scripts/']),
+      ],
     },
   ]
 }

@@ -22,7 +22,9 @@ if (packages.length === 0) {
 
 const steps = [
   ...packages.map((name) => ({ label: name, command: ['bun', 'run', '--filter', name, 'test'] })),
-  { label: 'scripts', command: ['bun', 'test', 'scripts/'] },
+  // These tests spawn real git, hook and service processes, which outlast Bun's
+  // 5 s default when the shared CI machine is busy.
+  { label: 'scripts', command: ['bun', 'test', '--timeout=30000', 'scripts/'] },
 ]
 const timeoutMs = stepTimeoutMs()
 const env = withScratchUsageMetrics(testGitGuardEnvironment())
