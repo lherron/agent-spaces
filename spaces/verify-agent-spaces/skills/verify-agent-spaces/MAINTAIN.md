@@ -76,7 +76,16 @@ prerequisite that stopped you. Stop any scratch aspd (`just aspd-stop <root>/asp
 | --- | --- | --- |
 | Doc drift | The surface is right; the file is stale | Fix the feature file (Gotchas with date and evidence) |
 | Harness gap | `avs` or this skill can't reach or observe it | Fix `avs` or SKILL.md |
-| Product gap | The surface is wrong | File a task under `agent-spaces/inbox` with the failing drive; never paper over it in the map |
+| Product gap | The surface is wrong | File it under `agent-spaces/inbox` as below; never paper over it in the map |
+
+File a product gap with `prae task create agent-spaces/inbox/<slug> --kind bug --title …`. The kind matters: a
+scheduled job finds open faults by it and sends them to Mable to fix. Put the steps that reproduce the fault, and what
+should happen instead, in the description. If it waits on other work, set it to blocked and say on what.
+
+Search first with `prae task find --query … --state all`. Comment on an open task instead of filing again. Don't refile
+a fault whose task was cancelled, unless the reason given there no longer holds; say in the feature file that it is
+known and accepted. In particular, a fault that shows only when `asp run`, `asp build` or `asp install` is run by hand
+is accepted: seats are compiled by raspd, and that TypeScript path is due for deletion.
 
 ## 6. Ship
 
