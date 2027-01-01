@@ -106,6 +106,10 @@ set the sibling `aspHome` to the scratch ASP home. Use the same semantic agent
 declaration twice, with distinct invocation identities and
 `compileRequest.requested.harness = agent-harness`. Set
 `compileRequest.requested.presentation` to `false` then `true`.
+For this no-tools probe, set `compileRequest.hrcPolicy.permissionPolicy` to
+`{"mode":"deny","audit":true}` on both requests. The interactive compiler
+rejects `ask-client` with `agent_harness_tmux_forbids_ask_client`.
+
 Save both complete JSON-RPC responses and extract each successful `result`
 into its preparation file. The result carries the plan at `plan` and the
 invocation spec at `plan.execution.dispatchRequest.startRequest.spec` (called
@@ -176,9 +180,9 @@ Launch exactly the returned executable with the ordinary release-worker argv:
 ```
 
 Confirm `executionRelease.worker.argvPrefix` matches `run --transport unix`.
-Through the standard broker client, send the frozen `startRequest` with its
-`dispatchEnv`, `runtime`, and `lifecyclePolicy` options from
-`plan.execution.dispatchRequest`. Once started, submit:
+Through the standard broker client, send the frozen `startRequest` from
+`plan.execution.dispatchRequest`. Forward `dispatchEnv`, `runtime`, and
+`lifecyclePolicy` only when present. Once started, submit this prompt.
 
 ```text
 Reply with exactly HEADLESS-AGENT-HARNESS and nothing else. Do not use tools.
@@ -199,9 +203,9 @@ Save the NDJSON stream. Pass only if:
 
 Use a real terminal through ghostmux and a valid isolated tmux pane lease.
 Start the returned interactive request through its selected release worker on
-a separate Unix socket. Pass the allocated pane lease as
-`runtime.terminalSurface` in the dispatch options, preserving the compiled
-start request and the rest of its options. The outer driver launches the same
+a separate Unix socket. Create `runtime` in the dispatch options if absent.
+Set `runtime.terminalSurface` to the allocated pane lease, preserving the
+compiled start request and all other options. The outer driver launches the same
 executable in that pane as a `tui-child` broker;
 the child owns Pi and `InteractiveMode`.
 

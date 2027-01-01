@@ -77,9 +77,14 @@ via three distinct roots:
   `SOUL.md` (required), optional `HEARTBEAT.md`, `agent-profile.toml` —
   plus agent-local `spaces/<id>/`.
 - **`projectRoot`** owns `project-agents.toml` and project-local
-  `spaces/<id>/`. Resolved by marker walk-up (`project-agents.toml`, bounded by
-  the git root) from cwd, or `ASP_PROJECT_ROOT_OVERRIDE`.
-- **`agentsRoot`** (default `~/praesidium/var/agents`, override via
+  `spaces/<id>/`. An explicit `projectRoot` takes precedence. With only a
+  project ID, `resolveAgentPlacementPaths` uses `ASP_PROJECT_ROOT_OVERRIDE`
+  if set. Otherwise it walks up from cwd to the Git root, checking each
+  directory for `project-agents.toml` or, if absent, `asp-targets.toml`.
+  Without a manifest, the Git root itself can identify the project. The
+  discovered directory name must match the project ID. The walk stops at
+  the configured agents root to avoid treating agent homes as projects.
+- **`agentsRoot`** (default `~/praesidium/var/agents` when present, override via
   `ASP_AGENTS_ROOT` env or `agents-root` in `$ASP_HOME/config.toml`) hosts
   agent homes and shared spaces under `<agentsRoot>/spaces/`.
 
