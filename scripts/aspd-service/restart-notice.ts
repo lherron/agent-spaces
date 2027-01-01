@@ -3,9 +3,10 @@ import { userInfo } from 'node:os'
 import { join } from 'node:path'
 
 /**
- * Show the kernel's 5-second warning box on this machine's screen before aspd
- * goes down (Lance, 2027-01-01). Advisory: a missing command, a kernel without
- * `notice`, or a hang never stops the restart. Returns what happened.
+ * Ask the kernel to show its 5-second warning inside Lance's open Runewright
+ * game before aspd goes down (Lance, 2027-01-01); with no game open it answers
+ * at once. Advisory: a missing command, an error or a hang never stops the
+ * restart. Returns what happened.
  */
 export function restartNotice(
   kernel = join(userInfo().homedir, '.local/bin/praesidium-kernel'),
