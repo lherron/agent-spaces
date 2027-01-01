@@ -104,12 +104,8 @@ cd ~/praesidium/agent-spaces && asp lint --json
 - `asp repo status` lists `git.changes` for `spaces/` only; other dirt in the agents repo is not shown.
 - `asp diff --json` stays `{"diffs": []}` after editing a project space's files; it is not a no-change proof for
   `@dev` or project spaces (2026-10-19, `T-11375/01-composition/drive.txt`).
-- larry, smokey and curly were archived from `var/agents` (fdff852, P-01214; `spaces/smokey` too; animata and animan
-  earlier, c420d10; e84047b deleted the archived profiles from git on 2026-11-25), but their targets
-  stay in the canonical `project-agents.toml`. `explain` still prints them from the lock; launching them refuses
-  (feature 3; product gap T-14446). Use clod and cody as canonical subjects.
-- The canonical project's targets larry, smokey, curly and animan compose `praesidium-defaults@dev` after
-  `defaults@dev` (9f1eb3d9); `asp explain larry --no-lint | grep Key:` shows both.
+- The canonical `project-agents.toml` declares clod, cody, foundry and faber only. The targets of archived agents
+  were removed on 2026-12-31. Use clod and cody as canonical subjects.
 - `asp explain clod` from `~/praesidium/foundry` printed `No lock file found` with exit 0 inside a pipe; read
   exit codes from a bare command.
 

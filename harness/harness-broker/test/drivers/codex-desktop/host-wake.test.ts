@@ -72,7 +72,12 @@ test('retries a queued wake, selects the owning home, and releases the subscript
     await waitFor(() => resumes.length > failureCount)
     await delay(75)
     expect(resumes).toHaveLength(failureCount + 1)
-    expect(resumes.at(-1)).toEqual({ threadId, history: null, path: null })
+    expect(resumes.at(-1)).toEqual({
+      threadId,
+      history: null,
+      path: null,
+      excludeTurns: true,
+    })
     expect(new Set(methods)).toEqual(new Set(['initialize', 'initialized', 'thread/resume']))
     expect(ownerConnections).toBe(1)
 

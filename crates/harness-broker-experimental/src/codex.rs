@@ -272,6 +272,8 @@ pub fn thread_resume(dispatch: &Dispatch, thread_id: &str) -> Value {
     params["threadId"] = json!(thread_id);
     params["history"] = Value::Null;
     params["path"] = Value::Null;
+    // The whole conversation in one frame can pass the client's frame limit.
+    params["excludeTurns"] = Value::Bool(true);
     params
 }
 

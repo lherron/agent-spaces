@@ -34,6 +34,9 @@ describe('codex developerInstructions (thread/start and thread/resume)', () => {
     expect(request?.params).toMatchObject({
       threadId: 'thread_prior',
       developerInstructions: TASK_SECTION,
+      // Without it a long thread's reply passes the frame limit and the seat
+      // loses its conversation.
+      excludeTurns: true,
     })
   })
 })

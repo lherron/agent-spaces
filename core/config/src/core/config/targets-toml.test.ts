@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PROVISIONING_SCALAR_KINDS } from 'agent-scope'
 import { must } from '../../test-support/must.js'
 
 import { ConfigParseError, ConfigValidationError } from '../errors.js'
@@ -28,6 +29,20 @@ function validationErrorOf(toml: string): ConfigValidationError {
 }
 
 describe('parseTargetsToml', () => {
+  // The schema lists these by hand, so a scalar added to the kinds table would
+  // work in an agent profile and be refused in a project target.
+  test.each(Object.entries(PROVISIONING_SCALAR_KINDS))(
+    'accepts the provisioning scalar %s in a target',
+    (key, kind) => {
+      const text = key === 'harness' ? '"codex-hrcpty"' : '"x"'
+      const value = kind === 'boolean' ? 'true' : text
+      const manifest = parseTargetsToml(
+        `schema = 2\n[targets.a]\ncompose = []\n[targets.a.provisioning]\n${key} = ${value}\n`
+      )
+      expect(Object.keys(manifest.targets['a']?.provisioning ?? {})).toContain(key)
+    }
+  )
+
   describe('valid input', () => {
     test('a full asp-targets.toml parses to exactly the manifest it encodes', () => {
       const toml = `

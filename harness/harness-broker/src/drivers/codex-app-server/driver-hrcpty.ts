@@ -1,4 +1,6 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import type { InvocationRuntimeContext } from 'spaces-harness-broker-protocol'
@@ -27,6 +29,32 @@ export type HrcptyLease = Extract<
 export function hrcptyLeaseOf(ctx: DriverContext): HrcptyLease | undefined {
   const lease = ctx.runtime?.terminalSurface
   return lease?.kind === 'hrcpty' && lease.ownership === 'hrc' ? lease : undefined
+}
+
+/**
+ * Fail the start at once when the app-server can't be spawned, instead of
+ * waiting out the socket. Bun blames the executable when the cwd is missing, so
+ * name the path that really is.
+ */
+async function appServerSpawned(
+  proc: ChildProcess,
+  { command, cwd }: { command: string; cwd: string }
+): Promise<void> {
+  try {
+    await once(proc, 'spawn')
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    const reason = existsSync(cwd)
+      ? error instanceof Error
+        ? error.message
+        : String(error)
+      : `working directory does not exist: ${cwd}`
+    throw new BrokerError(
+      BrokerErrorCode.HarnessError,
+      `Codex app-server could not start: ${reason}`,
+      { code, command, cwd }
+    )
+  }
 }
 
 /**
@@ -104,6 +132,7 @@ export async function startCodexHrcptySeat(input: {
   createInterface({ input: proc.stderr }).on('line', (line) => {
     if (line.trim().length > 0) emitDiagnostic('info', line)
   })
+  await appServerSpawned(proc, spec.process)
 
   const tuiArgv = [
     ...buildCodexTuiWrapperArgvPrefix(options.codexTuiLauncher),

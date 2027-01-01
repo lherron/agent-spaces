@@ -185,6 +185,10 @@ export function createCodexDriverControl(s: CodexDriverState, events: CodexDrive
           threadId: resumeThreadId,
           history: null,
           path: null,
+          // The reply would otherwise carry the whole conversation in one frame.
+          // A long or image-heavy thread passes the 16 MiB frame limit, and the
+          // seat then loses its conversation. Nothing here reads the turns.
+          excludeTurns: true,
         })
       )
     } catch (error) {

@@ -200,7 +200,7 @@ function buildPrimingPlan(
   const profilePath = join(agentRoot, 'agent-profile.toml')
   let raw: string | undefined
   try {
-    raw = resolveAgentPrimingPrompt(profile, agentRoot)
+    raw = resolveAgentPrimingPrompt(profile, agentRoot, PROJECT_ID)
   } catch (error) {
     return {
       present: false,

@@ -109,6 +109,7 @@ export function createHostWake(
           threadId: target.threadId,
           history: null,
           path: null,
+          excludeTurns: true,
         })
       } finally {
         clearTimeout(resumeTimer)

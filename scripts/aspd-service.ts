@@ -242,7 +242,11 @@ async function activate(nsInput: string, releaseId: string): Promise<Record<stri
     releaseId,
     releasePath,
     activatedAt: new Date().toISOString(),
-    previousReleaseId: previous?.releaseId ?? null,
+    // Activating the selected release again must not make it its own rollback:
+    // retention would then delete the real one.
+    previousReleaseId:
+      (previous?.releaseId === releaseId ? previous.previousReleaseId : previous?.releaseId) ??
+      null,
   }
   writeJsonAtomic(p.active, selection)
   const started = role === 'sole' ? undefined : await startBun(p, config)
