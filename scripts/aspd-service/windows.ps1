@@ -187,20 +187,6 @@ function Build-Release {
     }
 }
 
-function Show-RestartNotice {
-    # Advisory: the kernel's 5-second box, for the real aspd only. Its output
-    # stays off stdout, which carries this script's JSON. It never stops a restart.
-    if ($TestTask) { return }
-    try {
-        $start = [Diagnostics.ProcessStartInfo]::new("$env:USERPROFILE\praesidium\bin\praesidium-kernel.exe",'notice --what ASPD')
-        $start.RedirectStandardOutput = $start.RedirectStandardError = $start.CreateNoWindow = $true
-        $notice = [Diagnostics.Process]::Start($start)
-        if (!$notice.WaitForExit(10000)) { $notice.Kill(); throw 'no answer in 10 seconds' }
-        if ($notice.ExitCode) { throw $notice.StandardError.ReadToEnd().Trim() }
-        [Console]::Error.WriteLine("Restart notice $($notice.StandardOutput.ReadToEnd().Trim())")
-    } catch { [Console]::Error.WriteLine("Restart notice skipped: $_") }
-}
-
 function Select-Release($Path) {
     $next = "$ns\next-$([guid]::NewGuid())"
     $old = Get-Item -LiteralPath $current -ErrorAction SilentlyContinue
@@ -273,7 +259,6 @@ function Deploy {
     $content = Read-Environment
     Write-AtomicText $envPath $content
     if ([IO.File]::ReadAllText($envPath) -cne $content) { throw 'Keeper environment mismatch' }
-    if ($before.keeperPid) { Show-RestartNotice }
     Select-Release $release.releasePath
     if ($before.keeperPid) {
         $null = Invoke-Control restart
