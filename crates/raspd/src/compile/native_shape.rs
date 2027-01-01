@@ -273,6 +273,7 @@ fn placement_correlation_problem(correlation: Option<&J>) -> Problem {
 fn materialization_problem(material: &J) -> Problem {
     opt_str_at(material.get("initialPrompt"), "materialization.initialPrompt")
         .or_else(|| opt_bool_at(material.get("omitPriming"), "materialization.omitPriming"))
+        .or_else(|| opt_str_at(material.get("sessionNote"), "materialization.sessionNote"))
         .or_else(|| match material.get("attachments") {
             None | Some(J::Arr(_)) => None,
             Some(_) => Some("materialization.attachments:not_array".to_owned()),

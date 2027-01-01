@@ -24,6 +24,28 @@ pub(super) fn continuation_key(req: &J) -> Option<&str> {
         .and_then(|h| h.get("key")))
 }
 
+/// The caller's note for the conversation this start resumes (T-18565).
+pub(super) fn session_note(req: &J) -> Option<&str> {
+    continuation_key(req)?;
+    s(req
+        .get("materialization")
+        .and_then(|m| m.get("sessionNote")))
+    .filter(|note| !note.is_empty())
+}
+
+/// Every broker driver reads the note from `launch.sessionNote`.
+pub(super) fn with_session_note(mut start_request: J, req: &J) -> J {
+    if let Some(note) = session_note(req)
+        && let Some(mut spec) = start_request.get("spec").cloned()
+    {
+        let mut launch = spec.get("launch").cloned().unwrap_or(J::Obj(vec![]));
+        launch.set("sessionNote", J::str(note));
+        spec.set("launch", launch);
+        start_request.set("spec", spec);
+    }
+    start_request
+}
+
 /// The spec's leading keys: its version, the invocation id, and the task label.
 pub(super) fn spec_header(req: &J) -> Result<J, Fwd> {
     let material = req
@@ -296,4 +318,24 @@ pub(super) fn windows_launch_refusal(command: &str, args: &[String]) -> Option<J
         ("ok", J::Bool(false)),
         ("diagnostics", J::Arr(vec![diagnostic])),
     ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_note_joins_the_launch_only_when_a_conversation_resumes() {
+        let json = |text: &str| crate::json::parse(text.as_bytes()).unwrap();
+        let start = json(r#"{"spec":{"launch":{"systemPromptFile":"/p"}}}"#);
+        let resumed = json(
+            r#"{"materialization":{"sessionNote":"181 ran"},"continuation":{"hrc":{"key":"k"}}}"#,
+        );
+        assert_eq!(
+            with_session_note(start.clone(), &resumed),
+            json(r#"{"spec":{"launch":{"systemPromptFile":"/p","sessionNote":"181 ran"}}}"#)
+        );
+        let fresh = json(r#"{"materialization":{"sessionNote":"181 ran"}}"#);
+        assert_eq!(with_session_note(start.clone(), &fresh), start);
+    }
 }

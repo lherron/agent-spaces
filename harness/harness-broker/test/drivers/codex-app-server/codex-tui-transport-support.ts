@@ -379,10 +379,19 @@ type CodexDriverOverrides = Partial<
  * fields the support spec() sets by default (e.g. approvalPolicy).
  */
 export async function firstThreadRequest(
+  ...args: Parameters<typeof startRequests>
+): Promise<RpcRequest | undefined> {
+  return (await startRequests(...args)).find(
+    (request) => request.method === 'thread/start' || request.method === 'thread/resume'
+  )
+}
+
+/** Every request a start sends to Codex. */
+export async function startRequests(
   invocationId: string,
   driverOverrides: CodexDriverOverrides = {},
   editSpec: (spec: HarnessInvocationSpec) => void = () => {}
-): Promise<RpcRequest | undefined> {
+): Promise<RpcRequest[]> {
   const rpc = new FakeCodexRpc()
   const resumeThreadId = driverOverrides.resumeThreadId
   rpc.onRequest = async (method) => {
@@ -391,6 +400,7 @@ export async function firstThreadRequest(
     if (method === 'thread/queue/list') return { data: [] }
     if (method === 'thread/start') return { thread: { id: 'thread_fresh' } }
     if (method === 'thread/resume') return { thread: { id: resumeThreadId } }
+    if (method === 'thread/inject_items') return {}
     throw new Error(`unhandled fake RPC request: ${method}`)
   }
   const run = await setupDriver(rpc, invocationId, driverOverrides)
@@ -399,9 +409,7 @@ export async function firstThreadRequest(
   if (!id) throw new Error('driver fixture requires an invocation id')
   try {
     await run.broker.start({ spec: run.invocationSpec }, {}, { terminalSurface: lease() })
-    return rpc.requests.find(
-      (request) => request.method === 'thread/start' || request.method === 'thread/resume'
-    )
+    return [...rpc.requests]
   } finally {
     await run.broker.stop({ invocationId: id, reason: 'test cleanup' })
     await run.broker.dispose({ invocationId: id })

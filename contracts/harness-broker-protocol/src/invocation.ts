@@ -315,6 +315,12 @@ export interface HarnessLaunchSpec {
    * the launch wrapper uses this only to frame-print the priming section.
    */
   initialPrompt?: string | undefined
+  /**
+   * Text the driver adds to the resumed conversation, once per start and
+   * without starting a turn (T-18565). A resumed Claude or Codex conversation
+   * keeps its original standing instructions, so a changed prompt can't carry it.
+   */
+  sessionNote?: string | undefined
 }
 
 export interface HarnessDescriptor {

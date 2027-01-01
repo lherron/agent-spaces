@@ -7,7 +7,11 @@ import {
 } from '../hook-bridge-transport'
 import { parseHookDecision } from '../hook-callback/decision'
 import { buildHookEnvelopeFromEnv } from '../hook-callback/envelope'
+import { asRecord } from '../hook-json'
 import { getHookEventName, queryMailHintDecision, queryMailStopDecision } from '../mail-stop-gate'
+
+/** JSON `{sessionId, note}`: text for SessionStart to add when that conversation resumes. */
+export const CLAUDE_SESSION_NOTE_ENV = 'HARNESS_BROKER_SESSION_NOTE'
 
 /**
  * Broker-owned Claude hook bridge (H3). The `claude-code-tmux` driver installs
@@ -38,6 +42,15 @@ export async function runClaudeHookBridge(options: HookBridgeOptions): Promise<v
   const stdin = options.stdin ?? process.stdin
   const raw = await readAll(stdin)
   const hookData = parseHookJson(raw)
+  const note = resumeNote(hookData, env)
+  if (note !== undefined) {
+    const stdout = options.stdout ?? process.stdout
+    stdout.write(
+      JSON.stringify({
+        hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: note },
+      })
+    )
+  }
   const envelope = buildHookEnvelopeFromEnv(hookData, env)
   await postEnvelope(
     options.socketPath,
@@ -45,6 +58,18 @@ export async function runClaudeHookBridge(options: HookBridgeOptions): Promise<v
       ? { ...envelope, hookEventName: options.hookEventName }
       : envelope
   )
+}
+
+/** The launch's resume note, for the conversation it resumed and no other. */
+function resumeNote(
+  hookData: unknown,
+  env: Record<string, string | undefined>
+): string | undefined {
+  const value = env[CLAUDE_SESSION_NOTE_ENV]
+  if (value === undefined || getHookEventName(hookData) !== 'SessionStart') return undefined
+  const hook = asRecord(hookData)
+  const { sessionId, note } = JSON.parse(value) as { sessionId: string; note: string }
+  return hook['source'] === 'resume' && hook['session_id'] === sessionId ? note : undefined
 }
 
 export async function runClaudeHookDecisionBridge(options: HookBridgeOptions): Promise<void> {

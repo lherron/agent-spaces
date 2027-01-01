@@ -869,6 +869,11 @@ function validateLaunch(value: unknown, prefix: string, issues: ValidationIssue[
       makeIssue(joinPath(prefix, 'initialPrompt'), 'invalid_type', 'initialPrompt must be a string')
     )
   }
+  if (launch['sessionNote'] !== undefined && typeof launch['sessionNote'] !== 'string') {
+    issues.push(
+      makeIssue(joinPath(prefix, 'sessionNote'), 'invalid_type', 'sessionNote must be a string')
+    )
+  }
 }
 
 /**

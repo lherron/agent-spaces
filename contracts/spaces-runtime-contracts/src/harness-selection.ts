@@ -86,6 +86,8 @@ export type RuntimeCompileRequest = {
   materialization: {
     initialPrompt?: string | undefined
     omitPriming?: boolean | undefined
+    /** Added to the resumed conversation; ignored on a start without a continuation. */
+    sessionNote?: string | undefined
     attachments?: AttachmentRef[] | undefined
     taskContext?: HrcTaskContext | undefined
     resolvedBundleHint?: ResolvedRuntimeBundle | undefined

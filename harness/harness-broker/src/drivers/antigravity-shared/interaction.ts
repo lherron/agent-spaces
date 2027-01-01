@@ -65,9 +65,12 @@ export function createAntigravityInteraction<Turn extends AntigravityInteraction
   isIdle: () => boolean
   onMissedMail: (text: string) => void
   emitSteerMessage?: boolean
+  /** Handed to agy once, with the first prompt after a resume. */
+  sessionNote?: string | undefined
 }) {
   const { ctx, env, transcript } = options
   let steer: Steer | undefined
+  let sessionNote = options.sessionNote
   const missedMail: string[] = []
 
   function flushMissedMail(): void {
@@ -144,9 +147,13 @@ export function createAntigravityInteraction<Turn extends AntigravityInteraction
           { hook_event_name: 'PreInvocation' },
           env,
           'PreInvocation'
-        ).then((hint) =>
-          hint === undefined ? {} : { injectSteps: [{ ephemeralMessage: hint.hint }] }
-        )
+        ).then((hint) => {
+          const messages = [sessionNote, hint?.hint].filter((text) => text !== undefined)
+          sessionNote = undefined
+          return messages.length === 0
+            ? {}
+            : { injectSteps: messages.map((text) => ({ ephemeralMessage: text })) }
+        })
       }
       return {}
     },

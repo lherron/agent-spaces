@@ -1,5 +1,6 @@
 //! What the selected release's release.json binds a compile to: the Claude
 //! statusline asset and the selected driver's worker (`executionRelease`).
+use super::broker_spec::session_note;
 use super::{Fwd, claude_bundle, fwd, s, scope::parse_scope_ref};
 use crate::json::J;
 use crate::reads::jspath::{dirname, join, resolve};
@@ -278,6 +279,10 @@ pub(super) fn uses_rust_worker(
     let Some(driver @ (DRIVER | CLAUDE | CLAUDE_TMUX)) = s(execution.get("driver")) else {
         return Ok(false);
     };
+    // The Rust worker doesn't deliver a resume note.
+    if session_note(req).is_some() {
+        return Ok(false);
+    }
     let Some(subject) = scope_subject(req) else {
         return Ok(false);
     };

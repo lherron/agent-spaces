@@ -179,7 +179,7 @@ export function createCodexDriverControl(s: CodexDriverState, events: CodexDrive
     if (s.codexTui) await scrubQueuedInputs(resumeThreadId)
 
     try {
-      return acceptThread(
+      const resumed = acceptThread(
         await s.rpc.sendRequest<ThreadResponse>('thread/resume', {
           ...startParams,
           threadId: resumeThreadId,
@@ -191,6 +191,8 @@ export function createCodexDriverControl(s: CodexDriverState, events: CodexDrive
           excludeTurns: true,
         })
       )
+      await addSessionNote(resumed)
+      return resumed
     } catch (error) {
       if (!isMissingThreadError(error)) {
         throw error
@@ -210,6 +212,24 @@ export function createCodexDriverControl(s: CodexDriverState, events: CodexDrive
         data: { missingThreadId: resumeThreadId },
       })
       return acceptThread(await s.rpc.sendRequest<ThreadResponse>('thread/start', startParams))
+    }
+  }
+
+  /** Codex keeps a resumed thread's original instructions, so the note joins its history. */
+  async function addSessionNote(threadId: string): Promise<void> {
+    const note = s.spec?.launch?.sessionNote
+    if (!s.rpc || note === undefined) return
+    try {
+      await s.rpc.sendRequest('thread/inject_items', {
+        threadId,
+        items: [
+          { type: 'message', role: 'developer', content: [{ type: 'input_text', text: note }] },
+        ],
+      })
+    } catch (error) {
+      emitDiagnostic('warn', 'Codex did not take the resume note', {
+        error: error instanceof Error ? error.message : String(error),
+      })
     }
   }
 

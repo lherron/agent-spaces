@@ -7,6 +7,7 @@ import {
 } from '../../runtime/tmux-launch-exec'
 import type { ChildProcessInvocationSpec, DriverContext } from '../driver'
 import { shellQuote } from '../tmux-shared'
+import { CLAUDE_SESSION_NOTE_ENV } from './hook-bridge'
 import { CLAUDE_STATUS_LINE_BRIDGE_ENV, CLAUDE_STATUS_LINE_RECORD } from './status-line'
 
 /**
@@ -113,6 +114,14 @@ export async function buildClaudeLaunchInput(
     HARNESS_BROKER_HOOK_GENERATION: String(CLAUDE_HOOK_GENERATION),
     [CLAUDE_STATUS_LINE_BRIDGE_ENV]: buildClaudeStatusLineBridgeCommand(hookEnv),
     ...(hookEnv.runtimeId !== undefined ? { HARNESS_BROKER_RUNTIME_ID: hookEnv.runtimeId } : {}),
+    ...(spec.launch?.sessionNote !== undefined && spec.continuation !== undefined
+      ? {
+          [CLAUDE_SESSION_NOTE_ENV]: JSON.stringify({
+            sessionId: spec.continuation.key,
+            note: spec.launch.sessionNote,
+          }),
+        }
+      : {}),
   }
   const launchArgs = await buildArgsWithMergedSettings(spec.process.args, hookEnv)
   return {

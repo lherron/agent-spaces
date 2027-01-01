@@ -123,7 +123,7 @@ export function createAntigravityAcpDriver(ipcDir = join(tmpdir(), 'harness-brok
         runtimeId: spec.correlation?.['runtimeId'],
       })
       const env = buildAntigravityHookEnv(spec, ctx, socket)
-      const session = createRuntime(ctx, socket, env)
+      const session = createRuntime(ctx, socket, env, spec.launch?.sessionNote)
       runtime = session
       try {
         await session.start(spec)
@@ -156,7 +156,12 @@ export function createAntigravityAcpDriver(ipcDir = join(tmpdir(), 'harness-brok
   }
 }
 
-function createRuntime(ctx: DriverContext, socket: string, env: Record<string, string>) {
+function createRuntime(
+  ctx: DriverContext,
+  socket: string,
+  env: Record<string, string>,
+  sessionNote: string | undefined
+) {
   let child: ChildProcessWithoutNullStreams | undefined
   let childClosed: Promise<void> | undefined
   let listener: HookListenerHandle | undefined
@@ -189,6 +194,7 @@ function createRuntime(ctx: DriverContext, socket: string, env: Record<string, s
     isClosed: () => stopping !== undefined || exited,
     isIdle: () => current === undefined,
     emitSteerMessage: true,
+    sessionNote,
     onMissedMail: (text) => {
       missedMail.push(text)
       queueMicrotask(flushMissedMail)

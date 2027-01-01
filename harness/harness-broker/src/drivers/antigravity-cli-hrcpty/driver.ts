@@ -246,6 +246,7 @@ export function createAntigravityHrcptyDriver(
         const hookEvents = createAntigravityHookEvents({
           ctx,
           env: launch.env,
+          sessionNote: spec.launch?.sessionNote,
           callbackSocket,
           titleSync,
           onTurnSettled: enableRemoteControl,

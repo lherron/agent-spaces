@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { firstThreadRequest } from './codex-tui-transport-support'
+import { firstThreadRequest, startRequests } from './codex-tui-transport-support'
 
 const TASK_SECTION = '## Current task context\n- Task ID: T-00042'
 
@@ -38,5 +38,25 @@ describe('codex developerInstructions (thread/start and thread/resume)', () => {
       // loses its conversation.
       excludeTurns: true,
     })
+  })
+})
+
+test('a resume note joins the resumed thread without starting a turn', async () => {
+  const sessionNote = 'Generation 181 ran in between.'
+  const requests = await startRequests(
+    'inv_codex_resume_note',
+    { resumeThreadId: 'thread_prior' },
+    (spec) => {
+      spec.launch = { sessionNote }
+    }
+  )
+  const methods = requests.map((request) => request.method)
+  expect(methods.indexOf('thread/inject_items')).toBeGreaterThan(methods.indexOf('thread/resume'))
+  expect(methods).not.toContain('turn/start')
+  expect(requests.find((request) => request.method === 'thread/inject_items')?.params).toEqual({
+    threadId: 'thread_prior',
+    items: [
+      { type: 'message', role: 'developer', content: [{ type: 'input_text', text: sessionNote }] },
+    ],
   })
 })

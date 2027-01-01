@@ -1,7 +1,7 @@
 //! The shared plan tail (compile-plan-finalize.ts): the recipe DTO, the
 //! compatibility, start-request, profile and plan hashes, the diagnostics,
 //! and the compile response with its execution release.
-use super::broker_spec::{EnvPairs, claude_driver, env_json, terminal_host};
+use super::broker_spec::{EnvPairs, claude_driver, env_json, terminal_host, with_session_note};
 use super::plan::Plan;
 use super::release_binding::{execution_release, uses_rust_worker};
 use super::selection::{Harness, Selection};
@@ -127,6 +127,7 @@ pub(super) fn finalize(
     bundle_root: &str,
 ) -> Result<J, Fwd> {
     let req = &plan.req;
+    let start_request = with_session_note(start_request, req);
     let policy = req
         .get("hrcPolicy")
         .ok_or_else(|| super::fwd(crate::reason!("invalid_params")))?;

@@ -249,6 +249,8 @@ export function createMuseCliHrcptyDriver(
         const driver = { kind: MUSE_CLI_HRCPTY_DRIVER_KIND }
         const child: { pid?: number } = {}
         const initialPrompt = spec.launch?.initialPrompt
+        // Joins the resumed conversation with its first prompt, once.
+        let sessionNote = spec.launch?.sessionNote
         const hasInitialPrompt = typeof initialPrompt === 'string' && initialPrompt.length > 0
         const normalizer = createMuseSessionLogNormalizer({
           invocationId: ctx.invocationId,
@@ -569,11 +571,13 @@ export function createMuseCliHrcptyDriver(
                 built.gateEnv,
                 'UserPromptSubmit'
               )
-              if (hint === undefined) return {}
+              const context = [sessionNote, hint?.hint].filter((text) => text !== undefined)
+              sessionNote = undefined
+              if (context.length === 0) return {}
               return {
                 hookSpecificOutput: {
                   hookEventName: 'UserPromptSubmit',
-                  additionalContext: hint.hint,
+                  additionalContext: context.join('\n\n'),
                 },
               }
             }

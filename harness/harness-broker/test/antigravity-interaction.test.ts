@@ -15,7 +15,7 @@ import {
 } from '../src/drivers/driver'
 import { invocationIdFrom } from './ids'
 
-function fixture(event: string) {
+function fixture(event: string, sessionNote?: string) {
   const turn = { id: 'turn_test' as TurnId, latestHook: { event, startedAt: 1 } }
   const invocationId = invocationIdFrom('inv_antigravity_interaction')
   const emitted: InvocationEvent[] = []
@@ -43,6 +43,7 @@ function fixture(event: string) {
     isIdle: () => false,
     onMissedMail: () => {},
     emitSteerMessage: true,
+    sessionNote,
   })
   return { turn, interaction, emitted }
 }
@@ -86,6 +87,14 @@ test.each(['PreInvocation', 'Stop'] as const)(
     ])
   }
 )
+
+test('a resume note goes in with the first prompt only', async () => {
+  const { turn, interaction } = fixture('PreInvocation', 'Generation 181 ran in between.')
+  expect(await interaction.preInvocation({ invocationNum: 0 }, turn)).toEqual({
+    injectSteps: [{ ephemeralMessage: 'Generation 181 ran in between.' }],
+  })
+  expect(await interaction.preInvocation({ invocationNum: 0 }, turn)).toEqual({})
+})
 
 test.each([false, true])('steer write evidence when the turn ends, handout=%s', async (handout) => {
   const { turn, interaction, emitted } = fixture('PreInvocation')

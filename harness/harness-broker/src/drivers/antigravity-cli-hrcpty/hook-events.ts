@@ -79,6 +79,7 @@ export function createAntigravityHookEvents(options: {
   onReady: (rawType: string, provenance?: EventProvenance) => void
   onWorkspaceMismatch: () => void
   onMissedMail: (text: string) => void
+  sessionNote?: string | undefined
 }) {
   const { ctx, env } = options
   const transcript = createAntigravityTranscript(ctx, ANTIGRAVITY_DRIVER_KIND)
@@ -122,6 +123,7 @@ export function createAntigravityHookEvents(options: {
     active: () => active,
     isIdle: () => idle,
     onMissedMail: options.onMissedMail,
+    sessionNote: options.sessionNote,
   })
 
   function nextTurnId(): TurnId {
