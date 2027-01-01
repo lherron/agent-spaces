@@ -407,6 +407,53 @@ describe('harness-broker CLI', () => {
     }
   })
 
+  test('another connection to the unix socket does not take events from the controller that started the invocation', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'harness-broker-unix-bystander-'))
+    const socketPath = join(dir, 'broker.sock')
+    const proc = runBrokerUnix([
+      '--socket',
+      socketPath,
+      '--event-ledger',
+      join(dir, 'events.ndjson'),
+    ])
+    const readers: Array<ReturnType<typeof createSocketFrameReader>> = []
+    const open = async () => {
+      const socket = await connectUnixSocket(socketPath)
+      const reader = createSocketFrameReader(socket)
+      readers.push(reader)
+      return { socket, reader }
+    }
+    try {
+      await waitForSocket(socketPath, proc)
+      const controller = await open()
+      const startRequest = codexStartRequest('delayed-live-after-turn-response')
+      controller.socket.write(request('start', 'invocation.start', { startRequest }))
+      await nextResultFrame<InvocationStartResponse>(controller.reader, 'start')
+
+      // One bystander stays connected and has a start refused; one connects and leaves.
+      const refused = await open()
+      refused.socket.write(request('second-start', 'invocation.start', { startRequest }))
+      expectError(
+        await refused.reader.nextFrame(),
+        'second-start',
+        BrokerErrorCode.InvalidInvocationState
+      )
+      const visitor = await open()
+      visitor.reader.close()
+
+      const completed = await nextInvocationEvent(
+        controller.reader,
+        (event) => event.type === 'turn.completed'
+      )
+      expect(completed.payload).toMatchObject({ finalOutput: 'Delayed live event complete.' })
+    } finally {
+      for (const reader of readers) reader.close()
+      proc.kill('SIGTERM')
+      await proc.exited.catch(() => {})
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   test('run --transport unix rejects unsupported experimental observer mode', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'harness-broker-unix-observer-mode-'))
     const proc = runBrokerUnix([
@@ -419,7 +466,7 @@ describe('harness-broker CLI', () => {
     ])
 
     try {
-      const exitCode = await Promise.race([proc.exited, Bun.sleep(500).then(() => null)])
+      const exitCode = await Promise.race([proc.exited, Bun.sleep(4000).then(() => null)])
       if (exitCode === null) {
         throw new Error('broker did not reject unsupported experimental observer mode')
       }

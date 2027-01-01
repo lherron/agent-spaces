@@ -90,41 +90,33 @@ export async function serveUnixBroker(
   // that NO live listener answers; never steal a socket a peer accepts.
   await reclaimStaleSocket(socketPath)
 
-  // The live controller channel: the most recently connected — and ultimately
-  // the attached/fenced — controller. Event notifications and broker→client
-  // permission requests route here.
-  let liveServer: ProtocolServer | undefined
-  // `liveSocket` is NOT vestigial despite never having its value dereferenced:
-  // it is the cleanup identity key. Its sole read is the `liveSocket === socket`
-  // guard in the connection handler's cleanup() below, which clears `liveServer`
-  // ONLY when the closing socket is the current live one (a stale connection
-  // closing after a newer one became live must not wipe the live target). It is
-  // written in lockstep with `liveServer` (here on attach, and on each connect),
-  // and tracks a DIFFERENT lifetime than `activeController` (which is set only on
-  // a successful fenced attach), so it cannot be folded into the fencing record.
-  let liveSocket: Socket | undefined
+  // Where event notifications and broker→client permission requests go: the
+  // connection that started the invocation, until a successful attach takes
+  // over. Merely connecting never changes it, so a health check or a debugging
+  // script cannot take the stream from the controller.
+  let live: { server: ProtocolServer; socket: Socket } | undefined
   // Fencing gate: set on a successful attach; only this controller may ack.
   let activeController: { server: ProtocolServer; socket: Socket; instanceId: string } | undefined
   let observer: BrokerObserverSocket | undefined
 
   function emitEvent(event: InvocationEventEnvelope): void {
     observer?.notify(event)
-    if (!liveServer) return
+    if (!live) return
     const notification: JsonRpcNotification = {
       jsonrpc: '2.0',
       method: 'invocation.event',
       params: event,
     }
-    liveServer.notify(notification)
+    live.server.notify(notification)
   }
 
   const broker = createDefaultBroker(
     emitEvent,
     (params) => {
-      if (!liveServer) {
+      if (!live) {
         return Promise.reject(new Error('No controller connected for permission request'))
       }
-      return liveServer.request<PermissionDecision>('invocation.permission.request', params)
+      return live.server.request<PermissionDecision>('invocation.permission.request', params)
     },
     {
       advertisedTransports: ['stdio-jsonrpc-ndjson', 'unix-jsonrpc-ndjson'],
@@ -186,12 +178,32 @@ export async function serveUnixBroker(
     const response = await broker.attach(params)
     const previous = activeController
     activeController = { server, socket, instanceId: params.controllerInstanceId }
-    liveServer = server
-    liveSocket = socket
+    live = activeController
     if (previous && previous.socket !== socket) {
       fenceController(previous)
     }
     return response
+  }
+
+  /**
+   * The starting connection is live before the start runs, so it receives the
+   * first events. A refused start hands the stream back to the connection that
+   * had it. `broker.ensureInvocation` claims nothing: its caller attaches next
+   * and replays, and a repeated ensure must not displace an attached controller.
+   */
+  async function runStart<T>(
+    server: ProtocolServer,
+    socket: Socket,
+    start: () => Promise<T>
+  ): Promise<T> {
+    const previous = live
+    live = { server, socket }
+    try {
+      return await start()
+    } catch (error) {
+      if (live?.socket === socket && previous && !previous.socket.destroyed) live = previous
+      throw error
+    }
   }
 
   async function handleAckEvents(
@@ -250,26 +262,14 @@ export async function serveUnixBroker(
     })
     registerBrokerMethods(server, broker, {
       experimentalObserverEnabled: observerSocketPath !== undefined,
+      runStart: (start) => runStart(server, socket, start),
     })
     registerDurabilityMethods(server, socket)
     void server.start()
 
-    // Latest connection becomes the live notification target; a previously
-    // attached controller is only fenced when a new controller attaches.
-    liveServer = server
-    liveSocket = socket
-
     const cleanup = (): void => {
-      // Identity guard: only clear the live target when THIS connection's socket
-      // is the current one. A stale connection closing after a newer one became
-      // live must not wipe the live server.
-      if (liveSocket === socket) {
-        liveSocket = undefined
-        liveServer = undefined
-      }
-      if (activeController && activeController.socket === socket) {
-        activeController = undefined
-      }
+      if (live?.socket === socket) live = undefined
+      if (activeController?.socket === socket) activeController = undefined
       void server.close()
     }
     socket.once('close', cleanup)

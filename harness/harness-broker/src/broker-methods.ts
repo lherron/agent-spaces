@@ -20,6 +20,8 @@ type MethodTable = Record<string, MethodRoute>
 
 export interface BrokerMethodOptions {
   experimentalObserverEnabled?: boolean | undefined
+  /** Runs a validated `invocation.start`, so a transport can route its events to the caller. */
+  runStart?: (<T>(start: () => Promise<T>) => Promise<T>) | undefined
 }
 
 /** Cast-through for a broker method's single request argument. */
@@ -59,7 +61,10 @@ function controlMethods(broker: Broker, options: BrokerMethodOptions): MethodTab
     'invocation.start': {
       // validateCommand validates the full InvocationDispatchRequest envelope
       // (including dispatchEnv key-class + lockedEnv-shadow rules) before dispatch.
-      handle: (p) => startInvocation(broker, p as InvocationDispatchRequest, options),
+      handle: (p) => {
+        const start = async () => startInvocation(broker, p as InvocationDispatchRequest, options)
+        return options.runStart ? options.runStart(start) : start()
+      },
     },
     'invocation.input': { handle: (p) => broker.input(p as RequestOf<'input'>) },
     'submission.steer': { handle: (p) => broker.steer(p as RequestOf<'steer'>) },
