@@ -266,6 +266,16 @@ export interface InvocationDispatchRequest {
   lifecyclePolicy?: BrokerLifecyclePolicyOverlay | undefined
 }
 
+/**
+ * In `error.data` of a failed `invocation.start`, beside the error's own data.
+ * It speaks about the message that start carried: `initialInput`, or without
+ * one `spec.launch.initialPrompt`. Absent means no proof either way.
+ */
+export interface InvocationStartErrorData {
+  /** `not_written`: the harness never got the message, so sending it again is safe. */
+  deliveryEvidence?: 'not_written' | 'possibly_written' | undefined
+}
+
 export interface InvocationStartResponse {
   invocationId: InvocationId
   state: InvocationState

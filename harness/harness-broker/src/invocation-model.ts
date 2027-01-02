@@ -389,7 +389,9 @@ export interface InvocationManager {
     initialInput?: InvocationInput | undefined,
     dispatchEnv?: DispatchEnv | undefined,
     runtime?: InvocationRuntimeContext | undefined,
-    lifecyclePolicy?: BrokerLifecyclePolicyOverlay | undefined
+    lifecyclePolicy?: BrokerLifecyclePolicyOverlay | undefined,
+    /** Called just before the start's message may reach the harness. */
+    onMessageHandover?: (() => void) | undefined
   ): Promise<InvocationStartResponse>
   input(req: InvocationInputRequest): Promise<InvocationInputResponse>
   steer(req: SubmissionSteerRequest): Promise<SubmissionResponse>

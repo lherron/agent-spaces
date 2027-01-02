@@ -176,7 +176,8 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
       initialInput?: InvocationInput | undefined,
       dispatchEnv?: DispatchEnv | undefined,
       runtime?: InvocationRuntimeContext | undefined,
-      lifecyclePolicy?: BrokerLifecyclePolicyOverlay | undefined
+      lifecyclePolicy?: BrokerLifecyclePolicyOverlay | undefined,
+      onMessageHandover?: (() => void) | undefined
     ): Promise<InvocationStartResponse> {
       // Check if there's already an active invocation
       for (const existing of invocations.values()) {
@@ -329,6 +330,9 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
         emit(inv, 'lifecycle.policy.accepted', acceptedLifecyclePolicy(lifecyclePolicy))
       }
 
+      // A start without initialInput carries its message in the launch, so the
+      // driver holds it from here on.
+      if (initialInput === undefined && spec.launch?.initialPrompt) onMessageHandover?.()
       try {
         await driver.start(spec, ctx)
       } catch (err) {
@@ -366,6 +370,7 @@ export function createInvocationManager(options: InvocationManagerOptions): Invo
           : 'queue'
         const submission = registerLegacySubmission(inv, launchClass, inputWithId)
         admitSubmission(inv, submission)
+        onMessageHandover?.()
         if (launchClass === 'queue') {
           holdSubmission(inv, submission, 'queue')
           scheduleAdmissionDrain(inv)

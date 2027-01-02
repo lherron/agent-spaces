@@ -69,7 +69,7 @@ import {
   validateCommand,
   validateInvocationDispatchRequest,
 } from 'spaces-harness-broker-protocol'
-import type { Driver } from './drivers/driver'
+import { type DeliveryEvidence, type Driver, withDeliveryEvidence } from './drivers/driver'
 import { createDriverRegistry } from './drivers/registry'
 import type { EnsureReceiptStore } from './ensure-receipt-store'
 import { createEnsureReceiptStore } from './ensure-receipt-store'
@@ -407,20 +407,29 @@ export function createBroker(options: BrokerOptions): Broker {
     try {
       resolved = resolveOrdinaryStart(req, dispatchEnv, runtime, lifecyclePolicy)
     } catch (err) {
-      return Promise.reject(err)
+      return Promise.reject(withDeliveryEvidence(err, 'not_written'))
     }
 
     // Non-async wrapper: the returned promise has a no-op catch pre-attached
     // so that bun's test runner doesn't flag it as an unhandled rejection when
     // the startup timeout fires before the caller awaits.
-    const result = manager.start(
-      req.spec,
-      resolved.driver,
-      req.initialInput,
-      resolved.parsedDispatchEnv,
-      runtime,
-      lifecyclePolicy
-    )
+    let messageEvidence: DeliveryEvidence = 'not_written'
+    const result = manager
+      .start(
+        req.spec,
+        resolved.driver,
+        req.initialInput,
+        resolved.parsedDispatchEnv,
+        runtime,
+        lifecyclePolicy,
+        () => {
+          messageEvidence = 'possibly_written'
+        }
+      )
+      .catch((err) => {
+        // The driver's own evidence, when it gave any, wins.
+        throw withDeliveryEvidence(err, messageEvidence)
+      })
     result.catch(() => {})
     return result
   }

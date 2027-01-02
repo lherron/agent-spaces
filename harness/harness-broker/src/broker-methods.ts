@@ -1,7 +1,11 @@
-import type { InvocationDispatchRequest } from 'spaces-harness-broker-protocol'
+import type {
+  InvocationDispatchRequest,
+  InvocationStartErrorData,
+} from 'spaces-harness-broker-protocol'
 import { BrokerErrorCode, validateCommand } from 'spaces-harness-broker-protocol'
 import type { Broker } from './broker'
-import { BrokerError } from './errors'
+import { deliveryEvidenceOf, withDeliveryEvidence } from './drivers/driver'
+import { BrokerError, fromJsonRpcError, toJsonRpcError } from './errors'
 import type { ProtocolServer } from './protocol-server'
 
 /** A broker call reached through one JSON-RPC method name. */
@@ -14,6 +18,8 @@ interface MethodRoute {
    * request object is optional on the wire but required by the schema.
    */
   defaultEmptyParams?: true | undefined
+  /** Rewrites what this method rejects with, a validation failure included. */
+  mapError?: ((error: unknown) => unknown) | undefined
 }
 
 type MethodTable = Record<string, MethodRoute>
@@ -65,6 +71,7 @@ function controlMethods(broker: Broker, options: BrokerMethodOptions): MethodTab
         const start = async () => startInvocation(broker, p as InvocationDispatchRequest, options)
         return options.runStart ? options.runStart(start) : start()
       },
+      mapError: withStartErrorData,
     },
     'invocation.input': { handle: (p) => broker.input(p as RequestOf<'input'>) },
     'submission.steer': { handle: (p) => broker.steer(p as RequestOf<'steer'>) },
@@ -84,6 +91,22 @@ function controlMethods(broker: Broker, options: BrokerMethodOptions): MethodTab
       handle: (p) => broker.captureRelease(p as RequestOf<'captureRelease'>),
     },
   }
+}
+
+/**
+ * Tell the caller what a failed start proves about its message. `broker.start`
+ * marks every error it rejects with, so an unmarked one came before it. An
+ * error that can't carry the field goes out without it, which proves nothing.
+ */
+function withStartErrorData(error: unknown): unknown {
+  const deliveryEvidence = deliveryEvidenceOf(withDeliveryEvidence(error, 'not_written'))
+  const rpcError = toJsonRpcError(error)
+  const data = rpcError.data ?? {}
+  if (deliveryEvidence === undefined || typeof data !== 'object' || Array.isArray(data)) {
+    return error
+  }
+  const evidence: InvocationStartErrorData = { deliveryEvidence }
+  return fromJsonRpcError({ ...rpcError, data: { ...data, ...evidence } })
 }
 
 function startInvocation(
@@ -116,13 +139,17 @@ function startInvocation(
 export function registerValidatedMethods(server: ProtocolServer, table: MethodTable): void {
   for (const [name, route] of Object.entries(table)) {
     server.register(name, async ({ id, method, params }) => {
-      validateCommand({
-        jsonrpc: '2.0',
-        id,
-        method,
-        params: route.defaultEmptyParams === true ? (params ?? {}) : params,
-      })
-      return route.handle(params)
+      try {
+        validateCommand({
+          jsonrpc: '2.0',
+          id,
+          method,
+          params: route.defaultEmptyParams === true ? (params ?? {}) : params,
+        })
+        return await route.handle(params)
+      } catch (error) {
+        throw route.mapError ? route.mapError(error) : error
+      }
     })
   }
 }
